@@ -147,7 +147,7 @@ namespace Singularity.Apps.Keyframe {
                     if (layers.size > 0) w.doc.select_layer (layers[0]);
                 });
             } catch (Error e) {
-                w.toast (_("Could not import the artwork: %s").printf (e.message));
+                w.toast (_("Can't import the artwork: %s").printf (e.message));
             }
         }
     }
@@ -185,7 +185,7 @@ namespace Singularity.Apps.Keyframe {
                 try {
                     c = imp.import_file (path);
                 } catch (Error e) {
-                    w.toast (_("Could not import the animation: %s").printf (e.message));
+                    w.toast (_("Can't import the animation: %s").printf (e.message));
                 }
             });
             if (c != null) {
@@ -203,7 +203,7 @@ namespace Singularity.Apps.Keyframe {
                     FileUtils.get_contents (path, out text);
                     c = Otio.import_text (w.doc.project, text, warnings);
                 } catch (Error e) {
-                    w.toast (_("Could not import the timeline: %s").printf (e.message));
+                    w.toast (_("Can't import the timeline: %s").printf (e.message));
                 }
             });
             if (c != null) {

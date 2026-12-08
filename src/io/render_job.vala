@@ -21,7 +21,7 @@ namespace Singularity.Apps.Keyframe {
 
         public Gee.ArrayList<string> run (Project p, RenderItem item, Cancellable? cancel = null, RenderProgress? progress = null) throws Error {
             var comp = p.comp_by_id (item.comp_id);
-            if (comp == null) throw new EncodeError.FAILED (_("The composition of this render item no longer exists"));
+            if (comp == null) throw new EncodeError.FAILED (_("The render item's composition was deleted"));
             if (item.outputs.size == 0) throw new EncodeError.FAILED (_("The render item has no output module"));
             double start, end;
             time_span (comp, item, out start, out end);

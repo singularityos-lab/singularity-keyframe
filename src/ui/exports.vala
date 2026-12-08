@@ -88,7 +88,7 @@ namespace Singularity.Apps.Keyframe {
                     else ImageIO.save_png (img, path.has_suffix (".png") ? path : path + ".png", 16, true);
                     w.toast (_("Frame saved"));
                 } catch (Error e) {
-                    w.toast (_("Could not save the frame: %s").printf (e.message));
+                    w.toast (_("Can't save the frame: %s").printf (e.message));
                 }
             });
         }

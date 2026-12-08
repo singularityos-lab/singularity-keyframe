@@ -479,7 +479,7 @@ namespace Singularity.Apps.Keyframe {
                 doc.edit (_("Import"), () => doc.project.add_item (f));
                 if (doc.comp != null && doc.project.items.size <= 2 && doc.comp.layers.size == 0) add_footage_layer (f);
             } catch (Error e) {
-                toast (_("Could not import %s: %s").printf (Path.get_basename (path), e.message));
+                toast (_("Can't import %s: %s").printf (Path.get_basename (path), e.message));
             }
         }
 
@@ -521,7 +521,7 @@ namespace Singularity.Apps.Keyframe {
                 load_into_workspace (p);
                 app.note_recent (path);
             } catch (Error e) {
-                toast (_("Could not open the project: %s").printf (e.message));
+                toast (_("Can't open the project: %s").printf (e.message));
             }
         }
 
@@ -608,7 +608,7 @@ namespace Singularity.Apps.Keyframe {
                 update_title ();
                 return true;
             } catch (Error e) {
-                toast (_("Could not save: %s").printf (e.message));
+                toast (_("Can't save: %s").printf (e.message));
                 return false;
             }
         }
