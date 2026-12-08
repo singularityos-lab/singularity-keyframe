@@ -300,7 +300,7 @@ namespace Singularity.Apps.Keyframe {
                         try {
                             ColorManagement.active_config = OcioConfig.load (chosen);
                         } catch (Error e) {
-                            w.toast (_("Could not read the configuration: %s").printf (e.message));
+                            w.toast (_("Can't read the configuration: %s").printf (e.message));
                         }
                     }
                     p.structure_changed ();
