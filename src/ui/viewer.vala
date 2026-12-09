@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Vector;
 
 namespace Singularity.Apps.Keyframe {
@@ -241,7 +241,7 @@ namespace Singularity.Apps.Keyframe {
             queue_draw ();
         }
 
-        public override void snapshot (Gtk.Snapshot snapshot) {
+        public override void snapshot (Sit.Snapshot snapshot) {
             var style = get_style_context ();
             Gdk.RGBA bg;
             if (!style.lookup_color ("window_bg_color", out bg)) bg = { 0.12f, 0.12f, 0.13f, 1 };

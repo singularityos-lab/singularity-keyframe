@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Apps.Keyframe {
 
@@ -126,7 +126,7 @@ namespace Singularity.Apps.Keyframe {
                     return 700;
                 case "click":
                     Widget? b = null;
-                    foreach (var top in Gtk.Window.list_toplevels ()) {
+                    foreach (var top in Sit.Window.list_toplevels ()) {
                         if (!top.visible) continue;
                         b = find_button (top, rest);
                         if (b != null) break;
@@ -230,7 +230,7 @@ namespace Singularity.Apps.Keyframe {
                     printerr ("script: timeline left %d\n", win.timeline.left_width);
                     return 100;
                 case "close-dialogs":
-                    foreach (var top in Gtk.Window.list_toplevels ()) {
+                    foreach (var top in Sit.Window.list_toplevels ()) {
                         var dlg = top as Singularity.Widgets.AppDialog;
                         if (dlg != null && dlg.visible) dlg.close_dialog ();
                     }

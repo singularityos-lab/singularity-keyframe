@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Keyframe {
@@ -221,7 +221,7 @@ namespace Singularity.Apps.Keyframe {
                     var file = dlg.save.end (res);
                     if (file != null) f (file.get_path ());
                 } catch (Error e) {
-                    if (!(e is IOError.CANCELLED) && !(e is Gtk.DialogError.DISMISSED)) w.toast (e.message);
+                    if (!(e is IOError.CANCELLED) && !(e is Sit.DialogError.DISMISSED)) w.toast (e.message);
                 }
             });
         }

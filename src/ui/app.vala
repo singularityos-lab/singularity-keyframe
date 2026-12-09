@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Apps.Keyframe {
 
@@ -31,7 +31,7 @@ namespace Singularity.Apps.Keyframe {
             about_license = _("GNU General Public License, version 3 only");
             var schema = SettingsSchemaSource.get_default ()?.lookup ("dev.sinty.keyframe", true);
             if (schema != null) settings = new GLib.Settings ("dev.sinty.keyframe");
-            Gtk.IconTheme.get_for_display (Gdk.Display.get_default ()).add_resource_path ("/dev/sinty/keyframe/icons");
+            Sit.IconTheme.get_for_display (Gdk.Display.get_default ()).add_resource_path ("/dev/sinty/keyframe/icons");
             Singularity.Application.add_app_css (CSS);
             EffectRegistry.ensure ();
             EffectPlugins.load_all ();
@@ -67,7 +67,7 @@ namespace Singularity.Apps.Keyframe {
 
         public void note_recent (string path) {
             try {
-                Gtk.RecentManager.get_default ().add_full (File.new_for_path (path).get_uri (), Gtk.RecentData () {
+                Sit.RecentManager.get_default ().add_full (File.new_for_path (path).get_uri (), Sit.RecentData () {
                     display_name = Path.get_basename (path),
                     mime_type = "application/x-keyframe",
                     app_name = "Keyframe",
@@ -128,11 +128,11 @@ namespace Singularity.Apps.Keyframe {
         public async void restore_model (Variant model) throws Error {
         }
 
-        public string window_kind (Gtk.Window w) {
+        public string window_kind (Sit.Window w) {
             return (w is KeyframeWindow) ? "editor" : "";
         }
 
-        public Variant save_window (Gtk.Window w) {
+        public Variant save_window (Sit.Window w) {
             return ((KeyframeWindow) w).save_migration ();
         }
 
@@ -146,7 +146,7 @@ namespace Singularity.Apps.Keyframe {
             return all;
         }
 
-        public async Gtk.Window? rebuild_window (string kind, Variant data) throws Error {
+        public async Sit.Window? rebuild_window (string kind, Variant data) throws Error {
             if (kind != "editor") return null;
             KeyframeWindow? editor = null;
             foreach (var w in get_windows ()) {
@@ -179,7 +179,7 @@ namespace Singularity.Apps.Keyframe {
             add_action (open_action);
             var quit = new SimpleAction ("quit", null);
             quit.activate.connect (() => {
-                var windows = new Gee.ArrayList<Gtk.Window> ();
+                var windows = new Gee.ArrayList<Sit.Window> ();
                 foreach (var item in get_windows ().copy ()) windows.add (item);
                 foreach (var item in windows) item.close ();
             });

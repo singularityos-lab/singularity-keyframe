@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Keyframe {
@@ -13,7 +13,7 @@ namespace Singularity.Apps.Keyframe {
         private Box tracker_box;
         private Gee.ArrayList<PropRow> editors = new Gee.ArrayList<PropRow> ();
         private uint rebuild_source = 0;
-        public Gtk.Window? host = null;
+        public Sit.Window? host = null;
 
         public signal void request_expression (Property p);
         public signal void request_add_effect (Layer l, Widget anchor);
@@ -455,7 +455,7 @@ namespace Singularity.Apps.Keyframe {
             var filters = new GLib.ListStore (typeof (FileFilter));
             filters.append (filter);
             dlg.filters = filters;
-            dlg.open.begin (get_root () as Gtk.Window, null, (o, res) => {
+            dlg.open.begin (get_root () as Sit.Window, null, (o, res) => {
                 try {
                     var f = dlg.open.end (res);
                     if (f != null) doc.edit (_("LUT File"), () => g.set_attr ("file", f.get_path ()));
