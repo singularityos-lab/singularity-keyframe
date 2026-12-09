@@ -45,9 +45,9 @@ namespace Singularity.Apps.Keyframe {
             close_request.connect (on_close_request);
             show_welcome ();
             TestScript.maybe_run (this);
-            var drop = new DropTarget (typeof (Gdk.FileList), Gdk.DragAction.COPY);
+            var drop = new DropTarget (typeof (Sit.FileList), Sit.DragAction.COPY);
             drop.drop.connect ((val, x, y) => {
-                var fl = (Gdk.FileList) val;
+                var fl = (Sit.FileList) val;
                 var files = fl.get_files ();
                 if (files.length () == 0) return false;
                 if (content_stack.visible_child_name == "welcome") {
@@ -431,7 +431,7 @@ namespace Singularity.Apps.Keyframe {
         }
 
         private void update_title () {
-            string name = doc.project.path != "" ? Path.get_basename (doc.project.path) : _("Untitled Project");
+            string name = doc.project.path != "" ? GLib.Path.get_basename (doc.project.path) : _("Untitled Project");
             if (doc.project.modified) name = "%s *".printf (name);
             if (doc.comp != null) name = "%s, %s".printf (name, doc.comp.name);
             set_title (name);
@@ -479,7 +479,7 @@ namespace Singularity.Apps.Keyframe {
                 doc.edit (_("Import"), () => doc.project.add_item (f));
                 if (doc.comp != null && doc.project.items.size <= 2 && doc.comp.layers.size == 0) add_footage_layer (f);
             } catch (Error e) {
-                toast (_("Can't import %s: %s").printf (Path.get_basename (path), e.message));
+                toast (_("Can't import %s: %s").printf (GLib.Path.get_basename (path), e.message));
             }
         }
 
@@ -549,7 +549,7 @@ namespace Singularity.Apps.Keyframe {
             foreach (var item in p.items) {
                 var footage = item as Footage;
                 if (footage == null || footage.path == "") continue;
-                string path = Path.is_absolute (footage.path) ? footage.path : Path.build_filename (p.base_dir, footage.path);
+                string path = GLib.Path.is_absolute (footage.path) ? footage.path : GLib.Path.build_filename (p.base_dir, footage.path);
                 files += Singularity.Migration.portable_path (File.new_for_path (path));
             }
             return files;
@@ -616,11 +616,11 @@ namespace Singularity.Apps.Keyframe {
         private void autosave () {
             if (content_stack.visible_child_name != "workspace" || !doc.project.modified) return;
             try {
-                var dir = Path.build_filename (Environment.get_user_cache_dir (), "keyframe", "autosave");
+                var dir = GLib.Path.build_filename (Environment.get_user_cache_dir (), "keyframe", "autosave");
                 DirUtils.create_with_parents (dir, 0700);
-                var name = doc.project.path != "" ? Path.get_basename (doc.project.path) : "untitled.keyframe";
+                var name = doc.project.path != "" ? GLib.Path.get_basename (doc.project.path) : "untitled.keyframe";
                 var bytes = NativeFormat.save_bytes (doc.project);
-                FileUtils.set_data (Path.build_filename (dir, name), bytes);
+                FileUtils.set_data (GLib.Path.build_filename (dir, name), bytes);
             } catch (Error e) {
             }
         }

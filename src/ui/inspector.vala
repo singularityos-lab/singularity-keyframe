@@ -151,7 +151,7 @@ namespace Singularity.Apps.Keyframe {
             info.add_row (blend);
             if (l.kind == LayerKind.SOLID && !l.adjustment) {
                 var cb = new ColorPickerButton ();
-                var c = Gdk.RGBA ();
+                var c = Sit.RGBA ();
                 c.red = (float) l.solid_color[0];
                 c.green = (float) l.solid_color[1];
                 c.blue = (float) l.solid_color[2];
@@ -419,7 +419,7 @@ namespace Singularity.Apps.Keyframe {
                     pg.add_row (new CurvesRow (doc, g, ch));
                 }
                 if (id == "color-lut") {
-                    var row = new ActionRow (_("LUT File"), g.attr ("file", "") == "" ? _("None") : Path.get_basename (g.attr ("file")));
+                    var row = new ActionRow (_("LUT File"), g.attr ("file", "") == "" ? _("None") : GLib.Path.get_basename (g.attr ("file")));
                     var pick = new Button.with_label (_("Choose"));
                     pick.valign = Align.CENTER;
                     pick.clicked.connect (() => choose_lut (g));
@@ -639,7 +639,7 @@ namespace Singularity.Apps.Keyframe {
 
         private ActionRow color_row (Layer l, string title, double[] value, owned DocColor f) {
             var cb = new ColorPickerButton ();
-            var c = Gdk.RGBA ();
+            var c = Sit.RGBA ();
             c.red = (float) value[0];
             c.green = (float) value[1];
             c.blue = (float) value[2];

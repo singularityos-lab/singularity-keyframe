@@ -95,7 +95,7 @@ namespace Singularity.Apps.Keyframe {
         public bool show_paths = true;
         public bool show_safe = false;
         public bool show_grid = false;
-        private Gdk.Texture? texture = null;
+        private Sit.Texture? texture = null;
         private RenderRequest? shown = null;
         private uint last_serial = 0;
         private double drag_x;
@@ -243,7 +243,7 @@ namespace Singularity.Apps.Keyframe {
 
         public override void snapshot (Sit.Snapshot snapshot) {
             var style = get_style_context ();
-            Gdk.RGBA bg;
+            Sit.RGBA bg;
             if (!style.lookup_color ("window_bg_color", out bg)) bg = { 0.12f, 0.12f, 0.13f, 1 };
             bg = { bg.red * 0.85f, bg.green * 0.85f, bg.blue * 0.85f, 1 };
             snapshot.append_color (bg, Graphene.Rect ().init (0, 0, get_width (), get_height ()));
@@ -252,7 +252,7 @@ namespace Singularity.Apps.Keyframe {
                 var frame = Graphene.Rect ().init ((float) offset_x, (float) offset_y,
                     (float) (comp.width * zoom), (float) (comp.height * zoom));
                 if (!checker) {
-                    Gdk.RGBA fill = { (float) comp.background[0], (float) comp.background[1], (float) comp.background[2], 1 };
+                    Sit.RGBA fill = { (float) comp.background[0], (float) comp.background[1], (float) comp.background[2], 1 };
                     snapshot.append_color (fill, frame);
                 }
                 if (texture != null && shown != null) {
@@ -263,7 +263,7 @@ namespace Singularity.Apps.Keyframe {
                         (float) (texture.get_width () * ds * zoom), (float) (texture.get_height () * ds * zoom));
                     snapshot.push_clip (frame);
                     snapshot.append_scaled_texture (texture,
-                        zoom * ds > 1.5 ? Gsk.ScalingFilter.NEAREST : Gsk.ScalingFilter.TRILINEAR, bounds);
+                        zoom * ds > 1.5 ? Sit.ScalingFilter.NEAREST : Sit.ScalingFilter.TRILINEAR, bounds);
                     snapshot.pop ();
                 }
             }
@@ -453,7 +453,7 @@ namespace Singularity.Apps.Keyframe {
 
         private bool on_scroll (double dx, double dy) {
             var state = scroll_ctl.get_current_event_state ();
-            if ((state & Gdk.ModifierType.CONTROL_MASK) != 0 || tool == ViewerTool.HAND) {
+            if ((state & Sit.ModifierType.CONTROL_MASK) != 0 || tool == ViewerTool.HAND) {
                 on_scroll_zoom (dy, press_x, press_y);
                 return true;
             }
@@ -490,7 +490,7 @@ namespace Singularity.Apps.Keyframe {
                 return;
             }
             var state = gc != null ? gc.get_current_event_state () : 0;
-            bool shift = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
+            bool shift = (state & Sit.ModifierType.SHIFT_MASK) != 0;
             switch (tool) {
                 case ViewerTool.ROI:
                     drag_kind = "roi";

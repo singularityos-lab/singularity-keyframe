@@ -312,7 +312,7 @@ namespace Singularity.Apps.Keyframe {
             return img;
         }
 
-        public Gdk.Texture to_display_texture_managed (FloatImage premul, string working, string display, bool checker) {
+        public Sit.Texture to_display_texture_managed (FloatImage premul, string working, string display, bool checker) {
             if ((working == "linear-srgb" || working == "") && (display == "srgb" || display == "")) return to_display_texture (premul, null, checker);
             var lin = working == "linear-srgb" ? premul : convert_space (premul, working, "linear-srgb");
             int w = lin.width, h = lin.height;
@@ -332,10 +332,10 @@ namespace Singularity.Apps.Keyframe {
                 for (int c = 0; c < 3; c++) px[i * 4 + c] = (uint8) (flat.data[i * 4 + c].clamp (0, 1) * 255 + 0.5f);
                 px[i * 4 + 3] = 255;
             }
-            return new Gdk.MemoryTexture (w, h, Gdk.MemoryFormat.R8G8B8A8, new Bytes.take ((owned) px), w * 4);
+            return new Sit.MemoryTexture (w, h, Sit.MemoryFormat.R8G8B8A8, new Bytes.take ((owned) px), w * 4);
         }
 
-        public Gdk.Texture to_display_texture (FloatImage premul, double[]? background, bool checker) {
+        public Sit.Texture to_display_texture (FloatImage premul, double[]? background, bool checker) {
             int w = premul.width, h = premul.height;
             var px = new uint8[(size_t) w * h * 4];
             Parallel.range (h, (s, e) => {
@@ -362,7 +362,7 @@ namespace Singularity.Apps.Keyframe {
                         px[o + 3] = 255;
                     }
             });
-            return new Gdk.MemoryTexture (w, h, Gdk.MemoryFormat.R8G8B8A8, new Bytes.take ((owned) px), w * 4);
+            return new Sit.MemoryTexture (w, h, Sit.MemoryFormat.R8G8B8A8, new Bytes.take ((owned) px), w * 4);
         }
     }
 }

@@ -258,7 +258,7 @@ namespace Singularity.Apps.Keyframe {
                     int stride;
                     bytes = new Bytes (view_data (views, buffers, (int) io.get_int_member ("bufferView"), out stride));
                 }
-                var tex = Gdk.Texture.from_bytes (bytes);
+                var tex = Sit.Texture.from_bytes (bytes);
                 var img = FloatImage.from_texture (tex, true);
                 Pixels.premultiply (img);
                 return img;

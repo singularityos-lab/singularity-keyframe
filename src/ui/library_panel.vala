@@ -53,7 +53,7 @@ namespace Singularity.Apps.Keyframe {
                     sw.margin_end = 10;
                     var hex = a.get_field ("color");
                     sw.set_draw_func ((d, cr, w, h) => {
-                        var rgba = Gdk.RGBA ();
+                        var rgba = Sit.RGBA ();
                         if (!rgba.parse (hex)) return;
                         cr.arc (w / 2.0, h / 2.0, 10, 0, Math.PI * 2);
                         cr.set_source_rgba (rgba.red, rgba.green, rgba.blue, rgba.alpha);
@@ -75,13 +75,13 @@ namespace Singularity.Apps.Keyframe {
             switch (a.kind) {
                 case "color": return a.get_field ("color");
                 case "text": return a.get_field ("text");
-                case "footage": return Path.get_basename (a.get_field ("path"));
+                case "footage": return GLib.Path.get_basename (a.get_field ("path"));
                 default: return a.app;
             }
         }
 
         private double[]? rgba_of (string hex) {
-            var c = Gdk.RGBA ();
+            var c = Sit.RGBA ();
             if (!c.parse (hex)) return null;
             return { c.red, c.green, c.blue, c.alpha };
         }

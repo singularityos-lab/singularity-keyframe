@@ -128,7 +128,7 @@ namespace Singularity.Apps.Keyframe {
         }
 
         private void color (Cairo.Context cr, string name, double alpha) {
-            Gdk.RGBA c;
+            Sit.RGBA c;
             if (get_style_context ().lookup_color (name, out c)) cr.set_source_rgba (c.red, c.green, c.blue, c.alpha * alpha);
             else cr.set_source_rgba (0.85, 0.85, 0.85, alpha);
         }
@@ -285,7 +285,7 @@ namespace Singularity.Apps.Keyframe {
                 double kv = speed_mode ? p.speed_at (times[k] + (k == p.keys.size - 1 ? -1e-3 : 1e-3)) : p.keys[k].value[0];
                 if (Math.hypot (tx (kt) - x, vy (kv) - y) < 7) {
                     var st = ((GestureClick) g).get_current_event_state ();
-                    doc.select_key (p, p.keys[k], (st & Gdk.ModifierType.SHIFT_MASK) != 0);
+                    doc.select_key (p, p.keys[k], (st & Sit.ModifierType.SHIFT_MASK) != 0);
                     if (!speed_mode) {
                         drag = "key";
                         drag_key = p.keys[k];

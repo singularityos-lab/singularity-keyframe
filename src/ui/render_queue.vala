@@ -208,9 +208,9 @@ namespace Singularity.Apps.Keyframe {
         }
 
         private string project_copy () throws Error {
-            var dir = Path.build_filename (Environment.get_user_cache_dir (), "keyframe", "render");
+            var dir = GLib.Path.build_filename (Environment.get_user_cache_dir (), "keyframe", "render");
             DirUtils.create_with_parents (dir, 0700);
-            var path = Path.build_filename (dir, "queue-%s.keyframe".printf (Layer.new_id ()));
+            var path = GLib.Path.build_filename (dir, "queue-%s.keyframe".printf (Layer.new_id ()));
             var p = win.doc.project;
             string old = p.base_dir;
             p.base_dir = "";

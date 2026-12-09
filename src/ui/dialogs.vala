@@ -117,7 +117,7 @@ namespace Singularity.Apps.Keyframe {
 
         private ActionRow color_row (string title, double[] value, out ColorPickerButton btn) {
             btn = new ColorPickerButton ();
-            var c = Gdk.RGBA ();
+            var c = Sit.RGBA ();
             c.red = (float) value[0];
             c.green = (float) value[1];
             c.blue = (float) value[2];
@@ -267,7 +267,7 @@ namespace Singularity.Apps.Keyframe {
             g.add_row (disp);
             var blend = new SwitchRow (_("Blend in Linear Light"), _("Off blends in gamma space like most design tools"), p.linear_blending);
             g.add_row (blend);
-            var ocio = new ActionRow (_("OpenColorIO Configuration"), p.ocio_config != "" ? Path.get_basename (p.ocio_config) : _("Built-in color spaces"));
+            var ocio = new ActionRow (_("OpenColorIO Configuration"), p.ocio_config != "" ? GLib.Path.get_basename (p.ocio_config) : _("Built-in color spaces"));
             var pick = new Button.with_label (_("Choose"));
             pick.valign = Align.CENTER;
             string chosen = p.ocio_config;
@@ -279,7 +279,7 @@ namespace Singularity.Apps.Keyframe {
                         var f = fd.open.end (res);
                         if (f != null) {
                             chosen = f.get_path ();
-                            ocio.subtitle = Path.get_basename (chosen);
+                            ocio.subtitle = GLib.Path.get_basename (chosen);
                         }
                     } catch (Error e) {
                     }
@@ -326,7 +326,7 @@ namespace Singularity.Apps.Keyframe {
             for (int i = 0; i < spaces.length; i++) if (spaces[i] == f.color_space) cs.selected = i;
             cs.valign = Align.CENTER;
             g.add_row (cs);
-            var proxy = new ActionRow (_("Proxy"), f.proxy_path != "" ? Path.get_basename (f.proxy_path) : _("None"));
+            var proxy = new ActionRow (_("Proxy"), f.proxy_path != "" ? GLib.Path.get_basename (f.proxy_path) : _("None"));
             var use_proxy = new Switch ();
             use_proxy.active = f.use_proxy;
             use_proxy.valign = Align.CENTER;
@@ -340,7 +340,7 @@ namespace Singularity.Apps.Keyframe {
                         var file = fd.open.end (res);
                         if (file != null) {
                             proxy_path = file.get_path ();
-                            proxy.subtitle = Path.get_basename (proxy_path);
+                            proxy.subtitle = GLib.Path.get_basename (proxy_path);
                         }
                     } catch (Error e) {
                     }

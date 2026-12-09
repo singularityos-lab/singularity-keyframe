@@ -29,7 +29,7 @@ namespace Singularity.Apps.Keyframe {
                 } catch (Error e) {
                 }
             }
-            var texture = Gdk.Texture.from_filename (path);
+            var texture = Sit.Texture.from_filename (path);
             img = FloatImage.from_texture (texture, color_space == "srgb");
             if (color_space != "srgb" && color_space != "linear") ColorManagement.to_working (img, color_space, "linear-srgb");
             return img;

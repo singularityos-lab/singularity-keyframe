@@ -280,7 +280,7 @@ namespace Singularity.Apps.Keyframe {
             switch (prop.kind) {
                 case PropKind.COLOR:
                     var v = prop.value_at (lt);
-                    var c = Gdk.RGBA ();
+                    var c = Sit.RGBA ();
                     c.red = (float) v[0].clamp (0, 1);
                     c.green = (float) v[1].clamp (0, 1);
                     c.blue = (float) v[2].clamp (0, 1);

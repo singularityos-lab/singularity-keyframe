@@ -60,7 +60,7 @@ namespace Singularity.Apps.Keyframe {
             footage_empty.valign = Align.START;
             footage_empty.vexpand = false;
             box.append (footage_empty);
-            var drop = new DropTarget (typeof (string), Gdk.DragAction.MOVE);
+            var drop = new DropTarget (typeof (string), Sit.DragAction.MOVE);
             drop.drop.connect ((val, x, y) => {
                 var target_row = list.get_row_at_y ((int) y);
                 var target = target_row != null ? row_items[target_row] : null;
@@ -163,7 +163,7 @@ namespace Singularity.Apps.Keyframe {
             if (f != null) {
                 if (f.kind == FootageKind.AUDIO) return _("Audio, %.1f s").printf (f.duration);
                 if (f.width > 0) return "%d x %d%s".printf (f.width, f.height, f.duration > 0 ? ", %.1f s".printf (f.duration) : "");
-                return Path.get_basename (f.path);
+                return GLib.Path.get_basename (f.path);
             }
             var d = it as Folder;
             if (d != null) return ngettext ("%d item", "%d items", doc.project.children_of (d.id).size).printf (doc.project.children_of (d.id).size);
@@ -200,9 +200,9 @@ namespace Singularity.Apps.Keyframe {
             row.child = box;
             row.tooltip_text = f != null ? f.path : it.name;
             var ds = new DragSource ();
-            ds.actions = Gdk.DragAction.COPY | Gdk.DragAction.MOVE;
+            ds.actions = Sit.DragAction.COPY | Sit.DragAction.MOVE;
             string id = it.id;
-            ds.prepare.connect ((x, y) => new Gdk.ContentProvider.for_value (id));
+            ds.prepare.connect ((x, y) => new Sit.ContentProvider.for_value (id));
             row.add_controller (ds);
             var rc = new GestureClick ();
             rc.set_button (3);

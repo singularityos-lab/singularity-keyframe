@@ -31,7 +31,7 @@ namespace Singularity.Apps.Keyframe {
             about_license = _("GNU General Public License, version 3 only");
             var schema = SettingsSchemaSource.get_default ()?.lookup ("dev.sinty.keyframe", true);
             if (schema != null) settings = new GLib.Settings ("dev.sinty.keyframe");
-            Sit.IconTheme.get_for_display (Gdk.Display.get_default ()).add_resource_path ("/dev/sinty/keyframe/icons");
+            Sit.IconTheme.get_for_display (Sit.Display.get_default ()).add_resource_path ("/dev/sinty/keyframe/icons");
             Singularity.Application.add_app_css (CSS);
             EffectRegistry.ensure ();
             EffectPlugins.load_all ();
@@ -68,7 +68,7 @@ namespace Singularity.Apps.Keyframe {
         public void note_recent (string path) {
             try {
                 Sit.RecentManager.get_default ().add_full (File.new_for_path (path).get_uri (), Sit.RecentData () {
-                    display_name = Path.get_basename (path),
+                    display_name = GLib.Path.get_basename (path),
                     mime_type = "application/x-keyframe",
                     app_name = "Keyframe",
                     app_exec = "singularity-keyframe %u"

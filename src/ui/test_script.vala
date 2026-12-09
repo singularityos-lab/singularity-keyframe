@@ -240,7 +240,7 @@ namespace Singularity.Apps.Keyframe {
                     return 500;
                 case "shot":
                     string dir = Environment.get_variable ("KEYFRAME_SHOTS") ?? Environment.get_tmp_dir ();
-                    Process.spawn_command_line_async ("grim %s".printf (GLib.Shell.quote (Path.build_filename (dir, a[1] + ".png"))));
+                    Process.spawn_command_line_async ("grim %s".printf (GLib.Shell.quote (GLib.Path.build_filename (dir, a[1] + ".png"))));
                     return 1000;
                 default:
                     throw new FileError.INVAL ("unknown command %s".printf (a[0]));

@@ -62,7 +62,7 @@ namespace Singularity.Apps.Keyframe {
         private Pango.FontDescription? font_normal = null;
         private Pango.FontDescription? font_bold = null;
         private int layout_weight = -1;
-        private HashTable<string, Gdk.RGBA?> color_cache = new HashTable<string, Gdk.RGBA?> (str_hash, str_equal);
+        private HashTable<string, Sit.RGBA?> color_cache = new HashTable<string, Sit.RGBA?> (str_hash, str_equal);
         private Gee.HashMap<string, AudioPeaks> peaks = new Gee.HashMap<string, AudioPeaks> ();
         public static double[,] label_colors = {
             { 0.55, 0.55, 0.58 }, { 0.84, 0.32, 0.32 }, { 0.93, 0.76, 0.27 }, { 0.38, 0.72, 0.89 }, { 0.89, 0.53, 0.75 },
@@ -100,9 +100,9 @@ namespace Singularity.Apps.Keyframe {
             var scroll = new EventControllerScroll (EventControllerScrollFlags.BOTH_AXES);
             scroll.scroll.connect ((dx, dy) => {
                 var st = scroll.get_current_event_state ();
-                if ((st & Gdk.ModifierType.CONTROL_MASK) != 0) {
+                if ((st & Sit.ModifierType.CONTROL_MASK) != 0) {
                     px_per_sec = (px_per_sec * (dy < 0 ? 1.2 : 1 / 1.2)).clamp (5, 4000);
-                } else if ((st & Gdk.ModifierType.SHIFT_MASK) != 0 || dx != 0) {
+                } else if ((st & Sit.ModifierType.SHIFT_MASK) != 0 || dx != 0) {
                     scroll_time = double.max (0, scroll_time + (dx != 0 ? dx : dy) * 30 / px_per_sec);
                 } else {
                     scroll_y = double.max (0, scroll_y + dy * ROW_HEIGHT);
@@ -251,11 +251,11 @@ namespace Singularity.Apps.Keyframe {
         }
 
         private void color (Cairo.Context cr, string name, double alpha = 1, double r = 0.8, double g = 0.8, double b = 0.8) {
-            Gdk.RGBA? cached = color_cache[name];
+            Sit.RGBA? cached = color_cache[name];
             if (cached == null) {
-                Gdk.RGBA c;
+                Sit.RGBA c;
                 if (get_style_context ().lookup_color (name, out c)) cached = c;
-                else cached = Gdk.RGBA () { red = (float) r, green = (float) g, blue = (float) b, alpha = -1 };
+                else cached = Sit.RGBA () { red = (float) r, green = (float) g, blue = (float) b, alpha = -1 };
                 color_cache[name] = cached;
             }
             if (cached.alpha >= 0) cr.set_source_rgba (cached.red, cached.green, cached.blue, cached.alpha * alpha);
@@ -701,8 +701,8 @@ namespace Singularity.Apps.Keyframe {
             var gc = (GestureClick) g;
             uint button = gc.get_current_button ();
             var state = gc.get_current_event_state ();
-            bool shift = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
-            bool ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
+            bool shift = (state & Sit.ModifierType.SHIFT_MASK) != 0;
+            bool ctrl = (state & Sit.ModifierType.CONTROL_MASK) != 0;
             if (y < HEADER) {
                 if (x >= left_width) {
                     if (y < 10) {
