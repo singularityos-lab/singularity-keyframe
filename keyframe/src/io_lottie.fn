@@ -1604,7 +1604,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
             const comma = cells.IndexOf(p, ",", 0)
             const data = values.DecodeBase64(cells.Substring(p, comma + 1, -1))
             const dir = values.JoinPath([values.UserCacheDirectory(), "keyframe", "lottie"])
-            discard values.MakeDirectories(dir)
+            discard values.MakePrivateDirectories(dir)
             path = .Some(values.JoinPath([strings.Copy(dir), platform.ComputeForOctets(platform.ChecksumType.Sha1, data) + ".png"]))
             var failure Option<values.Fault> = .None
             while true {

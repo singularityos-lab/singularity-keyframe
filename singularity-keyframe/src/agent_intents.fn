@@ -805,7 +805,7 @@ fn KeyframeIntentsRender(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.N
     item.Outputs().Add(om.Clone())
     w.Doc().Project().RenderQueue().Add(item.Clone())
     const dir = values.JoinPath([values.UserCacheDirectory(), "keyframe", "render"])
-    discard values.MakeDirectories(dir)
+    discard values.MakePrivateDirectories(dir)
     const copy = values.JoinPath([strings.Copy(dir), "agent-" + keyframe.KeyframeLayerNewId() + ".keyframe"])
     const p = w.Doc().Project()
     const old = p.BaseDir()

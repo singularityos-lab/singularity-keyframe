@@ -334,7 +334,9 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         discard self.Inspector().OnRequestAddEffect(fn(value1 keyframe.KeyframeLayer, value2 sit.WidgetRef) void capture($owner6) { discard owner6.AddEffectMenu(value1, value2) })
         const owner7 = self.Clone()
         discard self.Inspector().OnRequestTracker(fn(k String) void capture($owner7) {
-            Run(owner7, k)
+            const window = owner7.Clone()
+            const kind = strings.Copy(k)
+            fibers.Start(fn() void capture($window, $kind) { Run(window, kind) })
         })
         const owner8 = self.Clone()
         discard self.Timeline().OnRequestExpression(fn(p keyframe.Property) void capture($owner8) {
@@ -1039,7 +1041,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         var failure Option<values.Fault> = .None
         while true {
             const dir = values.JoinPath([values.UserCacheDirectory(), "keyframe", "autosave"])
-            discard values.MakeDirectories(dir)
+            discard values.MakePrivateDirectories(dir)
             const name = values.BaseName(self.Doc().Project().Path()) if self.Doc().Project().Path() != "" else "untitled.keyframe"
             const got = keyframe.SaveBytes(self.Doc().Project()) else fault {
                 failure = .Some(fault)

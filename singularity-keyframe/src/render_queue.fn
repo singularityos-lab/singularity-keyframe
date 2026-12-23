@@ -325,7 +325,7 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
 
     fn ProjectCopy(self) Result<String, values.Fault> {
         const dir = values.JoinPath([values.UserCacheDirectory(), "keyframe", "render"])
-        discard values.MakeDirectories(dir)
+        discard values.MakePrivateDirectories(dir)
         const path = values.JoinPath([strings.Copy(dir), "queue-" + keyframe.KeyframeLayerNewId() + ".keyframe"])
         const p = self.Win().Doc().Project()
         const old = p.BaseDir()
