@@ -103,7 +103,9 @@ struct ProjectPanel implements cells.Handle<ProjectPanel> {
         while true {
             c = self.List().GetFirstChild()
             if !(!c.IsNone()) break
-            self.List().Remove(values.Must(c))
+            const child = values.Must(c)
+            self.List().Remove(child)
+            sit.ReleaseWidget(child)
         }
         self.RowItems().Clear()
         if cells.Strip(self.Query()) != "" {

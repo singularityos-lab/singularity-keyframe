@@ -160,7 +160,7 @@ fn TestPointTracker() void {
         const ang = 20.0 * numeric.Pi() / 180.0
         values.Print("two point p" + format.I32(q) + " tracked (" + values.Fixed(res2.Points().At(q).Xs().At(lf), 2) + ", " + values.Fixed(res2.Points().At(q).Ys().At(lf), 2) + ") expected (" + values.Fixed(160.0 + rx * numeric.Cos(ang), 2) + ", " + values.Fixed(120.0 + rx * numeric.Sin(ang), 2) + ") conf " + values.Fixed(MinOf(res2.Points().At(q).Confidence()), 3) + "\n")
     }
-    const target = Solid(src.Comp(), "Target", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 50, 50)
+    const target = FactorySolid(src.Comp(), "Target", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 50, 50)
     src.Comp().AddLayer(target, 0)
     PointTrackerApply(res2, src, target, true, true, true)
     const lt = target.LayerTime(1.0)
@@ -216,7 +216,7 @@ fn TestPlanar() void {
     }
     values.Print("planar tracker worst corner error " + values.Fixed(worst, 3) + " px\n")
     Check(worst < 1.5, "planar corners within 1.5 px")
-    const target = Solid(src.Comp(), "Screen", samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 100, 60)
+    const target = FactorySolid(src.Comp(), "Screen", samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 100, 60)
     src.Comp().AddLayer(target, 0)
     const fx = ApplyCornerPin(res, src, target)
     Check(!fx.IsNull() && fx.Prop("upper-left").Keys().Size() == 11, "corner pin keys per frame")

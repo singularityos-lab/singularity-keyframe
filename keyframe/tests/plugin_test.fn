@@ -12,7 +12,7 @@ test "a plugin adds its effect" {
         const p = NewProject()
         const comp = NewComposition("P", 40, 20, 30.0, 1.0)
         p.AddItem(comp.Base)
-        const s = Solid(comp, "W", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 10, 10)
+        const s = FactorySolid(comp, "W", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 10, 10)
         s.Transform().Prop("position").SetValue(samples.DoublesOf([20.0, 10.0, 0.0]))
         comp.AddLayer(s, 0)
         const fx = EffectRegistryAddToLayer(s, "chromatic-aberration")

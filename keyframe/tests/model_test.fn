@@ -1,6 +1,5 @@
 package keyframe
 
-import sinty.cells
 import sinty.rasters
 import sinty.samples
 import sinty.values

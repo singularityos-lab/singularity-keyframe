@@ -148,7 +148,7 @@ fn TestLanguage() void {
 }
 
 fn SolidAt(comp Composition, name String, x f64, y f64) KeyframeLayer {
-    const l = Solid(comp, name, samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 100, 100)
+    const l = FactorySolid(comp, name, samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 100, 100)
     l.Transform().Prop("position").SetValue(samples.DoublesOf([x, y, 0.0]))
     comp.AddLayer(l, comp.Layers().Size())
     return l

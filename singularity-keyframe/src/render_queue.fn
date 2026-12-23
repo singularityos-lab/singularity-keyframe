@@ -74,7 +74,9 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
         while true {
             c = self.List().GetFirstChild()
             if !(!c.IsNone()) break
-            self.List().Remove(values.Must(c))
+            const child = values.Must(c)
+            self.List().Remove(child)
+            sit.ReleaseWidget(child)
         }
         self.Bars().Clear()
         self.StatusRows().Clear()

@@ -38,7 +38,7 @@ fn fail(message String) i32 {
 }
 
 fn textAt(address *const u8) String {
-    if address == null return ""
+    if pointerAddress(address) == 0 return ""
     // SAFETY: the caller hands over a text that ends with a zero byte.
     unsafe { return texts.TextFromPointer(address) }
 }
@@ -93,9 +93,8 @@ extern c fn RenderFrame(index i32, target *u8, size u64) u64 as keyframe_stream_
                 const rows = keyframe.Rgba8(image, true, state.facts.Width, state.facts.Height)
                 const length = values.UlongOfI32(rows.Size())
                 const written = if length < size { length } else { size }
-                const amount = usize.From(written) else { return 0 }
                 // SAFETY: target has size bytes and rows has length bytes.
-                unsafe { copyMemory(pointerCast<*void>(target), pointerCast<*const void>(rows.Data()), amount) }
+                unsafe { discard copyMemory(pointerCast<*void>(target), pointerCast<*const void>(rows.Data()), usize.From(written)) }
                 written
             }
             None: 0

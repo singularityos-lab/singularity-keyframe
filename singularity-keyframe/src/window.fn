@@ -302,7 +302,9 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         while true {
             c = self.WorkspaceHost().GetFirstChild()
             if !(!c.IsNone()) break
-            self.WorkspaceHost().Remove(values.Must(c))
+            const child = values.Must(c)
+            self.WorkspaceHost().Remove(child)
+            sit.ReleaseWidget(child)
         }
         self.SetViewer(NewViewer(self.Doc()))
         self.SetTimeline(NewTimeline(self.Doc()))

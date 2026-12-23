@@ -82,7 +82,7 @@ fn NewDecoded() Decoded {
 }
 
 @threadlocal
-var dirKept String = ""
+var outputDirKept String = ""
 
 fn OutputDir() String { outputDirKept.With(fn(value String) String { strings.Copy(value) }) }
 
@@ -128,10 +128,10 @@ fn BuildProject(&comp Composition) Project {
     const p = NewProject()
     comp = NewComposition("Out", 64, 48, 10.0, 1.0)
     p.AddItem(comp.Base)
-    const bg = Solid(comp, "Half", samples.DoublesOf([0.0, 0.0, 1.0, 0.5]), 32, 48)
+    const bg = FactorySolid(comp, "Half", samples.DoublesOf([0.0, 0.0, 1.0, 0.5]), 32, 48)
     bg.Transform().Prop("position").SetValue(samples.DoublesOf([48.0, 24.0, 0.0]))
     comp.AddLayer(bg, 0)
-    const red = Solid(comp, "Red", samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 16, 16)
+    const red = FactorySolid(comp, "Red", samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 16, 16)
     discard red.Transform().Prop("position").SetKey(0.0, samples.DoublesOf([8.0, 24.0, 0.0]))
     discard red.Transform().Prop("position").SetKey(0.9, samples.DoublesOf([40.0, 24.0, 0.0]))
     comp.AddLayer(red, 0)
@@ -586,7 +586,7 @@ fn TestCli() void {
     const path = values.JoinPath([OutputDir(), "cli.keyframe"])
     var failure Option<values.Fault> = .None
     while true {
-        const done = Save(p, path) else fault {
+        const done = NativeFormatSave(p, path) else fault {
             failure = .Some(fault)
             break
         }
@@ -652,7 +652,7 @@ fn LottieSource(p Project) Composition {
     p.AddItem(comp.Base)
     const nested = NewComposition("Inner", 50, 50, 25.0, 2.0)
     p.AddItem(nested.Base)
-    const dot = Solid(nested, "Dot", samples.DoublesOf([0.0, 1.0, 0.0, 1.0]), 20, 20)
+    const dot = FactorySolid(nested, "Dot", samples.DoublesOf([0.0, 1.0, 0.0, 1.0]), 20, 20)
     dot.Transform().Prop("position").SetValue(samples.DoublesOf([25.0, 25.0, 0.0]))
     nested.AddLayer(dot, 0)
     const pre = PrecompLayer(comp, nested)
@@ -697,8 +697,8 @@ fn LottieSource(p Project) Composition {
     discard an.Group("properties").AddProp(op)
     discard text.TextGroup().Group("animators").AddGroup(an)
     comp.AddLayer(text, 0)
-    const matteSrc = Solid(comp, "MatteSrc", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 200, 60)
-    const matted = Solid(comp, "Matted", samples.DoublesOf([0.2, 0.4, 1.0, 1.0]), 200, 120)
+    const matteSrc = FactorySolid(comp, "MatteSrc", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 200, 60)
+    const matted = FactorySolid(comp, "Matted", samples.DoublesOf([0.2, 0.4, 1.0, 1.0]), 200, 120)
     comp.AddLayer(matted, comp.Layers().Size())
     comp.AddLayer(matteSrc, comp.Layers().Size() - 1)
     matted.SetMatteMode(MatteMode.Alpha)
@@ -867,7 +867,7 @@ fn TestOtio() void {
         pre.SetStartTime(2.0)
         comp.AddLayer(pre, 0)
         p.SetPath(values.JoinPath([OutputDir(), "otio.keyframe"]))
-        const done2 = Save(p, p.Path()) else fault {
+        const done2 = NativeFormatSave(p, p.Path()) else fault {
             failure = .Some(fault)
             break
         }
@@ -923,7 +923,7 @@ fn TestTemplates() void {
     p.AddItem(comp.Base)
     const t = TextLayer(comp, "Name")
     comp.AddLayer(t, 0)
-    const s = Solid(comp, "Bar", samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 200, 20)
+    const s = FactorySolid(comp, "Bar", samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 200, 20)
     comp.AddLayer(s, 0)
     const shape = ShapeLayer(comp, "Accent")
     const g = ShapeGroup("G")
@@ -1008,7 +1008,7 @@ fn TestGstPlugin() void {
     const path = values.JoinPath([OutputDir(), "live.keyframe"])
     var failure Option<values.Fault> = .None
     while true {
-        const done = Save(p, path) else fault {
+        const done = NativeFormatSave(p, path) else fault {
             failure = .Some(fault)
             break
         }

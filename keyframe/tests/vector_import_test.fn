@@ -1,6 +1,5 @@
 package keyframe
 
-import sinty.cells
 import sinty.values
 import std.text as strings
 

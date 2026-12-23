@@ -18,9 +18,9 @@ fn EffectsSetOutdir(fresh String) void {
 }
 
 @threadlocal
-var projectKept EffectsProject = NoProject()
+var projectKept Project = NoProject()
 
-fn EffectsProject() EffectsProject { projectKept.With(fn(value Project) EffectsProject { value.Clone() }) }
+fn EffectsProject() Project { projectKept.With(fn(value Project) Project { value.Clone() }) }
 
 fn SetProject(fresh Project) void {
     projectKept.Edit(fn(&value Project) void capture(fresh) { value = fresh.Clone() })
@@ -47,7 +47,7 @@ fn CompOf(w i32, h i32, dur f64) Composition {
 }
 
 fn Solid(c Composition, w i32, h i32, color samples.Doubles, x f64, y f64) KeyframeLayer {
-    const s = Solid(c, "S", color, w, h)
+    const s = FactorySolid(c, "S", color, w, h)
     s.Transform().Prop("position").SetValue(samples.DoublesOf([x, y, 0.0]))
     c.AddLayer(s, 0)
     return s

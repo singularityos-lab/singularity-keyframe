@@ -1,6 +1,5 @@
 package keyframe
 
-import sinty.cells
 import sinty.numeric
 import sinty.rasters
 import sinty.samples
@@ -42,7 +41,7 @@ fn TestSolidAndTransform() void {
     const p = NewProject()
     const comp = NewComposition("Main", 200, 100, 30.0, 2.0)
     p.AddItem(comp.Base)
-    const s = Solid(comp, "Red", samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 50, 50)
+    const s = FactorySolid(comp, "Red", samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 50, 50)
     s.Transform().Prop("position").SetValue(samples.DoublesOf([100.0, 50.0, 0.0]))
     comp.AddLayer(s, 0)
     const r = NewKeyframeRenderer(p)
@@ -83,7 +82,7 @@ fn BuildDemo(p Project) Composition {
     const comp = NewComposition("Demo", 480, 270, 30.0, 3.0)
     comp.SetBackground(samples.DoublesOf([0.05, 0.05, 0.08, 1.0]))
     p.AddItem(comp.Base)
-    const bg = Solid(comp, "Background", samples.DoublesOf([0.08, 0.1, 0.2, 1.0]), 0, 0)
+    const bg = FactorySolid(comp, "Background", samples.DoublesOf([0.08, 0.1, 0.2, 1.0]), 0, 0)
     bg.SetBlend(rasters.BlendMode.Normal)
     const ramp = EffectRegistryAddToLayer(bg, "gradient-ramp")
     ramp.Prop("start").SetValue(samples.DoublesOf([0.0, 0.0, 0.0]))
@@ -188,7 +187,7 @@ fn TestMasksAndMattes() void {
     const p = NewProject()
     const comp = NewComposition("M", 100, 100, 30.0, 1.0)
     p.AddItem(comp.Base)
-    const s = Solid(comp, "White", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 0, 0)
+    const s = FactorySolid(comp, "White", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 0, 0)
     const mask = Mask(BezPathRect(25.0, 25.0, 50.0, 50.0), "add")
     discard s.Masks().AddGroup(mask)
     comp.AddLayer(s, 0)
@@ -252,7 +251,7 @@ fn TestMasksAndMattes() void {
     Save(img, "variable-feather")
     const comp2 = NewComposition("Matte", 100, 100, 30.0, 1.0)
     p.AddItem(comp2.Base)
-    const fillr = Solid(comp2, "Fill", samples.DoublesOf([0.0, 1.0, 0.0, 1.0]), 0, 0)
+    const fillr = FactorySolid(comp2, "Fill", samples.DoublesOf([0.0, 1.0, 0.0, 1.0]), 0, 0)
     const matte = ShapeLayer(comp2, "Matte")
     const g = ShapeGroup("C")
     discard g.Group("contents").AddGroup(Ellipse(40.0, 40.0))
@@ -280,7 +279,7 @@ fn TestPrecompAdjustmentBlend() void {
     const p = NewProject()
     const inner = NewComposition("Inner", 50, 50, 30.0, 2.0)
     p.AddItem(inner.Base)
-    const blue = Solid(inner, "Blue", samples.DoublesOf([0.0, 0.0, 1.0, 1.0]), 20, 20)
+    const blue = FactorySolid(inner, "Blue", samples.DoublesOf([0.0, 0.0, 1.0, 1.0]), 20, 20)
     discard blue.Transform().Prop("position").SetKey(0.0, samples.DoublesOf([10.0, 25.0, 0.0]))
     discard blue.Transform().Prop("position").SetKey(1.0, samples.DoublesOf([40.0, 25.0, 0.0]))
     inner.AddLayer(blue, 0)
@@ -308,7 +307,7 @@ fn TestPrecompAdjustmentBlend() void {
     Px(img, 37, 50, &cr, &cg, &cb, &ca)
     Check(cr > 0.9 && cg > 0.9 && cb < 0.1, "adjustment layer inverts below")
     outer.RemoveLayer(adj)
-    const top = Solid(outer, "Grey", samples.DoublesOf([0.5, 0.5, 0.5, 1.0]), 0, 0)
+    const top = FactorySolid(outer, "Grey", samples.DoublesOf([0.5, 0.5, 0.5, 1.0]), 0, 0)
     top.SetBlend(rasters.BlendMode.Multiply)
     outer.AddLayer(top, 0)
     img = r.Render(outer, 0.5, NewRenderSettings())
@@ -320,7 +319,7 @@ fn Test3dAndMotionBlur() void {
     const p = NewProject()
     const comp = NewComposition("3D", 320, 180, 30.0, 2.0)
     p.AddItem(comp.Base)
-    const floor = Solid(comp, "Card", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 200, 200)
+    const floor = FactorySolid(comp, "Card", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 200, 200)
     floor.SetThreeD(true)
     floor.Transform().Prop("rotation-y").SetValue(samples.DoublesOf([60.0]))
     comp.AddLayer(floor, 0)
@@ -346,7 +345,7 @@ fn Test3dAndMotionBlur() void {
     Check(cr < 0.99 && cr > 0.0, "point light shades the card")
     const comp2 = NewComposition("Blur", 200, 50, 30.0, 1.0)
     p.AddItem(comp2.Base)
-    const box = Solid(comp2, "Box", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 20, 20)
+    const box = FactorySolid(comp2, "Box", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 20, 20)
     discard box.Transform().Prop("position").SetKey(0.0, samples.DoublesOf([0.0, 25.0, 0.0]))
     discard box.Transform().Prop("position").SetKey(0.1, samples.DoublesOf([300.0, 25.0, 0.0]))
     box.SetMotionBlur(true)

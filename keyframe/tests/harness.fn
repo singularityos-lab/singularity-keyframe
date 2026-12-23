@@ -4,7 +4,6 @@ import sinty.cells
 import sinty.numeric
 import sinty.platform
 import sinty.values
-import std.format
 import std.text as strings
 
 @threadlocal
