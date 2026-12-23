@@ -1,0 +1,320 @@
+package keyframe
+
+import sinty.cells
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.text as strings
+
+fn TestInterpolation() void {
+    const p = NewProperty("x", "X", PropKind.Scalar, samples.DoublesOf([0.0]))
+    discard p.SetKey(0.0, samples.DoublesOf([0.0]))
+    discard p.SetKey(1.0, samples.DoublesOf([100.0]))
+    Check(Near(p.ValueAt(0.5).At(0), 50.0, 1e-3), "linear midpoint")
+    Check(Near(p.ValueAt(-1.0).At(0), 0.0, 1e-3), "before first key")
+    Check(Near(p.ValueAt(2.0).At(0), 100.0, 1e-3), "after last key")
+    p.Keys().At(0).SetOutInterp(Interp.Hold)
+    Check(Near(p.ValueAt(0.99).At(0), 0.0, 1e-3), "hold keeps value")
+    p.Keys().At(0).SetEasyEase()
+    p.Keys().At(1).SetEasyEase()
+    Check(Near(p.ValueAt(0.5).At(0), 50.0, 0.5), "easy ease symmetric midpoint")
+    Check(p.ValueAt(0.1).At(0) < 10.0, "easy ease starts slow")
+    Check(p.ValueAt(0.9).At(0) > 90.0, "easy ease ends slow")
+    Check(p.SpeedAt(0.01) < p.SpeedAt(0.5), "easy ease speed rises")
+    const pos = NewProperty("position", "Position", PropKind.Point, samples.DoublesOf([0.0, 0.0, 0.0]))
+    discard pos.SetKey(0.0, samples.DoublesOf([0.0, 0.0, 0.0]))
+    discard pos.SetKey(1.0, samples.DoublesOf([100.0, 0.0, 0.0]))
+    discard pos.SetKey(2.0, samples.DoublesOf([100.0, 100.0, 0.0]))
+    const mid = pos.ValueAt(1.0)
+    Check(Near(mid.At(0), 100.0, 1e-3) && Near(mid.At(1), 0.0, 1e-3), "spatial key exact at key time")
+    const q = pos.ValueAt(0.5)
+    Check(q.At(1) < 0.0, "auto bezier spatial path curves outward")
+    pos.Keys().At(1).SetSpatialAuto(false)
+    pos.Keys().At(1).SetTangentIn(samples.DoublesOf([0.0, 0.0, 0.0]))
+    pos.Keys().At(1).SetTangentOut(samples.DoublesOf([0.0, 0.0, 0.0]))
+    pos.Keys().At(0).SetSpatialAuto(false)
+    pos.Keys().At(2).SetSpatialAuto(false)
+    const lin = pos.ValueAt(0.5)
+    Check(Near(lin.At(0), 50.0, 1e-3) && Near(lin.At(1), 0.0, 1e-3), "linear spatial path")
+    const rov = NewProperty("position", "Position", PropKind.Point, samples.DoublesOf([0.0, 0.0]))
+    discard rov.SetKey(0.0, samples.DoublesOf([0.0, 0.0]))
+    discard rov.SetKey(1.0, samples.DoublesOf([10.0, 0.0]))
+    discard rov.SetKey(2.0, samples.DoublesOf([100.0, 0.0]))
+    for k in rov.Keys().Items() {
+        k.SetSpatialAuto(false)
+    }
+    rov.Keys().At(1).SetRoving(true)
+    const times = rov.EffectiveTimes()
+    Check(Near(times.At(1), 0.2, 1e-6), "roving key retimed by distance")
+    const colValue = NewProperty("c", "C", PropKind.Color, samples.DoublesOf([0.0, 0.0, 0.0, 1.0]))
+    discard colValue.SetKey(0.0, samples.DoublesOf([1.0, 0.0, 0.0, 1.0]))
+    discard colValue.SetKey(1.0, samples.DoublesOf([0.0, 0.0, 1.0, 1.0]))
+    const cm = colValue.ValueAt(0.5)
+    Check(Near(cm.At(0), 0.5, 1e-3) && Near(cm.At(2), 0.5, 1e-3), "colour interpolation")
+}
+
+fn TestPaths() void {
+    const a = BezPathRect(0.0, 0.0, 100.0, 100.0)
+    const b = BezPathEllipse(50.0, 50.0, 50.0, 50.0)
+    const m = BezPathLerp(a, b, 0.5)
+    Check(m.Count() == 4, "path lerp keeps vertex count")
+    const tri = NewBezPath()
+    tri.Add(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    tri.Add(10.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    tri.Add(5.0, 5.0, 0.0, 0.0, 0.0, 0.0)
+    const res = tri.Resampled(6)
+    Check(res.Count() == 6, "resampled vertex count")
+    Check(Near(BezPathRect(0.0, 0.0, 10.0, 10.0).Length(), 40.0, 0.01), "rect perimeter")
+    const parsed = BezPathParse(b.Serialize())
+    Check(parsed.Count() == 4 && Near(parsed.V().At(1).X, 100.0, 1e-3), "path serialize round trip")
+    const pieces = PathOpsTrim(BezPathRect(0.0, 0.0, 10.0, 10.0), 0.0, 0.5, 0.0)
+    var len = 0.0
+    for pc in pieces.Items() {
+        len += pc.Length()
+    }
+    Check(Near(len, 20.0, 0.05), "trim half length")
+    const wrap = PathOpsTrim(BezPathRect(0.0, 0.0, 10.0, 10.0), 0.75, 1.0, 0.5)
+    len = 0.0
+    for pc2 in wrap.Items() {
+        len += pc2.Length()
+    }
+    Check(Near(len, 10.0, 0.05), "trim with offset wrap")
+    const rc = PathOpsRoundCorners(BezPathRect(0.0, 0.0, 100.0, 100.0), 10.0)
+    Check(rc.Count() == 8, "round corners doubles vertices")
+}
+
+fn TestProjectRoundTrip() void {
+    const p = NewProject()
+    const comp = NewComposition("Main", 640, 360, 25.0, 4.0)
+    p.AddItem(comp.base)
+    const folder = NewFolder("Footage")
+    p.AddItem(folder.base)
+    const shape = ShapeLayer(comp, "")
+    const grp = ShapeGroup("Box")
+    discard grp.Group("contents").AddGroup(Rect(100.0, 50.0, 8.0))
+    discard grp.Group("contents").AddGroup(Fill(samples.DoublesOf([1.0, 0.0, 0.0, 1.0])))
+    discard shape.Contents().AddGroup(grp)
+    discard shape.Transform().Prop("position").SetKey(0.0, samples.DoublesOf([0.0, 0.0, 0.0]))
+    discard shape.Transform().Prop("position").SetKey(2.0, samples.DoublesOf([320.0, 180.0, 0.0]))
+    shape.Transform().Prop("position").Keys().At(0).SetEasyEase()
+    shape.Transform().Prop("rotation").SetExpression("time * 90")
+    comp.AddLayer(shape, 0)
+    const text = TextLayer(comp, "Hello")
+    comp.AddLayer(text, 0)
+    const ri = NewRenderItem(comp.base.IdValue())
+    const om = NewOutputModule()
+    om.SetFormat("png-sequence")
+    om.SetPath("/tmp/out_####.png")
+    ri.Outputs().Add(om.Clone())
+    p.RenderQueue().Add(ri.Clone())
+    var bytes = values.NoOctets()
+    var q = NoProject()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = SaveBytes(p) else fault {
+            failure = .Some(fault)
+            break
+        }
+        bytes = got.Clone()
+        const got2 = LoadBytes(bytes, "") else fault {
+            failure = .Some(fault)
+            break
+        }
+        q = got2.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "round trip " + e.Message)
+            return
+        }
+        None: {}
+    }
+    Check(bytes.Size() > 100 && i32.From(bytes.At(0)) == 80 && i32.From(bytes.At(1)) == 75, "native project is a zip")
+    Check(q.Items().Size() == 2, "items survive")
+    const qc = q.Compositions().At(0)
+    Check(qc.Width() == 640 && qc.Fps() == 25.0 && qc.Layers().Size() == 2, "comp settings survive")
+    const ql = qc.LayerByName(shape.Name())
+    Check(!ql.IsNull() && ql.Transform().Prop("position").Keys().Size() == 2, "keyframes survive")
+    Check(ql.Transform().Prop("position").Keys().At(0).OutInterp() == Interp.Bezier, "easing survives")
+    Check(ql.Transform().Prop("rotation").Expression() == "time * 90", "expression survives")
+    Check(!ql.Contents().Find("group/contents/rectangle/size").IsNull(), "shape tree survives")
+    Check(q.RenderQueue().Size() == 1 && q.RenderQueue().At(0).Outputs().At(0).Path() == "/tmp/out_####.png", "render queue survives")
+    const tl = qc.Layers().At(0)
+    Check(tl.TextGroup().Prop("source-text").Text().Text() == "Hello", "text survives")
+    comp.Essential().Add(NewEssentialProperty(text.IdValue(), "text/source-text", "Title"))
+    const root = ProjectToJson(p).GetObject()
+    Check(root.HasMember("compositions") && root.GetArrayMember("compositions").GetObjectElement(0).GetArrayMember("essential").GetLength() == 1, "root composition summary lists exposed properties")
+    const snap = Snapshot(q)
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = Restore(snap, "") else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const r = got.Clone()
+        Check(Snapshot(r) == snap, "snapshot stable")
+        break
+    }
+    match failure2 {
+        Some(e): {
+            Check(false, "restore " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn TestCodecs() void {
+    const img = rasters.NewFloatImage(13, 7)
+    for y in range(0, 7, 1) {
+        for x in range(0, 13, 1) {
+            img.SetPixel(x, y, values.Single(values.Single(f64.From(x) / 13.0) * 0.5), values.Single(values.Single(f64.From(y) / 7.0) * 0.5), values.Single(2.5 * 0.5), 0.5)
+        }
+    }
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = ExrEncode(img, false, true, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got2 = ExrDecode(got) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const exr = got2.Clone()
+        var r = 0.0
+        var g = 0.0
+        var b = 0.0
+        var a = 0.0
+        exr.GetPixel(5, 3, &r, &g, &b, &a)
+        Check(Near(a, 0.5, 1e-3) && Near(r, 5.0 / 13.0, 1e-4) && Near(b, 2.5, 1e-4), "exr float zip round trip keeps hdr")
+        const got3 = ExrEncode(img, true, false, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got4 = ExrDecode(got3) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const exr16 = got4.Clone()
+        exr16.GetPixel(5, 3, &r, &g, &b, &a)
+        Check(Near(r, 5.0 / 13.0, 2e-3) && Near(b, 2.5, 3e-3), "exr half round trip")
+        const got5 = TiffEncode(img, 32, true, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got6 = TiffDecode(got5) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const tif = got6.Clone()
+        tif.GetPixel(5, 3, &r, &g, &b, &a)
+        Check(Near(r, 5.0 / 13.0, 1e-5) && Near(b, 2.5, 1e-5), "tiff float round trip")
+        const got7 = TiffEncode(img, 16, true, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got8 = TiffDecode(got7) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const tif16 = got8.Clone()
+        Check(tif16.Width() == 13 && tif16.Height() == 7, "tiff 16 size")
+        const got9 = EncodePng(img, 16, true, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const png = got9.Clone()
+        Check(i32.From(png.At(1)) == 80 && i32.From(png.At(2)) == 78, "png signature")
+        const dir = TmpDir()
+        const path = values.JoinPath([strings.Copy(dir), "t.png"])
+        const done = values.WriteFile(path, png) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got10 = ImageIOLoad(path, "srgb") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const back = got10.Clone()
+        back.GetPixel(5, 3, &r, &g, &b, &a)
+        Check(Near(r, 5.0 / 13.0, 2e-3) && Near(a, 0.5, 2e-3), "png 16 bit round trip")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "codec error " + e.Message)
+        }
+        None: {}
+    }
+    Check(Near(ToFloat(FromFloat(1.5)), 1.5, 1e-3), "half 1.5")
+    Check(Near(ToFloat(FromFloat(-0.0001230000052601099)), -0.000123, 1e-6), "half small")
+}
+
+fn TestColor() void {
+    const img = rasters.NewFloatImageFilled(1, 1, 0.18000000715255737, 0.18000000715255737, 0.18000000715255737, 1.0)
+    Convert(img, "linear-srgb", "acescg")
+    Convert(img, "acescg", "linear-srgb")
+    var r = 0.0
+    var g = 0.0
+    var b = 0.0
+    var a = 0.0
+    img.GetPixel(0, 0, &r, &g, &b, &a)
+    Check(Near(r, 0.18, 1e-3) && Near(b, 0.18, 1e-3), "acescg round trip")
+    const red = rasters.NewFloatImageFilled(1, 1, 1.0, 0.0, 0.0, 1.0)
+    Convert(red, "linear-srgb", "acescg")
+    red.GetPixel(0, 0, &r, &g, &b, &a)
+    Check(r < 1.0 && g > 0.0, "srgb red is inside acescg gamut")
+    Check(Near(ColorManagementDecode("acescct", ColorManagementEncode("acescct", 0.5)), 0.5, 1e-4), "acescct curve")
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = Lut3DParseCube("LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const cube = got.Clone()
+        var cr = 0.25
+        var cg = 0.5
+        var cb = 0.75
+        cube.Apply(&cr, &cg, &cb)
+        Check(Near(cr, 0.25, 1e-3) && Near(cg, 0.5, 1e-3) && Near(cb, 0.75, 1e-3), "identity cube lut")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "cube " + e.Message)
+        }
+        None: {}
+    }
+}
+
+test "model interpolation" {
+    SetFailures(0)
+    TestInterpolation()
+    expect(Failures() == 0)
+}
+
+test "model paths" {
+    SetFailures(0)
+    TestPaths()
+    expect(Failures() == 0)
+}
+
+test "model project round trip" {
+    SetFailures(0)
+    TestProjectRoundTrip()
+    expect(Failures() == 0)
+}
+
+test "model codecs" {
+    SetFailures(0)
+    TestCodecs()
+    expect(Failures() == 0)
+}
+
+test "model color" {
+    SetFailures(0)
+    TestColor()
+    expect(Failures() == 0)
+}

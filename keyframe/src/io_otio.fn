@@ -1,0 +1,357 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.text as strings
+
+fn Rational(b jsondoc.Builder, seconds f64, rate f64) void {
+    b.BeginObject()
+    b.SetMemberName("OTIO_SCHEMA")
+    b.AddStringValue("RationalTime.1")
+    b.SetMemberName("rate")
+    b.AddDoubleValue(rate)
+    b.SetMemberName("value")
+    b.AddDoubleValue(numeric.Round(seconds * rate * 1000.0) / 1000.0)
+    b.EndObject()
+}
+
+fn Range(b jsondoc.Builder, start f64, duration f64, rate f64) void {
+    b.BeginObject()
+    b.SetMemberName("OTIO_SCHEMA")
+    b.AddStringValue("TimeRange.1")
+    b.SetMemberName("start_time")
+    Rational(b, start, rate)
+    b.SetMemberName("duration")
+    Rational(b, duration, rate)
+    b.EndObject()
+}
+
+fn Reference(b jsondoc.Builder, url String, compName Option<String>, available f64) void {
+    b.BeginObject()
+    b.SetMemberName("OTIO_SCHEMA")
+    b.AddStringValue("ExternalReference.1")
+    b.SetMemberName("target_url")
+    b.AddStringValue(url)
+    if available > 0.0 {
+        b.SetMemberName("available_range")
+        Range(b, 0.0, available, 1000.0)
+    }
+    b.SetMemberName("metadata")
+    b.BeginObject()
+    if !compName.IsNone() {
+        b.SetMemberName("keyframe")
+        b.BeginObject()
+        b.SetMemberName("composition")
+        b.AddStringValue(cells.OrEmpty(compName))
+        b.EndObject()
+    }
+    b.EndObject()
+    b.EndObject()
+}
+
+fn Clip(b jsondoc.Builder, name String, url String, compName Option<String>, sourceStart f64, duration f64, rate f64, available f64) void {
+    b.BeginObject()
+    b.SetMemberName("OTIO_SCHEMA")
+    b.AddStringValue("Clip.2")
+    b.SetMemberName("name")
+    b.AddStringValue(name)
+    b.SetMemberName("source_range")
+    Range(b, sourceStart, duration, rate)
+    b.SetMemberName("media_references")
+    b.BeginObject()
+    b.SetMemberName("DEFAULT_MEDIA")
+    Reference(b, url, compName, available)
+    b.EndObject()
+    b.SetMemberName("active_media_reference_key")
+    b.AddStringValue("DEFAULT_MEDIA")
+    b.SetMemberName("metadata")
+    b.BeginObject()
+    b.EndObject()
+    b.EndObject()
+}
+
+fn Gap(b jsondoc.Builder, duration f64, rate f64) void {
+    b.BeginObject()
+    b.SetMemberName("OTIO_SCHEMA")
+    b.AddStringValue("Gap.1")
+    b.SetMemberName("name")
+    b.AddStringValue("")
+    b.SetMemberName("source_range")
+    Range(b, 0.0, duration, rate)
+    b.EndObject()
+}
+
+fn FileUrl(path String) String {
+    return platform.FileForPath(path).GetUri()
+}
+
+fn Export(p Project, comp Composition, warnings cells.List<String>) String {
+    const rate = comp.Fps()
+    const b = jsondoc.NewBuilder()
+    b.BeginObject()
+    b.SetMemberName("OTIO_SCHEMA")
+    b.AddStringValue("Timeline.1")
+    b.SetMemberName("name")
+    b.AddStringValue(comp.base.Name())
+    b.SetMemberName("global_start_time")
+    Rational(b, comp.StartTimecode(), rate)
+    b.SetMemberName("metadata")
+    b.BeginObject()
+    b.SetMemberName("keyframe")
+    b.BeginObject()
+    b.SetMemberName("width")
+    b.AddIntValue(i64.From(comp.Width()))
+    b.SetMemberName("height")
+    b.AddIntValue(i64.From(comp.Height()))
+    b.EndObject()
+    b.EndObject()
+    b.SetMemberName("tracks")
+    b.BeginObject()
+    b.SetMemberName("OTIO_SCHEMA")
+    b.AddStringValue("Stack.1")
+    b.SetMemberName("name")
+    b.AddStringValue("tracks")
+    b.SetMemberName("children")
+    b.BeginArray()
+    for i in range(comp.Layers().Size() - 1, 0 - 1, -1) {
+        const l = comp.Layers().At(i)
+        var url Option<String> = .None
+        var compName Option<String> = .None
+        var available = 0.0
+        var kind = "Video"
+        if l.Kind() == LayerKind.Footage || l.Kind() == LayerKind.Audio {
+            const f = p.FootageById(l.SourceId())
+            if f.IsNull() continue
+            url = .Some(FileUrl(f.SequenceFramePath(0) if f.Kind() == FootageKind.Sequence else f.Path()))
+            available = f.Duration()
+            if l.Kind() == LayerKind.Audio {
+                kind = "Audio"
+            }
+        } else {
+            if l.Kind() == LayerKind.Precomp {
+                const nested = p.CompById(l.SourceId())
+                if nested.IsNull() continue
+                if p.Path() == "" {
+                    if !warnings.IsNull() {
+                        warnings.Add(i18n.Fill1(i18n.Tr("Save the project first so “%s” can be referenced"), l.Name()))
+                    }
+                    continue
+                }
+                url = .Some(FileUrl(p.Path()))
+                compName = .Some(nested.base.Name())
+                available = nested.Duration()
+            } else {
+                if !warnings.IsNull() {
+                    warnings.Add(i18n.Fill1(i18n.Tr("Layer “%s” has no media and is not part of the OpenTimelineIO export"), l.Name()))
+                }
+                continue
+            }
+        }
+        if l.Stretch() != 1.0 || l.TimeRemap() {
+            if !warnings.IsNull() {
+                warnings.Add(i18n.Fill1(i18n.Tr("Time stretch and remapping of “%s” are not exported"), l.Name()))
+            }
+        }
+        b.BeginObject()
+        b.SetMemberName("OTIO_SCHEMA")
+        b.AddStringValue("Track.1")
+        b.SetMemberName("name")
+        b.AddStringValue(l.Name())
+        b.SetMemberName("kind")
+        b.AddStringValue(kind)
+        b.SetMemberName("enabled")
+        b.AddBooleanValue(l.Video() || l.Audio())
+        b.SetMemberName("children")
+        b.BeginArray()
+        if l.InPoint() > 1e-6 {
+            Gap(b, l.InPoint(), rate)
+        }
+        Clip(b, l.Name(), cells.OrEmpty(url), compName, l.InPoint() - l.StartTime(), l.OutPoint() - l.InPoint(), rate, available)
+        b.EndArray()
+        b.EndObject()
+    }
+    b.EndArray()
+    b.EndObject()
+    b.EndObject()
+    return ToString(b.GetRoot(), true)
+}
+
+fn CompositionReference(p Project, comp Composition) String {
+    const rate = comp.Fps()
+    const b = jsondoc.NewBuilder()
+    b.BeginObject()
+    b.SetMemberName("OTIO_SCHEMA")
+    b.AddStringValue("Timeline.1")
+    b.SetMemberName("name")
+    b.AddStringValue(comp.base.Name())
+    b.SetMemberName("tracks")
+    b.BeginObject()
+    b.SetMemberName("OTIO_SCHEMA")
+    b.AddStringValue("Stack.1")
+    b.SetMemberName("children")
+    b.BeginArray()
+    b.BeginObject()
+    b.SetMemberName("OTIO_SCHEMA")
+    b.AddStringValue("Track.1")
+    b.SetMemberName("name")
+    b.AddStringValue(comp.base.Name())
+    b.SetMemberName("kind")
+    b.AddStringValue("Video")
+    b.SetMemberName("children")
+    b.BeginArray()
+    Clip(b, comp.base.Name(), FileUrl(p.Path()), .Some(comp.base.Name()), 0.0, comp.Duration(), rate, comp.Duration())
+    b.EndArray()
+    b.EndObject()
+    b.EndArray()
+    b.EndObject()
+    b.EndObject()
+    return ToString(b.GetRoot(), true)
+}
+
+fn Seconds(rt jsondoc.Object) f64 {
+    if rt.IsNull() return 0.0
+    const rate = JsonUtilNum(rt, "rate", 1.0)
+    return JsonUtilNum(rt, "value", 0.0) / rate if rate > 0.0 else 0.0
+}
+
+fn RangeOf(o jsondoc.Object, &start f64, &duration f64) void {
+    start = 0.0
+    duration = 0.0
+    if !o.HasMember("source_range") || o.GetMember("source_range").GetNodeType() != jsondoc.NodeType.Object return
+    const r = o.GetObjectMember("source_range")
+    start = Seconds(r.GetObjectMember("start_time") if r.HasMember("start_time") else jsondoc.NoObject())
+    duration = Seconds(r.GetObjectMember("duration") if r.HasMember("duration") else jsondoc.NoObject())
+}
+
+fn MediaRef(clip jsondoc.Object) jsondoc.Object {
+    if clip.HasMember("media_references") {
+        const refs = clip.GetObjectMember("media_references")
+        const key = JsonUtilStr(clip, "active_media_reference_key", "DEFAULT_MEDIA")
+        if refs.HasMember(key) return refs.GetObjectMember(key)
+        for m in refs.GetMembers().Items() {
+            return refs.GetObjectMember(m)
+        }
+    }
+    if clip.HasMember("media_reference") && clip.GetMember("media_reference").GetNodeType() == jsondoc.NodeType.Object return clip.GetObjectMember("media_reference")
+    return jsondoc.NoObject()
+}
+
+fn ImportText(p Project, text String, warnings cells.List<String>) Result<Composition, values.Fault> {
+    const got = JsonUtilParse(text) else fault { return .Err(fault) }
+    const root = got.GetObject()
+    if !strings.StartsWith(JsonUtilStr(root, "OTIO_SCHEMA", ""), "Timeline") {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", i18n.Tr("This is not an OpenTimelineIO timeline")))
+    }
+    const comp = NewComposition(JsonUtilStr(root, "name", i18n.Tr("Timeline")), 1920, 1080, 30.0, 10.0)
+    var rate = 0.0
+    var total = 0.0
+    if root.HasMember("metadata") {
+        const md = root.GetObjectMember("metadata")
+        if md.HasMember("keyframe") {
+            const k = md.GetObjectMember("keyframe")
+            comp.SetWidth(values.IntOfF64(JsonUtilNum(k, "width", f64.From(comp.Width()))))
+            comp.SetHeight(values.IntOfF64(JsonUtilNum(k, "height", f64.From(comp.Height()))))
+        }
+    }
+    p.AddItem(comp.base)
+    const tracks = root.GetObjectMember("tracks")
+    const footageCache = cells.TextMap<KeyframeItem>(fn(value KeyframeItem) KeyframeItem { value.Clone() })
+    for te in tracks.GetArrayMember("children").GetElements().Items() {
+        const track = te.GetObject()
+        if !strings.StartsWith(JsonUtilStr(track, "OTIO_SCHEMA", ""), "Track") continue
+        var cursor = 0.0
+        for ce in track.GetArrayMember("children").GetElements().Items() {
+            const item = ce.GetObject()
+            const schema = JsonUtilStr(item, "OTIO_SCHEMA", "")
+            var start = 0.0
+            var duration = 0.0
+            RangeOf(item, &start, &duration)
+            if strings.StartsWith(schema, "Gap") {
+                cursor += duration
+                continue
+            }
+            if !strings.StartsWith(schema, "Clip") {
+                if !warnings.IsNull() {
+                    warnings.Add(i18n.Fill1(i18n.Tr("OpenTimelineIO item “%s” is not supported"), schema))
+                }
+                cursor += duration
+                continue
+            }
+            if rate == 0.0 && item.HasMember("source_range") {
+                const sr = item.GetObjectMember("source_range")
+                if sr.HasMember("duration") {
+                    rate = JsonUtilNum(sr.GetObjectMember("duration"), "rate", 0.0)
+                }
+            }
+            const mr = MediaRef(item)
+            const url = JsonUtilStr(mr, "target_url", "") if !mr.IsNull() else ""
+            var compRef Option<String> = .None
+            if !mr.IsNull() && mr.HasMember("metadata") {
+                const md = mr.GetObjectMember("metadata")
+                if md.HasMember("keyframe") {
+                    compRef = .Some(JsonUtilStr(md.GetObjectMember("keyframe"), "composition", ""))
+                }
+            }
+            var layer = NoKeyframeLayer()
+            if !compRef.IsNone() && !cells.IsText(compRef, "") {
+                const nested = p.CompByName(cells.OrEmpty(compRef))
+                if !nested.IsNull() && !nested.Same(comp) {
+                    layer = PrecompLayer(comp, nested)
+                } else {
+                    if !warnings.IsNull() {
+                        warnings.Add(i18n.Fill1(i18n.Tr("Composition “%s” is not in this project"), cells.OrEmpty(compRef)))
+                    }
+                }
+            }
+            if layer.IsNull() && url != "" {
+                const path = platform.FileForUri(url).GetPath() if strings.StartsWith(url, "file://") else .Some(strings.Copy(url))
+                var f = NoFootage()
+                if footageCache.Has(cells.OrEmpty(path)) {
+                    f = values.ValueOr<KeyframeItem>(footageCache.Get(cells.OrEmpty(path)), NoKeyframeItem()).AsFootage()
+                } else {
+                    var failure Option<values.Fault> = .None
+                    while true {
+                        const got2 = MediaPoolProbe(cells.OrEmpty(path)) else fault {
+                            failure = .Some(fault)
+                            break
+                        }
+                        f = got2.Clone()
+                        break
+                    }
+                    match failure {
+                        Some(e): {
+                            f = NewFootage(cells.OrEmpty(path), FootageKind.Audio if JsonUtilStr(track, "kind", "") == "Audio" else FootageKind.Video)
+                            if !warnings.IsNull() {
+                                warnings.Add(i18n.Fill1(i18n.Tr("Media “%s” could not be read"), values.BaseName(cells.OrEmpty(path))))
+                            }
+                        }
+                        None: {}
+                    }
+                    p.AddItem(f.base)
+                    footageCache.Set(cells.OrEmpty(path), f.base.Clone())
+                }
+                layer = FootageLayer(comp, f)
+            }
+            if !layer.IsNull() {
+                layer.SetName(comp.UniqueLayerName(JsonUtilStr(item, "name", layer.Name())))
+                layer.SetInPoint(cursor)
+                layer.SetOutPoint(cursor + duration)
+                layer.SetStartTime(cursor - start)
+                layer.SetVideo(BoolOf(track, "enabled", true))
+                comp.Layers().Insert(0, layer.Clone())
+                layer.SetComp(comp.Clone())
+            }
+            cursor += duration
+        }
+        total = numeric.Max(total, cursor)
+    }
+    if rate > 0.0 {
+        comp.SetFps(rate)
+    }
+    comp.SetDuration(numeric.Max(1.0 / comp.Fps(), total))
+    return .Ok(comp)
+}

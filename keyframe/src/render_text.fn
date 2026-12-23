@@ -1,0 +1,801 @@
+package keyframe
+
+import sinty.typeset
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.shapes
+import sinty.values
+import sit
+
+struct textGlyphData {
+    charIndex i32
+    wordIndex i32
+    lineIndex i32
+    isSpace bool
+    x f64
+    y f64
+    advance f64
+    paths cells.List<BezPath>
+    offset samples.Doubles
+    scale samples.Doubles
+    rotation f64
+    skew f64
+    anchor samples.Doubles
+    opacity f64
+    fill samples.Doubles
+    stroke samples.Doubles
+    strokeWidth f64
+    tracking f64
+    blur f64
+    lineShift samples.Doubles
+}
+
+struct TextGlyph implements cells.Handle<TextGlyph> {
+    cell cells.Cell<textGlyphData>
+
+    fn Clone(self) TextGlyph { TextGlyph { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextGlyph) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn CharIndex(self) i32 { cells.Read(self.cell, fn(data textGlyphData) i32 { data.charIndex }) }
+
+    fn SetCharIndex(self, value i32) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.charIndex = value }) }
+
+    fn WordIndex(self) i32 { cells.Read(self.cell, fn(data textGlyphData) i32 { data.wordIndex }) }
+
+    fn SetWordIndex(self, value i32) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.wordIndex = value }) }
+
+    fn LineIndex(self) i32 { cells.Read(self.cell, fn(data textGlyphData) i32 { data.lineIndex }) }
+
+    fn SetLineIndex(self, value i32) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.lineIndex = value }) }
+
+    fn IsSpace(self) bool { cells.Read(self.cell, fn(data textGlyphData) bool { data.isSpace }) }
+
+    fn SetIsSpace(self, value bool) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.isSpace = value }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data textGlyphData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.x = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data textGlyphData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.y = value }) }
+
+    fn Advance(self) f64 { cells.Read(self.cell, fn(data textGlyphData) f64 { data.advance }) }
+
+    fn SetAdvance(self, value f64) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.advance = value }) }
+
+    fn Paths(self) cells.List<BezPath> { cells.Read(self.cell, fn(data textGlyphData) cells.List<BezPath> { data.paths.Clone() }) }
+
+    fn SetPaths(self, value cells.List<BezPath>) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.paths = value.Clone() }) }
+
+    fn Offset(self) samples.Doubles { cells.Read(self.cell, fn(data textGlyphData) samples.Doubles { data.offset.Clone() }) }
+
+    fn SetOffset(self, value samples.Doubles) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.offset = value.Clone() }) }
+
+    fn Scale(self) samples.Doubles { cells.Read(self.cell, fn(data textGlyphData) samples.Doubles { data.scale.Clone() }) }
+
+    fn SetScale(self, value samples.Doubles) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.scale = value.Clone() }) }
+
+    fn Rotation(self) f64 { cells.Read(self.cell, fn(data textGlyphData) f64 { data.rotation }) }
+
+    fn SetRotation(self, value f64) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.rotation = value }) }
+
+    fn Skew(self) f64 { cells.Read(self.cell, fn(data textGlyphData) f64 { data.skew }) }
+
+    fn SetSkew(self, value f64) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.skew = value }) }
+
+    fn Anchor(self) samples.Doubles { cells.Read(self.cell, fn(data textGlyphData) samples.Doubles { data.anchor.Clone() }) }
+
+    fn SetAnchor(self, value samples.Doubles) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.anchor = value.Clone() }) }
+
+    fn Opacity(self) f64 { cells.Read(self.cell, fn(data textGlyphData) f64 { data.opacity }) }
+
+    fn SetOpacity(self, value f64) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.opacity = value }) }
+
+    fn Fill(self) samples.Doubles { cells.Read(self.cell, fn(data textGlyphData) samples.Doubles { data.fill.Clone() }) }
+
+    fn SetFill(self, value samples.Doubles) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.fill = value.Clone() }) }
+
+    fn Stroke(self) samples.Doubles { cells.Read(self.cell, fn(data textGlyphData) samples.Doubles { data.stroke.Clone() }) }
+
+    fn SetStroke(self, value samples.Doubles) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.stroke = value.Clone() }) }
+
+    fn StrokeWidth(self) f64 { cells.Read(self.cell, fn(data textGlyphData) f64 { data.strokeWidth }) }
+
+    fn SetStrokeWidth(self, value f64) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.strokeWidth = value }) }
+
+    fn Tracking(self) f64 { cells.Read(self.cell, fn(data textGlyphData) f64 { data.tracking }) }
+
+    fn SetTracking(self, value f64) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.tracking = value }) }
+
+    fn Blur(self) f64 { cells.Read(self.cell, fn(data textGlyphData) f64 { data.blur }) }
+
+    fn SetBlur(self, value f64) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.blur = value }) }
+
+    fn LineShift(self) samples.Doubles { cells.Read(self.cell, fn(data textGlyphData) samples.Doubles { data.lineShift.Clone() }) }
+
+    fn SetLineShift(self, value samples.Doubles) void { self.cell.Edit(fn(&data textGlyphData) void capture(value) { data.lineShift = value.Clone() }) }
+}
+
+fn NoTextGlyph() TextGlyph { TextGlyph { cell = cells.NullCell<textGlyphData>() } }
+
+fn textGlyphFields() textGlyphData {
+
+    textGlyphData {
+        charIndex = 0
+        wordIndex = 0
+        lineIndex = 0
+        isSpace = false
+        x = 0.0
+        y = 0.0
+        advance = 0.0
+        paths = cells.Handles<BezPath>()
+        offset = samples.DoublesOf([0.0, 0.0])
+        scale = samples.DoublesOf([100.0, 100.0])
+        rotation = 0.0
+        skew = 0.0
+        anchor = samples.DoublesOf([0.0, 0.0])
+        opacity = 100.0
+        fill = samples.NoDoubles()
+        stroke = samples.NoDoubles()
+        strokeWidth = 0.0
+        tracking = 0.0
+        blur = 0.0
+        lineShift = samples.DoublesOf([0.0, 0.0])
+    }
+}
+
+fn freshTextGlyph() TextGlyph {
+
+    TextGlyph { cell = cells.NewCell(textGlyphFields()) }
+}
+
+fn NewTextGlyph() TextGlyph {
+    const made = freshTextGlyph()
+    made
+}
+
+struct textLayoutData {
+    glyphs cells.List<TextGlyph>
+    charCount i32
+    wordCount i32
+    lineCount i32
+    nonspaceCount i32
+}
+
+struct TextLayout implements cells.Handle<TextLayout> {
+    cell cells.Cell<textLayoutData>
+
+    fn Clone(self) TextLayout { TextLayout { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextLayout) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Glyphs(self) cells.List<TextGlyph> { cells.Read(self.cell, fn(data textLayoutData) cells.List<TextGlyph> { data.glyphs.Clone() }) }
+
+    fn SetGlyphs(self, value cells.List<TextGlyph>) void { self.cell.Edit(fn(&data textLayoutData) void capture(value) { data.glyphs = value.Clone() }) }
+
+    fn CharCount(self) i32 { cells.Read(self.cell, fn(data textLayoutData) i32 { data.charCount }) }
+
+    fn SetCharCount(self, value i32) void { self.cell.Edit(fn(&data textLayoutData) void capture(value) { data.charCount = value }) }
+
+    fn WordCount(self) i32 { cells.Read(self.cell, fn(data textLayoutData) i32 { data.wordCount }) }
+
+    fn SetWordCount(self, value i32) void { self.cell.Edit(fn(&data textLayoutData) void capture(value) { data.wordCount = value }) }
+
+    fn LineCount(self) i32 { cells.Read(self.cell, fn(data textLayoutData) i32 { data.lineCount }) }
+
+    fn SetLineCount(self, value i32) void { self.cell.Edit(fn(&data textLayoutData) void capture(value) { data.lineCount = value }) }
+
+    fn NonspaceCount(self) i32 { cells.Read(self.cell, fn(data textLayoutData) i32 { data.nonspaceCount }) }
+
+    fn SetNonspaceCount(self, value i32) void { self.cell.Edit(fn(&data textLayoutData) void capture(value) { data.nonspaceCount = value }) }
+}
+
+fn NoTextLayout() TextLayout { TextLayout { cell = cells.NullCell<textLayoutData>() } }
+
+fn textLayoutFields() textLayoutData {
+
+    textLayoutData {
+        glyphs = cells.Handles<TextGlyph>()
+        charCount = 0
+        wordCount = 0
+        lineCount = 0
+        nonspaceCount = 0
+    }
+}
+
+fn freshTextLayout() TextLayout {
+
+    TextLayout { cell = cells.NewCell(textLayoutFields()) }
+}
+
+fn NewTextLayout() TextLayout {
+    const made = freshTextLayout()
+    made
+}
+
+struct textRendererData {
+    made bool
+}
+
+struct TextRenderer implements cells.Handle<TextRenderer> {
+    cell cells.Cell<textRendererData>
+
+    fn Clone(self) TextRenderer { TextRenderer { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextRenderer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoTextRenderer() TextRenderer { TextRenderer { cell = cells.NullCell<textRendererData>() } }
+
+fn textRendererFields() textRendererData {
+
+    textRendererData {
+        made = true
+    }
+}
+
+fn freshTextRenderer() TextRenderer {
+
+    TextRenderer { cell = cells.NewCell(textRendererFields()) }
+}
+
+fn NewTextRenderer() TextRenderer {
+    const made = freshTextRenderer()
+    made
+}
+
+fn TextRendererFontDescription(d TextDocument) drawing.FontSpec {
+    const fd = drawing.ParseFontSpec(d.Font())
+    fd.SetAbsoluteSize(d.Size() * f64.From(1024))
+    fd.SetWeight(nearestWeight(d.Weight()))
+    fd.SetStyle(sit.FontStyle.Italic if d.Italic() else sit.FontStyle.Normal)
+    if d.Variations() != "" {
+        fd.SetVariations(d.Variations())
+    }
+    return fd
+}
+
+/// The named weight closest to a number; the layout gets the number itself.
+fn nearestWeight(value i32) sit.FontWeight {
+    if value < 150 return .Thin
+    if value < 250 return .Ultralight
+    if value < 325 return .Light
+    if value < 365 return .Semilight
+    if value < 390 return .Book
+    if value < 450 return .Normal
+    if value < 550 return .Medium
+    if value < 650 return .Semibold
+    if value < 750 return .Bold
+    if value < 850 return .Ultrabold
+    if value < 950 return .Heavy
+    .Ultraheavy
+}
+
+fn pangoUnits(value f64) i32 { values.IntOfF64(value * 1024.0) }
+
+fn TextRendererMakeLayout(d TextDocument) typeset.Paragraph {
+    const layout = typeset.NewParagraph(false)
+    layout.FollowText()
+    layout.SetFont(TextRendererFontDescription(d))
+    layout.SetText(values.Up(d.Text()) if d.AllCaps() else d.Text())
+    const attrs = drawing.NewTextAttributes()
+    const weight = values.UintOfI32(numeric.ClampInt(d.Weight(), 100, 1000))
+    attrs.Insert(drawing.AttributeOf(.Weight(weight)))
+    if d.Tracking() != 0.0 { attrs.Insert(drawing.LetterSpacingAttribute(pangoUnits(d.Tracking() / 1000.0 * d.Size()))) }
+    if d.Leading() > 0.0 { attrs.Insert(drawing.AttributeOf(.AbsoluteLineHeight(i64.From(pangoUnits(d.Leading()))))) }
+    var features = d.Features()
+    if d.SmallCaps() { features = "smcp" if features == "" else features + ",smcp" }
+    if features != "" { attrs.Insert(drawing.FeaturesAttribute(features)) }
+    if d.BaselineShift() != 0.0 { attrs.Insert(drawing.RiseAttribute(pangoUnits(-d.BaselineShift()))) }
+    layout.SetAttributes(attrs)
+    const justify = d.Justify()
+    if justify == 1 { layout.SetAlignment(.Center) }
+    if justify == 2 { layout.SetAlignment(.Right) }
+    if justify == 3 { layout.SetJustify(true) }
+    if d.IsBox() {
+        layout.SetWidth(pangoUnits(d.BoxWidth()))
+        layout.SetWrap(.WordChar)
+    }
+    if d.FirstIndent() != 0.0 { layout.SetIndent(pangoUnits(d.FirstIndent())) }
+    layout
+}
+
+fn TextRendererLayoutGlyphs(d TextDocument) TextLayout {
+    const result = NewTextLayout()
+    const cr = drawing.NewPictureOf(.A8, 1, 1).Canvas()
+    const layout = TextRendererMakeLayout(d)
+    const text = layout.Text()
+    var originX = 0.0
+    var originY = 0.0
+    if !d.IsBox() {
+        const logical = layout.Extents().Logical
+        const lw = f64.From(logical.Width) / 1024.0
+        originX = -lw / 2.0 if d.Justify() == 1 else (-lw if d.Justify() == 2 else 0.0)
+        originY = f64.From(-layout.Baseline(0)) / 1024.0
+        if d.Justify() == 1 || d.Justify() == 2 { originX = f64.From(-logical.X) / 1024.0 + originX }
+    }
+    const lineCount = layout.LineCount()
+    for lineIndex in range(0, lineCount, 1) {
+        const line = layout.Line(lineIndex)
+        const left = f64.From(layout.PlacedLine(lineIndex).Logical.X) / 1024.0
+        const baseline = f64.From(layout.Baseline(lineIndex)) / 1024.0
+        const runs = line.Runs()
+        for runIndex in range(0, runs.Size(), 1) {
+            const run = runs.At(runIndex)
+            var x = run.X
+            for glyphIndex in range(0, run.Glyphs.Size(), 1) {
+                const glyph = run.Glyphs.At(glyphIndex)
+                const g = NewTextGlyph()
+                g.SetCharIndex(cells.CharCount(cells.Substring(text, 0, glyph.Cluster)))
+                g.SetIsSpace(cells.IsSpace(cells.CharAt(text, glyph.Cluster)))
+                g.SetLineIndex(lineIndex)
+                g.SetAdvance(glyph.Advance)
+                g.SetX(originX + left + x + glyph.OffsetX)
+                g.SetY(originY + baseline + glyph.OffsetY)
+                cr.NewPath()
+                cr.MoveTo(-(x + glyph.OffsetX), -glyph.OffsetY)
+                line.GlyphPath(cr, runIndex, glyphIndex)
+                for p in BezPathFromCairo(cr).Items() { g.Paths().Add(p.Clone()) }
+                x += glyph.Advance
+                result.Glyphs().Add(g.Clone())
+            }
+        }
+    }
+    const lineIndex = numeric.MaxInt(lineCount - 1, 0)
+    result.Glyphs().Sort(fn(a TextGlyph, b TextGlyph) i32 {
+        a.CharIndex() - b.CharIndex()
+    })
+    var word = 0
+    var inWord = false
+    var nonspace = 0
+    for g in result.Glyphs().Items() {
+        if g.IsSpace() {
+            if inWord {
+                word += 1
+            }
+            inWord = false
+        } else {
+            inWord = true
+            nonspace += 1
+        }
+        g.SetWordIndex(word)
+    }
+    result.SetCharCount(cells.CharCount(text))
+    result.SetWordCount(word + (1 if inWord else 0))
+    result.SetLineCount(lineIndex + 1)
+    result.SetNonspaceCount(nonspace)
+    return result
+}
+
+fn TextRendererShapeValue(shape String, pos f64, start f64, end f64, smooth f64, easeHigh f64, easeLow f64) f64 {
+    const lo = numeric.Min(start, end)
+    const hi = numeric.Max(start, end)
+    const width = hi - lo
+    if width <= 1e-9 return 0.0
+    const u = (pos - lo) / width
+    var v = 0.0
+    if shape == "ramp-up" {
+        v = numeric.Clamp(u, 0.0, 1.0)
+        if pos > hi {
+            v = 1.0
+        }
+    }
+    if shape == "ramp-down" {
+        v = 1.0 - numeric.Clamp(u, 0.0, 1.0)
+        if pos < lo {
+            v = 1.0
+        }
+    }
+    if shape == "triangle" {
+        v = 0.0 if u < 0.0 || u > 1.0 else 1.0 - numeric.Abs(2.0 * u - 1.0)
+    }
+    if shape == "round" {
+        v = 0.0 if u < 0.0 || u > 1.0 else numeric.Sqrt(numeric.Max(0.0, 1.0 - numeric.Pow(2.0 * u - 1.0, 2.0)))
+    }
+    if shape == "smooth" {
+        v = 0.0 if u < 0.0 || u > 1.0 else 0.5 - 0.5 * numeric.Cos(u * 2.0 * numeric.Pi())
+    }
+    if shape != "ramp-up" && shape != "ramp-down" && shape != "triangle" && shape != "round" && shape != "smooth" {
+        v = 1.0 if u >= 0.0 && u < 1.0 else 0.0
+    }
+    if easeHigh != 0.0 || easeLow != 0.0 {
+        const eh = numeric.Clamp(easeHigh, -1.0, 1.0)
+        const el = numeric.Clamp(easeLow, -1.0, 1.0)
+        const k = v
+        const eased = 0.5 * numeric.Pow(2.0 * k, 1.0 + el) if k < 0.5 else 1.0 - 0.5 * numeric.Pow(2.0 * (1.0 - k), 1.0 + eh)
+        v = eased
+    }
+    return v
+}
+
+fn TextRendererSelectorAmount(sel PropGroup, g TextGlyph, tl TextLayout, t f64, layer KeyframeLayer) f64 {
+    const based = sel.Attr("based-on", "characters")
+    var index = 0
+    var total = 0
+    if based == "words" {
+        index = g.WordIndex()
+        total = numeric.MaxInt(1, tl.WordCount())
+    }
+    if based == "lines" {
+        index = g.LineIndex()
+        total = numeric.MaxInt(1, tl.LineCount())
+    }
+    if based == "characters-excluding-spaces" {
+        index = 0
+        for o in tl.Glyphs().Items() {
+            if o.CharIndex() < g.CharIndex() && !o.IsSpace() {
+                index += 1
+            }
+        }
+        total = numeric.MaxInt(1, tl.NonspaceCount())
+        if g.IsSpace() return 0.0
+    }
+    if based != "words" && based != "lines" && based != "characters-excluding-spaces" {
+        index = g.CharIndex()
+        total = numeric.MaxInt(1, tl.CharCount())
+    }
+    if sel.Type() == "text.selector.wiggly" {
+        const wps = sel.Num("wiggles", t)
+        const corr = sel.Num("correlation", t) / 100.0
+        const tp = sel.Num("temporal-phase", t) / 360.0
+        const sp = sel.Num("spatial-phase", t) / 360.0
+        const seed = values.IntOfF64(sel.Num("seed", t))
+        const n = Perlin2(t * wps + tp, f64.From(index) * (1.0 - numeric.Clamp(corr, 0.0, 0.99)) + sp, seed)
+        const mx = sel.Num("max", t) / 100.0
+        const mn = sel.Num("min", t) / 100.0
+        return mn + (mx - mn) * (numeric.Clamp(n, -1.0, 1.0) * 0.5 + 0.5)
+    }
+    if sel.Type() == "text.selector.expression" {
+        const p = sel.Prop("amount")
+        if p.IsNull() return 1.0
+        SetTextExpressionVarsIndex(index + 1)
+        SetTextExpressionVarsTotal(total)
+        SetTextExpressionVarsSelectorValue(100.0)
+        SetTextExpressionVarsActive(true)
+        const v = p.ScalarAt(t) / 100.0
+        SetTextExpressionVarsActive(false)
+        return v
+    }
+    var order = index
+    if sel.Attr("randomize", "false") == "true" {
+        const seed = values.IntOfF64(sel.Num("seed", t))
+        const perm = values.IntsFilled(total, 0)
+        for i in range(0, total, 1) {
+            perm.Set(i, i)
+        }
+        for i in range(total - 1, 0, -1) {
+            const j = values.IntOfF64(Hash01(i, seed, 991) * f64.From(i + 1)) % (i + 1)
+            const tmp = perm.At(i)
+            perm.Set(i, perm.At(j))
+            perm.Set(j, tmp)
+        }
+        order = perm.At(numeric.ClampInt(index, 0, total - 1))
+    }
+    var start = sel.Num("start", t)
+    var end = sel.Num("end", t)
+    const off = sel.Num("offset", t)
+    var pos = 0.0
+    if sel.Attr("units", "percent") == "index" {
+        pos = f64.From(order) + 0.5
+        start += off
+        end += off
+    } else {
+        pos = (f64.From(order) + 0.5) / f64.From(total) * 100.0
+        start += off
+        end += off
+    }
+    const v = TextRendererShapeValue(sel.Attr("shape", "square"), pos, start, end, sel.Num("smoothness", t) / 100.0, sel.Num("ease-high", t) / 100.0, sel.Num("ease-low", t) / 100.0)
+    return v * sel.Num("amount", t) / 100.0
+}
+
+fn TextRendererCombine(acc f64, v f64, mode String, first bool) f64 {
+    if first {
+        if mode == "subtract" return 1.0 - v
+        return v
+    }
+    if mode == "subtract" return acc * (1.0 - v)
+    if mode == "intersect" return acc * v
+    if mode == "min" return numeric.Min(acc, v)
+    if mode == "max" return numeric.Max(acc, v)
+    if mode == "difference" return numeric.Abs(acc - v)
+    return numeric.Min(1.0, acc + v)
+}
+
+fn TextRendererApplyAnimators(text PropGroup, tl TextLayout, t f64, layer KeyframeLayer, d TextDocument) void {
+    const animators = text.Group("animators")
+    for g in tl.Glyphs().Items() {
+        g.SetFill(d.Fill().Copy())
+        g.SetStroke(d.Stroke().Copy())
+        g.SetStrokeWidth(d.StrokeWidth())
+    }
+    if animators.IsNull() return
+    for an in animators.GroupsOfType("text.animator").Items() {
+        if !an.Enabled() continue
+        const sels = an.Group("selectors")
+        const props = an.Group("properties")
+        if props.IsNull() continue
+        for g2 in tl.Glyphs().Items() {
+            var amt = 1.0
+            var first = true
+            if !sels.IsNull() {
+                for c in sels.Children().Items() {
+                    const sel = c.AsPropGroup()
+                    if sel.IsNull() || !sel.Enabled() continue
+                    const v = TextRendererSelectorAmount(sel, g2, tl, t, layer)
+                    amt = TextRendererCombine(amt, v, sel.Attr("mode", "add"), first)
+                    first = false
+                }
+            }
+            if amt == 0.0 continue
+            for pc in props.Children().Items() {
+                const p = pc.AsProperty()
+                if p.IsNull() continue
+                const val = p.ValueAt(t)
+                const subject = p.base.Key()
+                if subject == "position" {
+                    g2.Offset().Set(0, g2.Offset().At(0) + val.At(0) * amt)
+                    g2.Offset().Set(1, g2.Offset().At(1) + val.At(1) * amt)
+                }
+                if subject == "anchor" {
+                    g2.Anchor().Set(0, g2.Anchor().At(0) + val.At(0) * amt)
+                    g2.Anchor().Set(1, g2.Anchor().At(1) + val.At(1) * amt)
+                }
+                if subject == "scale" {
+                    g2.Scale().Set(0, g2.Scale().At(0) + (val.At(0) - 100.0) * amt)
+                    g2.Scale().Set(1, g2.Scale().At(1) + (val.At(1) - 100.0) * amt)
+                }
+                if subject == "rotation" {
+                    g2.SetRotation(g2.Rotation() + val.At(0) * amt)
+                }
+                if subject == "skew" {
+                    g2.SetSkew(g2.Skew() + val.At(0) * amt)
+                }
+                if subject == "opacity" {
+                    g2.SetOpacity(g2.Opacity() + (val.At(0) - 100.0) * numeric.Abs(amt))
+                }
+                if subject == "fill-color" {
+                    g2.SetFill(TextRendererLerp4(g2.Fill(), val, numeric.Abs(amt)))
+                }
+                if subject == "stroke-color" {
+                    g2.SetStroke(TextRendererLerp4(g2.Stroke(), val, numeric.Abs(amt)))
+                }
+                if subject == "stroke-width" {
+                    g2.SetStrokeWidth(g2.StrokeWidth() + (val.At(0) - g2.StrokeWidth()) * numeric.Abs(amt))
+                }
+                if subject == "tracking" {
+                    g2.SetTracking(g2.Tracking() + val.At(0) * amt)
+                }
+                if subject == "line-spacing" {
+                    g2.LineShift().Set(0, g2.LineShift().At(0) + val.At(0) * amt * f64.From(g2.LineIndex()))
+                    g2.LineShift().Set(1, g2.LineShift().At(1) + val.At(1) * amt * f64.From(g2.LineIndex()))
+                }
+                if subject == "blur" {
+                    g2.SetBlur(numeric.Max(g2.Blur(), numeric.Max(val.At(0), val.At(1) if val.Size() > 1 else val.At(0)) * numeric.Abs(amt)))
+                }
+                if subject == "character-offset" {
+                }
+            }
+        }
+    }
+    var extra = 0.0
+    var line = -1
+    for g2 in tl.Glyphs().Items() {
+        if g2.LineIndex() != line {
+            line = g2.LineIndex()
+            extra = 0.0
+        }
+        g2.SetX(g2.X() + extra)
+        extra += g2.Tracking() / 1000.0 * d.Size()
+    }
+}
+
+fn TextRendererLerp4(a samples.Doubles, b samples.Doubles, t f64) samples.Doubles {
+    const r = samples.NewDoubles(4)
+    for i in range(0, 4, 1) {
+        const av = a.At(i) if i < a.Size() else 1.0
+        const bv = b.At(i) if i < b.Size() else 1.0
+        r.Set(i, av + (bv - av) * numeric.Clamp(t, 0.0, 1.0))
+    }
+    return r.Copy()
+}
+
+fn TextRendererGlyphMatrix(g TextGlyph, path BezPath, po PropGroup, t f64, totalWidth f64) Mat4 {
+    const cx = g.Advance() / 2.0
+    const gx = g.X() + g.LineShift().At(0)
+    const gy = g.Y() + g.LineShift().At(1)
+    var baseM = Mat4Translation(gx + cx, gy, 0.0)
+    if !path.IsNull() && path.Count() > 1 {
+        const reverse = !po.IsNull() && po.Toggle("reverse", t)
+        const pth = path.Reversed() if reverse else path.Clone()
+        const len = pth.Length()
+        const first = po.Num("first-margin", t) if !po.IsNull() else 0.0
+        const last = po.Num("last-margin", t) if !po.IsNull() else 0.0
+        var along = first + g.X() + cx
+        if !po.IsNull() && po.Toggle("force-alignment", t) && totalWidth > 0.0 {
+            along = first + (g.X() + cx) / totalWidth * (len - first - last)
+        }
+        var angle = 0.0
+        const pt = pth.PointAtLength(numeric.Clamp(along, 0.0, len), &angle)
+        const perp = po.IsNull() || po.Toggle("perpendicular", t)
+        baseM = Mat4Translation(pt.X, pt.Y, 0.0)
+        if perp {
+            baseM = baseM.Multiply(Mat4RotationZ(angle * 180.0 / numeric.Pi()))
+        }
+    }
+    var m = baseM.Multiply(Mat4Translation(g.Offset().At(0), g.Offset().At(1), 0.0))
+    m = m.Multiply(Mat4RotationZ(g.Rotation()))
+    m = m.Multiply(Mat4Skew(g.Skew(), 0.0))
+    m = m.Multiply(Mat4Scaling(g.Scale().At(0) / 100.0, g.Scale().At(1) / 100.0, 1.0))
+    m = m.Multiply(Mat4Translation(-cx - g.Anchor().At(0), -g.Anchor().At(1), 0.0))
+    return m
+}
+
+fn TextRendererBounds(tl TextLayout, text PropGroup, path BezPath, t f64, d TextDocument) shapes.Rect {
+    var r = shapes.NewRectEmpty()
+    var any = false
+    const po = text.Group("path-options")
+    const tw = TextRendererTotalWidth(tl)
+    for g in tl.Glyphs().Items() {
+        const m = TextRendererGlyphMatrix(g, path, po, t, tw)
+        for p in g.Paths().Items() {
+            const c = p.Copy()
+            c.Transform(m)
+            var pr = shapes.NewRectEmpty()
+            c.Bounds(&pr)
+            if pr.IsEmpty() continue
+            pr = pr.Inflate(g.StrokeWidth() + g.Blur() * 3.0 + 2.0)
+            r = r.Union(pr) if any else pr
+            any = true
+        }
+    }
+    return r
+}
+
+fn TextRendererTotalWidth(tl TextLayout) f64 {
+    var w = 0.0
+    for g in tl.Glyphs().Items() {
+        w = numeric.Max(w, g.X() + g.Advance())
+    }
+    var mn = 0.0
+    for g2 in tl.Glyphs().Items() {
+        mn = numeric.Min(mn, g2.X())
+    }
+    return w - mn
+}
+
+fn TextRendererDraw(tl TextLayout, text PropGroup, path BezPath, t f64, d TextDocument, buf LayerBuffer) void {
+    const toPx = Mat4Scaling(buf.Scale(), buf.Scale(), 1.0).Multiply(Mat4Translation(-buf.X0(), -buf.Y0(), 0.0))
+    const po = text.Group("path-options")
+    const tw = TextRendererTotalWidth(tl)
+    for g in tl.Glyphs().Items() {
+        if g.Paths().Size() == 0 || g.Opacity() <= 0.0 continue
+        const m = TextRendererGlyphMatrix(g, path, po, t, tw)
+        const list = cells.Handles<BezPath>()
+        for p in g.Paths().Items() {
+            const c = p.Copy()
+            c.Transform(m)
+            list.Add(c.Clone())
+        }
+        const op = numeric.Clamp(g.Opacity() / 100.0, 0.0, 1.0)
+        var target = buf.Img()
+        if g.Blur() > 0.3 {
+            target = rasters.NewFloatImage(buf.Img().Width(), buf.Img().Height())
+        }
+        const doFill = d.ApplyFill() || !g.Fill().Same(d.Fill())
+        const doStroke = (d.ApplyStroke() || g.StrokeWidth() > 0.0) && g.StrokeWidth() > 0.0
+        if d.FillOverStroke() {
+            if doStroke {
+                TextRendererStrokeGlyph(target, list, toPx, g, buf, op)
+            }
+            if doFill {
+                ShadeSolid(target, Coverage(list, toPx, buf.Img().Width(), buf.Img().Height(), false), g.Fill(), op, rasters.BlendMode.Normal)
+            }
+        } else {
+            if doFill {
+                ShadeSolid(target, Coverage(list, toPx, buf.Img().Width(), buf.Img().Height(), false), g.Fill(), op, rasters.BlendMode.Normal)
+            }
+            if doStroke {
+                TextRendererStrokeGlyph(target, list, toPx, g, buf, op)
+            }
+        }
+        if !target.Same(buf.Img()) {
+            Gaussian(target, g.Blur() * buf.Scale() / 2.0, g.Blur() * buf.Scale() / 2.0)
+            Blend(buf.Img(), NewCompImage(target, 0, 0), rasters.BlendMode.Normal, true, false)
+        }
+    }
+}
+
+fn TextRendererStrokeGlyph(target rasters.FloatImage, list cells.List<BezPath>, toPx Mat4, g TextGlyph, buf LayerBuffer, op f64) void {
+    const ss = NewStrokeStyle()
+    ss.SetWidth(g.StrokeWidth())
+    ss.SetJoin(sit.LineJoin.Round)
+    ShadeSolid(target, StrokeCoverage(list, toPx, buf.Img().Width(), buf.Img().Height(), ss), g.Stroke(), op, rasters.BlendMode.Normal)
+}
+
+struct textExpressionVarsData {
+    made bool
+}
+
+struct TextExpressionVars implements cells.Handle<TextExpressionVars> {
+    cell cells.Cell<textExpressionVarsData>
+
+    fn Clone(self) TextExpressionVars { TextExpressionVars { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextExpressionVars) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoTextExpressionVars() TextExpressionVars { TextExpressionVars { cell = cells.NullCell<textExpressionVarsData>() } }
+
+fn textExpressionVarsFields() textExpressionVarsData {
+
+    textExpressionVarsData {
+        made = true
+    }
+}
+
+fn freshTextExpressionVars() TextExpressionVars {
+
+    TextExpressionVars { cell = cells.NewCell(textExpressionVarsFields()) }
+}
+
+fn NewTextExpressionVars() TextExpressionVars {
+    const made = freshTextExpressionVars()
+    made
+}
+
+@threadlocal
+var textExpressionVarsActiveKept bool = false
+
+fn TextExpressionVarsActive() bool { textExpressionVarsActiveKept.With(fn(value bool) bool { value }) }
+
+fn SetTextExpressionVarsActive(fresh bool) void {
+    textExpressionVarsActiveKept.Edit(fn(&value bool) void capture(fresh) { value = fresh })
+}
+
+@threadlocal
+var textExpressionVarsIndexKept i32 = 0
+
+fn TextExpressionVarsIndex() i32 { textExpressionVarsIndexKept.With(fn(value i32) i32 { value }) }
+
+fn SetTextExpressionVarsIndex(fresh i32) void {
+    textExpressionVarsIndexKept.Edit(fn(&value i32) void capture(fresh) { value = fresh })
+}
+
+@threadlocal
+var textExpressionVarsTotalKept i32 = 0
+
+fn TextExpressionVarsTotal() i32 { textExpressionVarsTotalKept.With(fn(value i32) i32 { value }) }
+
+fn SetTextExpressionVarsTotal(fresh i32) void {
+    textExpressionVarsTotalKept.Edit(fn(&value i32) void capture(fresh) { value = fresh })
+}
+
+@threadlocal
+var textExpressionVarsSelectorValueKept f64 = 100.0
+
+fn TextExpressionVarsSelectorValue() f64 { textExpressionVarsSelectorValueKept.With(fn(value f64) f64 { value }) }
+
+fn SetTextExpressionVarsSelectorValue(fresh f64) void {
+    textExpressionVarsSelectorValueKept.Edit(fn(&value f64) void capture(fresh) { value = fresh })
+}

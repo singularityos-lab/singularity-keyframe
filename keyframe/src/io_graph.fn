@@ -1,0 +1,277 @@
+package keyframe
+
+import sinty.cells
+import sinty.media as media
+import sinty.numeric
+import sinty.samples
+import sinty.values
+import sit.gio as gio
+import std.text
+import texts
+
+extern c fn copyMemory(target *void, source *const void, size usize) *void as memcpy
+
+/// One picture a decoder gave, as RGBA rows.
+struct mediaPictureData {
+    width i32
+    height i32
+    rateNum i32
+    rateDen i32
+    stride i32
+    data values.Octets
+}
+
+struct MediaPicture implements cells.Handle<MediaPicture> {
+    cell cells.Cell<mediaPictureData>
+
+    fn Clone(self) MediaPicture { MediaPicture { cell = self.cell.Clone() } }
+
+    fn Same(self, other MediaPicture) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Width(self) i32 { cells.Read(self.cell, fn(data mediaPictureData) i32 { data.width }) }
+
+    fn Height(self) i32 { cells.Read(self.cell, fn(data mediaPictureData) i32 { data.height }) }
+
+    fn RateNum(self) i32 { cells.Read(self.cell, fn(data mediaPictureData) i32 { data.rateNum }) }
+
+    fn RateDen(self) i32 { cells.Read(self.cell, fn(data mediaPictureData) i32 { data.rateDen }) }
+
+    fn Stride(self) i32 { cells.Read(self.cell, fn(data mediaPictureData) i32 { data.stride }) }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data mediaPictureData) values.Octets { data.data.Clone() }) }
+}
+
+fn NoMediaPicture() MediaPicture { MediaPicture { cell = cells.NullCell<mediaPictureData>() } }
+
+struct mediaGraphData {
+    graph media.Element
+    error String
+}
+
+/// A running pipeline whose parts are reached by name.
+struct MediaGraph implements cells.Handle<MediaGraph> {
+    cell cells.Cell<mediaGraphData>
+
+    fn Clone(self) MediaGraph { MediaGraph { cell = self.cell.Clone() } }
+
+    fn Same(self, other MediaGraph) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    /// What went wrong in Finish, empty when nothing did.
+    fn Error(self) String { cells.Read(self.cell, fn(data mediaGraphData) String { text.Copy(data.error) }) }
+
+    fn graph(self) media.Element { cells.Read(self.cell, fn(data mediaGraphData) media.Element { data.graph.Share() }) }
+
+    /// Sets the file an element reads or writes.
+    fn SetLocation(self, element String, path String) void {
+        const found = self.graph().Find(element) else { return }
+        discard found.SetText("location", path)
+    }
+
+    fn Play(self) bool { self.graph().SetState(.Playing) }
+
+    fn Pause(self) bool { self.graph().SetState(.Paused) }
+
+    fn Stop(self) void { discard self.graph().SetState(.Null) }
+
+    /// Waits until the last state change or seek is done; false when it failed.
+    fn Settle(self, seconds i32) bool { self.graph().WaitState(i64.From(seconds) * media.MediaSecond()) }
+
+    /// The duration in seconds, 0 when unknown.
+    fn Duration(self) f64 {
+        const length = self.graph().Duration() else { return 0.0 }
+        values.RealOfI64(length) / 1000000000.0
+    }
+
+    fn Seek(self, position i64) void { discard self.graph().Seek(1.0, media.SeekFlush() + media.SeekAccurate(), position, -1) }
+
+    fn Push(self, element String, data values.Octets, pts i64, duration i64) bool {
+        const source = self.graph().Find(element) else { return false }
+        source.PushMemory(u64.From(pointerAddress(data.Data())), values.UlongOfI32(data.Size()), values.UlongOfI64(pts), values.UlongOfI64(duration))
+    }
+
+    fn PushFloats(self, element String, data samples.Singles, pts i64, duration i64) bool {
+        if data.IsEmpty() { return true }
+        const source = self.graph().Find(element) else { return false }
+        source.PushMemory(u64.From(pointerAddress(data.Data(0))), values.UlongOfI32(data.Size()) * 4, values.UlongOfI64(pts), values.UlongOfI64(duration))
+    }
+
+    fn End(self, element String) void {
+        const source = self.graph().Find(element) else { return }
+        discard source.PushEnd()
+    }
+
+    /// How many bytes wait in a source.
+    fn Waiting(self, element String) u64 {
+        const source = self.graph().Find(element) else { return 0 }
+        values.UlongOfI64(source.Whole("current-level-bytes", 0))
+    }
+
+    /// The first failure the pipeline reported, or null.
+    fn Problem(self) Option<String> {
+        const bus = self.graph().Bus() else { return .None }
+        while true {
+            const message = bus.PopOutcome(0) else { return .None }
+            match message.Kind() {
+                Error: {
+                    const problem = message.Problem()
+                    return .Some(text.Copy(problem.Text))
+                }
+                _: {}
+            }
+        }
+        .None
+    }
+
+    /// Waits for the end of the stream; false when it does not come in time. Error tells about a failure.
+    fn Finish(self, seconds i32) bool {
+        const bus = self.graph().Bus() else { return false }
+        while true {
+            const message = bus.PopOutcome(i64.From(seconds) * media.MediaSecond()) else { return false }
+            match message.Kind() {
+                AsyncDone: {}
+                Error: {
+                    const problem = message.Problem()
+                    const words = text.Copy(problem.Text)
+                    self.cell.Edit(fn(&data mediaGraphData) void capture(words) { data.error = text.Copy(words) })
+                    return true
+                }
+                _: { return true }
+            }
+        }
+        false
+    }
+
+    /// The picture a paused pipeline shows, or a null picture.
+    fn Preroll(self, element String) MediaPicture {
+        const sink = self.graph().Find(element) else { return NoMediaPicture() }
+        const sample = sink.PullPreroll(10 * media.MediaSecond()) else { return NoMediaPicture() }
+        const shape = sample.Picture() else { return NoMediaPicture() }
+        const octets = sampleOctets(sample)
+        if octets.IsEmpty() { return NoMediaPicture() }
+        var stride = octets.Size() / numeric.MaxInt(1, shape.Height)
+        if stride < shape.Width * 4 { stride = shape.Width * 4 }
+        MediaPicture { cell = cells.NewCell(mediaPictureData {
+            width = shape.Width height = shape.Height rateNum = shape.RateNum rateDen = shape.RateDen stride = stride data = octets
+        }) }
+    }
+
+    /// Adds every encoded packet of a sink until its stream ends.
+    fn PullPackets(self, element String, into cells.List<EncodedPacket>) void {
+        const sink = self.graph().Find(element) else { return }
+        while true {
+            const sample = sink.Pull(600 * media.MediaSecond()) else { return }
+            const packet = NewEncodedPacket()
+            packet.SetData(sampleOctets(sample))
+            packet.SetPts(values.LongOfU64(sample.Pts()))
+            packet.SetKey(sample.KeyFrame())
+            into.Add(packet)
+        }
+    }
+
+    /// Every sample of a sink with F32LE audio until its stream ends or pauses for five seconds.
+    fn PullFloats(self, element String) samples.Singles {
+        const all = samples.NewSingles(0)
+        const sink = self.graph().Find(element) else { return all }
+        while true {
+            const sample = sink.Pull(5 * media.MediaSecond()) else { return all }
+            const kept = all.Clone()
+            discard sample.WithData($fn(address u64, size u64) bool capture($kept) {
+                const from = kept.Size()
+                const amount = values.IntOfU64(size / 4)
+                if amount == 0 return true
+                kept.Resize(from + amount, 0.0)
+                // SAFETY: address holds size bytes, and the numbers after from have room for them.
+                unsafe { discard copyMemory(pointerCast<*void>(kept.Data(from)), pointerFromAddress<*const void>(usize.From(address)), usize.From(size / 4 * 4)) }
+                true
+            })
+            if sink.Ended() { return all }
+        }
+        all
+    }
+}
+
+fn NoMediaGraph() MediaGraph { MediaGraph { cell = cells.NullCell<mediaGraphData>() } }
+
+fn sampleOctets(sample media.Sample) values.Octets { values.OctetsOfBytes(sample.Data()) }
+
+fn graphOf($made media.Element) MediaGraph { MediaGraph { cell = cells.NewCell(mediaGraphData { graph = $made error = "" }) } }
+
+/// Builds a pipeline from its description, a null graph when that fails.
+fn MediaGraphParse(description String) MediaGraph {
+    const made = media.ParsePipeline(description) else { return NoMediaGraph() }
+    graphOf($made)
+}
+
+/// Decodes the video of a file into the converter named conv of a description, and pauses at the first picture.
+fn MediaGraphDecodeVideo(path String, description String) MediaGraph {
+    const made = media.ParsePipeline(description) else { return NoMediaGraph() }
+    const decoder = media.NewNamedElement("uridecodebin", "src") else { return NoMediaGraph() }
+    const target = made.Find("conv") else { return NoMediaGraph() }
+    discard decoder.SetText("uri", gio.LocalFileUri(path))
+    if !made.Add(decoder) { return NoMediaGraph() }
+    discard made.RoutePads(decoder, .Some($target), .None)
+    discard made.SetState(.Paused)
+    graphOf($made)
+}
+
+fn MediaGraphHasElement(name String) bool { media.HasElement(name) }
+
+struct mediaFactsData {
+    duration f64
+    videoStreams i32
+    audioStreams i32
+    width i32
+    height i32
+    fpsNum i32
+    fpsDen i32
+}
+
+/// What a file holds, as far as footage needs it.
+struct MediaFacts implements cells.Handle<MediaFacts> {
+    cell cells.Cell<mediaFactsData>
+
+    fn Clone(self) MediaFacts { MediaFacts { cell = self.cell.Clone() } }
+
+    fn Same(self, other MediaFacts) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Duration(self) f64 { cells.Read(self.cell, fn(data mediaFactsData) f64 { data.duration }) }
+
+    fn VideoStreams(self) i32 { cells.Read(self.cell, fn(data mediaFactsData) i32 { data.videoStreams }) }
+
+    fn AudioStreams(self) i32 { cells.Read(self.cell, fn(data mediaFactsData) i32 { data.audioStreams }) }
+
+    fn Width(self) i32 { cells.Read(self.cell, fn(data mediaFactsData) i32 { data.width }) }
+
+    fn Height(self) i32 { cells.Read(self.cell, fn(data mediaFactsData) i32 { data.height }) }
+
+    fn FpsNum(self) i32 { cells.Read(self.cell, fn(data mediaFactsData) i32 { data.fpsNum }) }
+
+    fn FpsDen(self) i32 { cells.Read(self.cell, fn(data mediaFactsData) i32 { data.fpsDen }) }
+}
+
+fn NoMediaFacts() MediaFacts { MediaFacts { cell = cells.NullCell<mediaFactsData>() } }
+
+/// Reads what a file holds, waiting at most 15 seconds.
+fn MediaFactsDiscover(path String) Result<MediaFacts, values.Fault> {
+    const info = media.DiscoverMedia(gio.LocalFileUri(path), 15 * media.MediaSecond()) else problem {
+        return .Err(values.NewFault("GstPbutilsDiscoverer", problem))
+    }
+    var facts = mediaFactsData {
+        duration = values.RealOfI64(info.Duration()) / 1000000000.0
+        videoStreams = info.VideoCount() audioStreams = info.AudioCount() width = 0 height = 0 fpsNum = 0 fpsDen = 0
+    }
+    if facts.videoStreams > 0 {
+        const video = info.Video(0)
+        facts.width = video.Width
+        facts.height = video.Height
+        facts.fpsNum = video.RateNum
+        facts.fpsDen = video.RateDen
+    }
+    .Ok(MediaFacts { cell = cells.NewCell(facts) })
+}

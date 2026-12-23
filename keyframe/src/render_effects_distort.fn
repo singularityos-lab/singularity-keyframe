@@ -1,0 +1,451 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.format
+
+struct warpFuncData {
+    run fn(f64, f64, &f64, &f64) bool
+}
+
+struct WarpFunc implements cells.Handle<WarpFunc> {
+    cell cells.Cell<warpFuncData>
+
+    fn Clone(self) WarpFunc { WarpFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other WarpFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, x f64, y f64, &sx f64, &sy f64) bool { cells.Read(self.cell, fn(data warpFuncData) bool capture(x, y, &sx, &sy) { runWarpFunc(data.run, x, y, &sx, &sy) }) }
+}
+
+fn NoWarpFunc() WarpFunc { WarpFunc { cell = cells.NullCell<warpFuncData>() } }
+
+fn NewWarpFunc($run fn(f64, f64, &f64, &f64) bool) WarpFunc { WarpFunc { cell = cells.NewCell<warpFuncData>(warpFuncData { run = run }) } }
+
+fn runWarpFunc(call fn(f64, f64, &f64, &f64) bool, x f64, y f64, &sx f64, &sy f64) bool { call(x, y, &sx, &sy) }
+
+fn Warp(src rasters.FloatImage, f WarpFunc) rasters.FloatImage {
+    const dst = rasters.NewFloatImage(src.Width(), src.Height())
+    const dst2 = dst.Clone()
+    const f2 = f.Clone()
+    const src2 = src.Clone()
+    rasters.Range(dst.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($dst2, $f2, $src2) {
+        for y in range(s, e, 1) {
+            var x = 0
+            while x < dst2.Width() {
+                var sx = 0.0
+                var sy = 0.0
+                if !f2.Call(f64.From(x) + 0.5, f64.From(y) + 0.5, &sx, &sy) {
+                    x += 1
+                    continue
+                }
+                var r = 0.0
+                var g = 0.0
+                var b = 0.0
+                var a = 0.0
+                SamplePremul(src2, sx, sy, &r, &g, &b, &a)
+                const o = dst2.Offset(x, y)
+                dst2.Data().Set(values.IntOfU64(o), r)
+                dst2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                dst2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                dst2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                x += 1
+            }
+        }
+    }), 8)
+    return dst
+}
+
+fn ChannelValue(map rasters.FloatImage, x i32, y i32, channel i32) f64 {
+    const o = map.Offset(numeric.ClampInt(x, 0, map.Width() - 1), numeric.ClampInt(y, 0, map.Height() - 1))
+    const a = map.Data().At(values.IntOfU64(values.AddU64(o, 3)))
+    if channel == 4 return a
+    if a <= 9.999999974752427e-07 return 0.5
+    const r = values.Single(map.Data().At(values.IntOfU64(o)) / a)
+    const g = values.Single(map.Data().At(values.IntOfU64(values.AddU64(o, 1))) / a)
+    const b = values.Single(map.Data().At(values.IntOfU64(values.AddU64(o, 2))) / a)
+    if channel == 0 return rasters.LinearToSrgb(numeric.Clamp(r, 0.0, 1.0))
+    if channel == 1 return rasters.LinearToSrgb(numeric.Clamp(g, 0.0, 1.0))
+    if channel == 2 return rasters.LinearToSrgb(numeric.Clamp(b, 0.0, 1.0))
+    if channel == 5 return 0.5
+    return rasters.LinearToSrgb(numeric.Clamp(Luma(r, g, b), 0.0, 1.0))
+}
+
+fn WaveShape(typeValue i32, phase f64, seed i32) f64 {
+    const p = phase - numeric.Floor(phase)
+    if typeValue == 1 {
+        return 1.0 if p < 0.5 else -1.0
+    }
+    if typeValue == 2 return 1.0 - 4.0 * numeric.Abs(p - 0.5)
+    if typeValue == 3 return 2.0 * p - 1.0
+    if typeValue == 4 {
+        return numeric.Sqrt(numeric.Max(0.0, 1.0 - numeric.Pow(2.0 * p - 1.0, 2.0))) * f64.From(1 if p < 0.5 else -1)
+    }
+    if typeValue == 5 {
+        return numeric.Sqrt(numeric.Max(0.0, 1.0 - numeric.Pow(4.0 * (p if p < 0.5 else p - 0.5) - 1.0, 2.0)))
+    }
+    if typeValue == 6 {
+        return -numeric.Sqrt(numeric.Max(0.0, 1.0 - numeric.Pow(4.0 * (p if p < 0.5 else p - 0.5) - 1.0, 2.0)))
+    }
+    if typeValue == 7 return Hash01(values.IntOfF64(numeric.Floor(phase * 8.0)), seed, 41) * 2.0 - 1.0
+    if typeValue == 8 return numeric.Clamp(Perlin1(phase * 4.0, seed), -1.0, 1.0)
+    return numeric.Sin(phase * 2.0 * numeric.Pi())
+}
+
+fn EffectsDistortRegister() void {
+    EffectRegistryAdd(NewEffectDef("displacement-map", i18n.Tr("Displacement Map"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(LayerRef("map", i18n.Tr("Displacement Map Layer")))
+        const chans = cells.TextsOf([i18n.Tr("Red"), i18n.Tr("Green"), i18n.Tr("Blue"), i18n.Tr("Luminance"), i18n.Tr("Alpha"), i18n.Tr("Off")])
+        discard g.AddProp(Choice("horizontal-channel", i18n.Tr("Use For Horizontal Displacement"), chans, 0))
+        discard g.AddProp(Scalar("max-horizontal", i18n.Tr("Max Horizontal Displacement"), 5.0).Range(-32000.0, 32000.0).UiRange(-100.0, 100.0))
+        discard g.AddProp(Choice("vertical-channel", i18n.Tr("Use For Vertical Displacement"), chans, 1))
+        discard g.AddProp(Scalar("max-vertical", i18n.Tr("Max Vertical Displacement"), 5.0).Range(-32000.0, 32000.0).UiRange(-100.0, 100.0))
+        discard g.AddProp(Toggle("wrap", i18n.Tr("Wrap Pixels Around"), false))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const mapLayer = ctx.LayerParam(fx, "map")
+        const map = ctx.OtherLayerInBuffer(mapLayer, true) if !mapLayer.IsNull() else ctx.Buf().Img().Copy()
+        const hc = fx.Choice("horizontal-channel", t)
+        const vc = fx.Choice("vertical-channel", t)
+        const mh = ctx.Px(fx.Num("max-horizontal", t))
+        const mv = ctx.Px(fx.Num("max-vertical", t))
+        const wrap = fx.Toggle("wrap", t)
+        const src = ctx.Buf().Img()
+        const w = src.Width()
+        const h = src.Height()
+        const map2 = map.Clone()
+        ctx.Buf().SetImg(Warp(src, NewWarpFunc(fn(x f64, y f64, &sx f64, &sy f64) bool capture($map2, hc, mh, vc, mv, wrap, w, h) {
+            const ix = values.IntOfF64(x)
+            const iy = values.IntOfF64(y)
+            const dx = (ChannelValue(map2, ix, iy, hc) - 0.5) * 2.0 * mh
+            const dy = (ChannelValue(map2, ix, iy, vc) - 0.5) * 2.0 * mv
+            sx = x + dx
+            sy = y + dy
+            if wrap {
+                sx = sx - numeric.Floor(sx / f64.From(w)) * f64.From(w)
+                sy = sy - numeric.Floor(sy / f64.From(h)) * f64.From(h)
+            }
+            return true
+        })))
+    }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
+        numeric.Max(numeric.Abs(fx.Num("max-horizontal", t)), numeric.Abs(fx.Num("max-vertical", t)))
+    })))
+    EffectRegistryAdd(NewEffectDef("wave-warp", i18n.Tr("Wave Warp"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Choice("type", i18n.Tr("Wave Type"), cells.TextsOf([i18n.Tr("Sine"), i18n.Tr("Square"), i18n.Tr("Triangle"), i18n.Tr("Sawtooth"), i18n.Tr("Circle"), i18n.Tr("Semicircle"), i18n.Tr("Uncircle"), i18n.Tr("Noise"), i18n.Tr("Smooth Noise")]), 0))
+        discard g.AddProp(Scalar("height", i18n.Tr("Wave Height"), 10.0).Range(-10000.0, 10000.0).UiRange(-100.0, 100.0))
+        discard g.AddProp(Scalar("width", i18n.Tr("Wave Width"), 40.0).Range(1.0, 10000.0).UiRange(1.0, 500.0))
+        discard g.AddProp(Angle("direction", i18n.Tr("Direction"), 90.0))
+        discard g.AddProp(Scalar("speed", i18n.Tr("Wave Speed"), 1.0).Range(-100.0, 100.0).UiRange(-10.0, 10.0))
+        discard g.AddProp(Choice("pinning", i18n.Tr("Pinning"), cells.TextsOf([i18n.Tr("None"), i18n.Tr("All Edges"), i18n.Tr("Left Edge"), i18n.Tr("Top Edge"), i18n.Tr("Right Edge"), i18n.Tr("Bottom Edge")]), 0))
+        discard g.AddProp(Angle("phase", i18n.Tr("Phase"), 0.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const typeValue = fx.Choice("type", t)
+        const amp = ctx.Px(fx.Num("height", t))
+        const wl = ctx.Px(numeric.Max(1.0, fx.Num("width", t)))
+        const dir = (fx.Num("direction", t) - 90.0) * numeric.Pi() / 180.0
+        const phase = fx.Num("phase", t) / 360.0 + fx.Num("speed", t) * t
+        const pin = fx.Choice("pinning", t)
+        const src = ctx.Buf().Img()
+        const w = f64.From(src.Width())
+        const h = f64.From(src.Height())
+        const ux = numeric.Cos(dir)
+        const uy = numeric.Sin(dir)
+        ctx.Buf().SetImg(Warp(src, NewWarpFunc(fn(x f64, y f64, &sx f64, &sy f64) bool capture(ux, uy, typeValue, wl, phase, amp, pin, w, h) {
+            const along = x * ux + y * uy
+            var d = WaveShape(typeValue, along / wl - phase, 7) * amp
+            var k = 1.0
+            if pin == 1 {
+                k = numeric.Min(numeric.Min(x, w - x), numeric.Min(y, h - y)) / numeric.Max(1.0, numeric.Min(w, h) / 2.0)
+            }
+            if pin == 2 {
+                k = x / w
+            }
+            if pin == 3 {
+                k = y / h
+            }
+            if pin == 4 {
+                k = (w - x) / w
+            }
+            if pin == 5 {
+                k = (h - y) / h
+            }
+            d *= numeric.Clamp(k, 0.0, 1.0)
+            sx = x + -uy * d
+            sy = y + ux * d
+            return true
+        })))
+    }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
+        numeric.Abs(fx.Num("height", t))
+    })))
+    EffectRegistryAdd(NewEffectDef("mirror", i18n.Tr("Mirror"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("center", i18n.Tr("Reflection Center"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Angle("angle", i18n.Tr("Reflection Angle"), 0.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const c = PointInPixels(ctx, fx, "center")
+        const a = fx.Num("angle", t) * numeric.Pi() / 180.0
+        const nx = numeric.Cos(a)
+        const ny = numeric.Sin(a)
+        const c2 = c.Clone()
+        ctx.Buf().SetImg(Warp(ctx.Buf().Img(), NewWarpFunc(fn(x f64, y f64, &sx f64, &sy f64) bool capture($c2, nx, ny) {
+            const d = (x - c2.At(0)) * nx + (y - c2.At(1)) * ny
+            if d > 0.0 {
+                sx = x - 2.0 * d * nx
+                sy = y - 2.0 * d * ny
+            } else {
+                sx = x
+                sy = y
+            }
+            return true
+        })))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("turbulent-displace", i18n.Tr("Turbulent Displace"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("amount", i18n.Tr("Amount"), 50.0).Range(-1000.0, 1000.0).UiRange(-200.0, 200.0))
+        discard g.AddProp(Scalar("size", i18n.Tr("Size"), 100.0).Range(2.0, 1000.0).UiRange(2.0, 500.0))
+        discard g.AddProp(Point("offset", i18n.Tr("Offset (Turbulence)"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("complexity", i18n.Tr("Complexity"), 1.0).Range(1.0, 10.0))
+        discard g.AddProp(Angle("evolution", i18n.Tr("Evolution"), 0.0))
+        discard g.AddProp(Scalar("seed", i18n.Tr("Random Seed"), 0.0).Range(0.0, 100000.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const amt = ctx.Px(fx.Num("amount", t)) / 10.0
+        const size = ctx.Px(numeric.Max(2.0, fx.Num("size", t)))
+        const off = fx.Vec("offset", t)
+        const octaves = values.IntOfF64(fx.Num("complexity", t))
+        const evo = fx.Num("evolution", t) / 360.0
+        const seed = values.IntOfF64(fx.Num("seed", t))
+        const ox = ctx.Px(off.At(0))
+        const oy = ctx.Px(off.At(1))
+        ctx.Buf().SetImg(Warp(ctx.Buf().Img(), NewWarpFunc(fn(x f64, y f64, &sx f64, &sy f64) bool capture(octaves, ox, size, oy, evo, seed, amt) {
+            var fx1 = 0.0
+            var fy1 = 0.0
+            var amp = 1.0
+            var freq = 1.0
+            var norm = 0.0
+            var o = 0
+            while o < numeric.MaxInt(1, octaves) {
+                const u = (x + ox) / size * freq
+                const v = (y + oy) / size * freq
+                fx1 += Perlin3(u, v, evo, seed + o) * amp
+                fy1 += Perlin3(u + 31.4, v - 17.7, evo, seed + o + 99) * amp
+                norm += amp
+                amp *= 0.5
+                freq = freq * 2.0
+                o += 1
+            }
+            sx = x + fx1 / norm * amt * 4.0
+            sy = y + fy1 / norm * amt * 4.0
+            return true
+        })))
+    }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
+        numeric.Abs(fx.Num("amount", t)) * 0.4
+    })))
+    EffectRegistryAdd(NewEffectDef("twirl", i18n.Tr("Twirl"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Angle("angle", i18n.Tr("Angle"), 90.0))
+        discard g.AddProp(Scalar("radius", i18n.Tr("Twirl Radius"), 30.0).Range(0.0, 100.0))
+        discard g.AddProp(Point("center", i18n.Tr("Twirl Center"), samples.DoublesOf([0.0, 0.0])))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const c = PointInPixels(ctx, fx, "center")
+        const ang = fx.Num("angle", t) * numeric.Pi() / 180.0
+        const rad = numeric.Max(1.0, fx.Num("radius", t) / 100.0 * numeric.Min(f64.From(ctx.Buf().Img().Width()), f64.From(ctx.Buf().Img().Height())))
+        const c2 = c.Clone()
+        ctx.Buf().SetImg(Warp(ctx.Buf().Img(), NewWarpFunc(fn(x f64, y f64, &sx f64, &sy f64) bool capture($c2, rad, ang) {
+            const dx = x - c2.At(0)
+            const dy = y - c2.At(1)
+            const d = numeric.Hypot(dx, dy)
+            if d >= rad {
+                sx = x
+                sy = y
+                return true
+            }
+            const k = 1.0 - d / rad
+            const a = -ang * k * k
+            sx = c2.At(0) + dx * numeric.Cos(a) - dy * numeric.Sin(a)
+            sy = c2.At(1) + dx * numeric.Sin(a) + dy * numeric.Cos(a)
+            return true
+        })))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("bulge", i18n.Tr("Bulge"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("horizontal-radius", i18n.Tr("Horizontal Radius"), 50.0).Range(0.0, 10000.0).UiRange(0.0, 500.0))
+        discard g.AddProp(Scalar("vertical-radius", i18n.Tr("Vertical Radius"), 50.0).Range(0.0, 10000.0).UiRange(0.0, 500.0))
+        discard g.AddProp(Point("center", i18n.Tr("Bulge Center"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("height", i18n.Tr("Bulge Height"), 1.0).Range(-4.0, 4.0))
+        discard g.AddProp(Toggle("pin-edges", i18n.Tr("Pin All Edges"), false))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const c = PointInPixels(ctx, fx, "center")
+        const rx = numeric.Max(1.0, ctx.Px(fx.Num("horizontal-radius", t)))
+        const ry = numeric.Max(1.0, ctx.Px(fx.Num("vertical-radius", t)))
+        const hgt = fx.Num("height", t)
+        const c2 = c.Clone()
+        ctx.Buf().SetImg(Warp(ctx.Buf().Img(), NewWarpFunc(fn(x f64, y f64, &sx f64, &sy f64) bool capture($c2, rx, ry, hgt) {
+            const u = (x - c2.At(0)) / rx
+            const v = (y - c2.At(1)) / ry
+            const d = numeric.Sqrt(u * u + v * v)
+            if d >= 1.0 || d < 1e-9 {
+                sx = x
+                sy = y
+                return true
+            }
+            const k = numeric.Pow(d, 1.0 + hgt * (1.0 - d) if hgt >= 0.0 else 1.0 / (1.0 - hgt * (1.0 - d))) / d
+            sx = c2.At(0) + u * k * rx
+            sy = c2.At(1) + v * k * ry
+            return true
+        })))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("offset", i18n.Tr("Offset"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("shift", i18n.Tr("Shift Center To"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const src = ctx.Buf().Img()
+        const orig = src.Copy()
+        const sh = PointInPixels(ctx, fx, "shift")
+        const dx = sh.At(0) - f64.From(src.Width()) / 2.0
+        const dy = sh.At(1) - f64.From(src.Height()) / 2.0
+        const w = src.Width()
+        const h = src.Height()
+        ctx.Buf().SetImg(Warp(src, NewWarpFunc(fn(x f64, y f64, &sx f64, &sy f64) bool capture(dx, dy, w, h) {
+            sx = x - dx
+            sy = y - dy
+            sx = sx - numeric.Floor(sx / f64.From(w)) * f64.From(w)
+            sy = sy - numeric.Floor(sy / f64.From(h)) * f64.From(h)
+            return true
+        })))
+        MixOriginal(ctx.Buf().Img(), orig, 1.0 - fx.Num("blend", t) / 100.0)
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("polar-coordinates", i18n.Tr("Polar Coordinates"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Percent("interpolation", i18n.Tr("Interpolation"), 100.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("type", i18n.Tr("Type of Conversion"), cells.TextsOf([i18n.Tr("Rect to Polar"), i18n.Tr("Polar to Rect")]), 0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const k = fx.Num("interpolation", t) / 100.0
+        const toPolar = fx.Choice("type", t) == 0
+        const src = ctx.Buf().Img()
+        const w = f64.From(src.Width())
+        const h = f64.From(src.Height())
+        const cx = w / 2.0
+        const cy = h / 2.0
+        const maxr = numeric.Hypot(cx, cy)
+        ctx.Buf().SetImg(Warp(src, NewWarpFunc(fn(x f64, y f64, &sx f64, &sy f64) bool capture(toPolar, cx, cy, w, maxr, h, k) {
+            var px = 0.0
+            var py = 0.0
+            if toPolar {
+                var ang = numeric.Atan2(x - cx, -(y - cy))
+                if ang < 0.0 {
+                    ang += 2.0 * numeric.Pi()
+                }
+                const r = numeric.Hypot(x - cx, y - cy)
+                px = ang / (2.0 * numeric.Pi()) * w
+                py = r / maxr * h
+            } else {
+                const ang = x / w * 2.0 * numeric.Pi()
+                const r = y / h * maxr
+                px = cx + numeric.Sin(ang) * r
+                py = cy - numeric.Cos(ang) * r
+            }
+            sx = x + (px - x) * k
+            sy = y + (py - y) * k
+            return true
+        })))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("spherize", i18n.Tr("Spherize"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("radius", i18n.Tr("Radius"), 100.0).Range(0.0, 10000.0).UiRange(0.0, 1000.0))
+        discard g.AddProp(Point("center", i18n.Tr("Center of Sphere"), samples.DoublesOf([0.0, 0.0])))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const c = PointInPixels(ctx, fx, "center")
+        const rad = numeric.Max(1.0, ctx.Px(fx.Num("radius", t)))
+        const c2 = c.Clone()
+        ctx.Buf().SetImg(Warp(ctx.Buf().Img(), NewWarpFunc(fn(x f64, y f64, &sx f64, &sy f64) bool capture($c2, rad) {
+            const dx = (x - c2.At(0)) / rad
+            const dy = (y - c2.At(1)) / rad
+            const d = numeric.Hypot(dx, dy)
+            if d >= 1.0 || d < 1e-9 {
+                sx = x
+                sy = y
+                return true
+            }
+            const k = numeric.Asin(d) / (numeric.Pi() / 2.0) / d
+            sx = c2.At(0) + dx * k * rad
+            sy = c2.At(1) + dy * k * rad
+            return true
+        })))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("mesh-warp", i18n.Tr("Mesh Warp"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        g.Attrs().Set("rows", "3")
+        g.Attrs().Set("columns", "3")
+        const pts = NewPropGroup("mesh-warp.points", "points", i18n.Tr("Distortion Mesh"))
+        for r in range(0, 3 + 1, 1) {
+            for c in range(0, 3 + 1, 1) {
+                discard pts.AddProp(Vec("p" + format.I32(r) + "-" + format.I32(c), i18n.Fill2(i18n.Tr("Vertex %d, %d"), format.I32(r + 1), format.I32(c + 1)), samples.DoublesOf([0.0, 0.0])))
+            }
+        }
+        discard g.AddGroup(pts)
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const rows = numeric.ClampInt(numeric.ParseInt(fx.Attr("rows", "3")), 1, 31)
+        const cols = numeric.ClampInt(numeric.ParseInt(fx.Attr("columns", "3")), 1, 31)
+        const pts = fx.Group("points")
+        if pts.IsNull() return
+        const src = ctx.Buf().Img()
+        const w = f64.From(src.Width())
+        const h = f64.From(src.Height())
+        const ox = samples.NewDoubles((rows + 1) * (cols + 1))
+        const oy = samples.NewDoubles((rows + 1) * (cols + 1))
+        for r in range(0, rows + 1, 1) {
+            for c in range(0, cols + 1, 1) {
+                const p = pts.Prop("p" + format.I32(r) + "-" + format.I32(c))
+                const v = p.ValueAt(t) if !p.IsNull() else samples.DoublesOf([0.0, 0.0])
+                ox.Set(r * (cols + 1) + c, ctx.Px(v.At(0)))
+                oy.Set(r * (cols + 1) + c, ctx.Px(v.At(1)))
+            }
+        }
+        const dst = rasters.NewFloatImage(src.Width(), src.Height())
+        for r in range(0, rows, 1) {
+            for c in range(0, cols, 1) {
+                const ids = cells.IntsOf([r * (cols + 1) + c, r * (cols + 1) + c + 1, (r + 1) * (cols + 1) + c + 1, (r + 1) * (cols + 1) + c])
+                const rr = cells.IntsOf([r, r, r + 1, r + 1])
+                const cc = cells.IntsOf([c, c + 1, c + 1, c])
+                const sp = samples.NewDoubles(8)
+                const dp = samples.NewDoubles(8)
+                for k in range(0, 4, 1) {
+                    sp.Set(k * 2, f64.From(cc.At(k)) * w / f64.From(cols))
+                    sp.Set(k * 2 + 1, f64.From(rr.At(k)) * h / f64.From(rows))
+                    dp.Set(k * 2, sp.At(k * 2) + ox.At(ids.At(k)))
+                    dp.Set(k * 2 + 1, sp.At(k * 2 + 1) + oy.At(ids.At(k)))
+                }
+                RasterTriangle(src, dst, samples.DoublesOf([dp.At(0), dp.At(1), dp.At(2), dp.At(3), dp.At(4), dp.At(5)]), samples.DoublesOf([sp.At(0), sp.At(1), sp.At(2), sp.At(3), sp.At(4), sp.At(5)]))
+                RasterTriangle(src, dst, samples.DoublesOf([dp.At(0), dp.At(1), dp.At(4), dp.At(5), dp.At(6), dp.At(7)]), samples.DoublesOf([sp.At(0), sp.At(1), sp.At(4), sp.At(5), sp.At(6), sp.At(7)]))
+            }
+        }
+        ctx.Buf().SetImg(dst.Clone())
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("optics-compensation", i18n.Tr("Optics Compensation"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("fov", i18n.Tr("Field Of View (FOV)"), 0.0).Range(0.0, 180.0))
+        discard g.AddProp(Toggle("reverse", i18n.Tr("Reverse Lens Distortion"), false))
+        discard g.AddProp(Point("center", i18n.Tr("View Center"), samples.DoublesOf([0.0, 0.0])))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const fov = fx.Num("fov", t) * numeric.Pi() / 180.0
+        if fov < 1e-4 return
+        const rev = fx.Toggle("reverse", t)
+        const c = PointInPixels(ctx, fx, "center")
+        const half = numeric.Hypot(f64.From(ctx.Buf().Img().Width()), f64.From(ctx.Buf().Img().Height())) / 2.0
+        const f = half / numeric.Tan(fov / 2.0)
+        const c2 = c.Clone()
+        ctx.Buf().SetImg(Warp(ctx.Buf().Img(), NewWarpFunc(fn(x f64, y f64, &sx f64, &sy f64) bool capture($c2, rev, f) {
+            const dx = x - c2.At(0)
+            const dy = y - c2.At(1)
+            const r = numeric.Hypot(dx, dy)
+            if r < 1e-9 {
+                sx = x
+                sy = y
+                return true
+            }
+            const nr = f * numeric.Atan(r / f) if rev else f * numeric.Tan(numeric.Min(r / f, 1.5))
+            sx = c2.At(0) + dx / r * nr
+            sy = c2.At(1) + dy / r * nr
+            return true
+        })))
+    }), NoEffectMargin()))
+}

@@ -1,0 +1,669 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.text as strings
+
+struct lut3DData {
+    size i32
+    data samples.Singles
+    domainMin samples.Doubles
+    domainMax samples.Doubles
+}
+
+struct Lut3D implements cells.Handle<Lut3D> {
+    cell cells.Cell<lut3DData>
+
+    fn Clone(self) Lut3D { Lut3D { cell = self.cell.Clone() } }
+
+    fn Same(self, other Lut3D) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Size(self) i32 { cells.Read(self.cell, fn(data lut3DData) i32 { data.size }) }
+
+    fn SetSize(self, value i32) void { self.cell.Edit(fn(&data lut3DData) void capture(value) { data.size = value }) }
+
+    fn Data(self) samples.Singles { cells.Read(self.cell, fn(data lut3DData) samples.Singles { data.data.Clone() }) }
+
+    fn SetData(self, value samples.Singles) void { self.cell.Edit(fn(&data lut3DData) void capture(value) { data.data = value.Clone() }) }
+
+    fn DomainMin(self) samples.Doubles { cells.Read(self.cell, fn(data lut3DData) samples.Doubles { data.domainMin.Clone() }) }
+
+    fn SetDomainMin(self, value samples.Doubles) void { self.cell.Edit(fn(&data lut3DData) void capture(value) { data.domainMin = value.Clone() }) }
+
+    fn DomainMax(self) samples.Doubles { cells.Read(self.cell, fn(data lut3DData) samples.Doubles { data.domainMax.Clone() }) }
+
+    fn SetDomainMax(self, value samples.Doubles) void { self.cell.Edit(fn(&data lut3DData) void capture(value) { data.domainMax = value.Clone() }) }
+
+    fn Apply(self, &r f64, &g f64, &b f64) void {
+        const c = samples.DoublesOf([(r * 1.0), (g * 1.0), (b * 1.0)])
+        const f = samples.NewDoubles(3)
+        const i0 = values.IntsFilled(3, 0)
+        for k in range(0, 3, 1) {
+            const u = numeric.Clamp((c.At(k) - self.DomainMin().At(k)) / (self.DomainMax().At(k) - self.DomainMin().At(k)), 0.0, 1.0) * f64.From(self.Size() - 1)
+            i0.Set(k, numeric.MinInt(values.IntOfF64(u), self.Size() - 2))
+            f.Set(k, u - f64.From(i0.At(k)))
+        }
+        const res = samples.SinglesOf([0.0, 0.0, 0.0])
+        for dz in range(0, 2, 1) {
+            for dy in range(0, 2, 1) {
+                for dx in range(0, 2, 1) {
+                    const w = (f.At(0) if dx == 1 else 1.0 - f.At(0)) * (f.At(1) if dy == 1 else 1.0 - f.At(1)) * (f.At(2) if dz == 1 else 1.0 - f.At(2))
+                    const idx = ((i0.At(2) + dz) * self.Size() * self.Size() + (i0.At(1) + dy) * self.Size() + (i0.At(0) + dx)) * 3
+                    for k in range(0, 3, 1) {
+                        res.Set(k, values.Single(res.At(k) + values.Single(self.Data().At(idx + k) * w)))
+                    }
+                }
+            }
+        }
+        r = res.At(0)
+        g = res.At(1)
+        b = res.At(2)
+    }
+}
+
+fn NoLut3D() Lut3D { Lut3D { cell = cells.NullCell<lut3DData>() } }
+
+fn lut3DFields() lut3DData {
+
+    lut3DData {
+        size = 0
+        data = samples.NoSingles()
+        domainMin = samples.DoublesOf([0.0, 0.0, 0.0])
+        domainMax = samples.DoublesOf([1.0, 1.0, 1.0])
+    }
+}
+
+fn freshLut3D() Lut3D {
+
+    Lut3D { cell = cells.NewCell(lut3DFields()) }
+}
+
+fn NewLut3D() Lut3D {
+    const made = freshLut3D()
+    made
+}
+
+fn Lut3DParseCube(text String) Result<Lut3D, values.Fault> {
+    const lut = NewLut3D()
+    const valuesValue = cells.Reals()
+    for raw in cells.Split(text, "\n", 0).Items() {
+        const line = cells.Strip(raw)
+        if line == "" || strings.StartsWith(line, "#") || strings.StartsWith(line, "TITLE") continue
+        if strings.StartsWith(line, "LUT_3D_SIZE") {
+            lut.SetSize(numeric.ParseInt(cells.Strip(cells.Substring(line, 11, -1))))
+            continue
+        }
+        if strings.StartsWith(line, "DOMAIN_MIN") {
+            const p = cells.Split(cells.Strip(cells.Substring(line, 10, -1)), " ", 0)
+            if p.Size() >= 3 {
+                lut.SetDomainMin(samples.DoublesOf([values.ParseReal(p.At(0)), values.ParseReal(p.At(1)), values.ParseReal(p.At(2))]))
+            }
+            continue
+        }
+        if strings.StartsWith(line, "DOMAIN_MAX") {
+            const p = cells.Split(cells.Strip(cells.Substring(line, 10, -1)), " ", 0)
+            if p.Size() >= 3 {
+                lut.SetDomainMax(samples.DoublesOf([values.ParseReal(p.At(0)), values.ParseReal(p.At(1)), values.ParseReal(p.At(2))]))
+            }
+            continue
+        }
+        if strings.StartsWith(line, "LUT_1D_SIZE") {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.UNSUPPORTED", "1D cube LUTs are not supported"))
+        }
+        const parts = values.SplitSet(line, " \t")
+        var added = 0
+        for p in parts.Items() {
+            if p == "" continue
+            valuesValue.Add(values.Single(values.ParseReal(p)))
+            added += 1
+        }
+    }
+    if lut.Size() < 2 || valuesValue.Size() < lut.Size() * lut.Size() * lut.Size() * 3 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Bad cube LUT"))
+    }
+    lut.SetData(samples.NewSingles(valuesValue.Size()))
+    for i in range(0, valuesValue.Size(), 1) {
+        lut.Data().Set(i, valuesValue.At(i))
+    }
+    return .Ok(lut)
+}
+
+struct ocioStepData {
+    kind String
+    matrix samples.Doubles
+    exponent samples.Doubles
+    lut Lut3D
+    inverse bool
+}
+
+struct OcioStep implements cells.Handle<OcioStep> {
+    cell cells.Cell<ocioStepData>
+
+    fn Clone(self) OcioStep { OcioStep { cell = self.cell.Clone() } }
+
+    fn Same(self, other OcioStep) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) String { cells.Read(self.cell, fn(data ocioStepData) String { strings.Copy(data.kind) }) }
+
+    fn SetKind(self, value String) void { self.cell.Edit(fn(&data ocioStepData) void capture(value) { data.kind = strings.Copy(value) }) }
+
+    fn Matrix(self) samples.Doubles { cells.Read(self.cell, fn(data ocioStepData) samples.Doubles { data.matrix.Clone() }) }
+
+    fn SetMatrix(self, value samples.Doubles) void { self.cell.Edit(fn(&data ocioStepData) void capture(value) { data.matrix = value.Clone() }) }
+
+    fn Exponent(self) samples.Doubles { cells.Read(self.cell, fn(data ocioStepData) samples.Doubles { data.exponent.Clone() }) }
+
+    fn SetExponent(self, value samples.Doubles) void { self.cell.Edit(fn(&data ocioStepData) void capture(value) { data.exponent = value.Clone() }) }
+
+    fn Lut(self) Lut3D { cells.Read(self.cell, fn(data ocioStepData) Lut3D { data.lut.Clone() }) }
+
+    fn SetLut(self, value Lut3D) void { self.cell.Edit(fn(&data ocioStepData) void capture(value) { data.lut = value.Clone() }) }
+
+    fn Inverse(self) bool { cells.Read(self.cell, fn(data ocioStepData) bool { data.inverse }) }
+
+    fn SetInverse(self, value bool) void { self.cell.Edit(fn(&data ocioStepData) void capture(value) { data.inverse = value }) }
+}
+
+fn NoOcioStep() OcioStep { OcioStep { cell = cells.NullCell<ocioStepData>() } }
+
+fn ocioStepFields() ocioStepData {
+
+    ocioStepData {
+        kind = ""
+        matrix = samples.NewDoubles(0)
+        exponent = samples.NewDoubles(0)
+        lut = NoLut3D()
+        inverse = false
+    }
+}
+
+fn freshOcioStep() OcioStep {
+
+    OcioStep { cell = cells.NewCell(ocioStepFields()) }
+}
+
+fn NewOcioStep() OcioStep {
+    const made = freshOcioStep()
+    made
+}
+
+struct ocioSpaceData {
+    name String
+    family String
+    toReference cells.List<OcioStep>
+    fromReference cells.List<OcioStep>
+}
+
+struct OcioSpace implements cells.Handle<OcioSpace> {
+    cell cells.Cell<ocioSpaceData>
+
+    fn Clone(self) OcioSpace { OcioSpace { cell = self.cell.Clone() } }
+
+    fn Same(self, other OcioSpace) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data ocioSpaceData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data ocioSpaceData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Family(self) String { cells.Read(self.cell, fn(data ocioSpaceData) String { strings.Copy(data.family) }) }
+
+    fn SetFamily(self, value String) void { self.cell.Edit(fn(&data ocioSpaceData) void capture(value) { data.family = strings.Copy(value) }) }
+
+    fn ToReference(self) cells.List<OcioStep> { cells.Read(self.cell, fn(data ocioSpaceData) cells.List<OcioStep> { data.toReference.Clone() }) }
+
+    fn SetToReference(self, value cells.List<OcioStep>) void { self.cell.Edit(fn(&data ocioSpaceData) void capture(value) { data.toReference = value.Clone() }) }
+
+    fn FromReference(self) cells.List<OcioStep> { cells.Read(self.cell, fn(data ocioSpaceData) cells.List<OcioStep> { data.fromReference.Clone() }) }
+
+    fn SetFromReference(self, value cells.List<OcioStep>) void { self.cell.Edit(fn(&data ocioSpaceData) void capture(value) { data.fromReference = value.Clone() }) }
+}
+
+fn NoOcioSpace() OcioSpace { OcioSpace { cell = cells.NullCell<ocioSpaceData>() } }
+
+fn ocioSpaceFields() ocioSpaceData {
+
+    ocioSpaceData {
+        name = ""
+        family = ""
+        toReference = cells.Handles<OcioStep>()
+        fromReference = cells.Handles<OcioStep>()
+    }
+}
+
+fn freshOcioSpace() OcioSpace {
+
+    OcioSpace { cell = cells.NewCell(ocioSpaceFields()) }
+}
+
+fn NewOcioSpace() OcioSpace {
+    const made = freshOcioSpace()
+    made
+}
+
+struct ocioConfigData {
+    spaces cells.List<OcioSpace>
+    path String
+}
+
+struct OcioConfig implements cells.Handle<OcioConfig> {
+    cell cells.Cell<ocioConfigData>
+
+    fn Clone(self) OcioConfig { OcioConfig { cell = self.cell.Clone() } }
+
+    fn Same(self, other OcioConfig) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Spaces(self) cells.List<OcioSpace> { cells.Read(self.cell, fn(data ocioConfigData) cells.List<OcioSpace> { data.spaces.Clone() }) }
+
+    fn SetSpaces(self, value cells.List<OcioSpace>) void { self.cell.Edit(fn(&data ocioConfigData) void capture(value) { data.spaces = value.Clone() }) }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data ocioConfigData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data ocioConfigData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Space(self, name String) OcioSpace {
+        for s in self.Spaces().Items() {
+            if s.Name() == name return s.Clone()
+        }
+        return NoOcioSpace()
+    }
+}
+
+fn NoOcioConfig() OcioConfig { OcioConfig { cell = cells.NullCell<ocioConfigData>() } }
+
+fn ocioConfigFields() ocioConfigData {
+
+    ocioConfigData {
+        spaces = cells.Handles<OcioSpace>()
+        path = ""
+    }
+}
+
+fn freshOcioConfig() OcioConfig {
+
+    OcioConfig { cell = cells.NewCell(ocioConfigFields()) }
+}
+
+fn NewOcioConfig() OcioConfig {
+    const made = freshOcioConfig()
+    made
+}
+
+fn OcioConfigLoad(path String) Result<OcioConfig, values.Fault> {
+    var text Option<String> = .None
+    const got = values.ReadFile(path) else fault { return .Err(fault) }
+    text = .Some(got.Text())
+    const cfg = NewOcioConfig()
+    cfg.SetPath(strings.Copy(path))
+    const dir = values.DirectoryName(path)
+    var search = ""
+    var cur = NoOcioSpace()
+    var target = cells.NullList<OcioStep>()
+    for raw in cells.Split(cells.OrEmpty(text), "\n", 0).Items() {
+        const line = cells.Strip(raw)
+        if strings.StartsWith(line, "search_path:") {
+            search = OcioConfigUnquote(cells.Strip(cells.Substring(line, 12, -1)))
+        }
+        if strings.StartsWith(line, "- !<ColorSpace>") {
+            cur = NewOcioSpace()
+            cfg.Spaces().Add(cur.Clone())
+            target = cells.NullList<OcioStep>()
+            continue
+        }
+        if cur.IsNull() continue
+        if strings.StartsWith(line, "name:") {
+            cur.SetName(OcioConfigUnquote(cells.Strip(cells.Substring(line, 5, -1))))
+        } else {
+            if strings.StartsWith(line, "family:") {
+                cur.SetFamily(OcioConfigUnquote(cells.Strip(cells.Substring(line, 7, -1))))
+            } else {
+                if strings.StartsWith(line, "to_reference:") || strings.StartsWith(line, "to_scene_reference:") {
+                    target = cur.ToReference()
+                    OcioConfigParseTransforms(cells.Substring(line, cells.IndexOf(line, ":", 0) + 1, -1), target, dir, search)
+                } else {
+                    if strings.StartsWith(line, "from_reference:") || strings.StartsWith(line, "from_scene_reference:") {
+                        target = cur.FromReference()
+                        OcioConfigParseTransforms(cells.Substring(line, cells.IndexOf(line, ":", 0) + 1, -1), target, dir, search)
+                    } else {
+                        if !target.IsNull() && strings.StartsWith(line, "- !<") {
+                            OcioConfigParseTransforms(cells.Substring(line, 2, -1), target, dir, search)
+                        } else {
+                            if !target.IsNull() && strings.StartsWith(line, "!<") {
+                                OcioConfigParseTransforms(line, target, dir, search)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return .Ok(cfg)
+}
+
+fn OcioConfigUnquote(s String) String {
+    const t = cells.Strip(s)
+    if cells.Length(t) >= 2 && (cells.ByteAt(t, 0) == 34 || cells.ByteAt(t, 0) == 39) return cells.Substring(t, 1, cells.Length(t) - 2)
+    return t
+}
+
+fn OcioConfigParseTransforms(text String, into cells.List<OcioStep>, dir String, search String) void {
+    var pos = 0
+    while true {
+        const start = cells.IndexOf(text, "!<", pos)
+        if start < 0 break
+        const end = cells.IndexOf(text, ">", start)
+        if end < 0 break
+        const kind = cells.Substring(text, start + 2, end - start - 2)
+        const brace = cells.IndexOf(text, "{", end)
+        const close = cells.IndexOf(text, "}", brace) if brace >= 0 else -1
+        const body = cells.Substring(text, brace + 1, close - brace - 1) if brace >= 0 && close > brace else ""
+        pos = close if close > 0 else end + 1
+        if kind == "GroupTransform" continue
+        const step = NewOcioStep()
+        step.SetKind(strings.Copy(kind))
+        step.SetInverse(strings.Contains(body, "direction: inverse"))
+        const m = OcioConfigField(body, "matrix")
+        if !m.IsNone() {
+            step.SetMatrix(OcioConfigNumbers(cells.OrEmpty(m)))
+        }
+        const off = OcioConfigField(body, "offset")
+        const e = OcioConfigField(body, "value")
+        if !e.IsNone() {
+            step.SetExponent(OcioConfigNumbers(cells.OrEmpty(e)))
+        }
+        const src = OcioConfigField(body, "src")
+        if kind == "FileTransform" && !src.IsNone() {
+            const file = OcioConfigUnquote(cells.OrEmpty(src))
+            const candidates = cells.TextsOf([values.JoinPath([strings.Copy(dir), strings.Copy(file)]), values.JoinPath([strings.Copy(dir), strings.Copy(search), strings.Copy(file)])])
+            for cpath in candidates.Items() {
+                if !values.FileExists(cpath) continue
+                var failure Option<values.Fault> = .None
+                while true {
+                    var lt Option<String> = .None
+                    const got = values.ReadFile(cpath) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    lt = .Some(got.Text())
+                    const got2 = Lut3DParseCube(cells.OrEmpty(lt)) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    step.SetLut(got2.Clone())
+                    break
+                }
+                break
+            }
+        }
+        if !off.IsNone() && step.Matrix().Size() == 16 {
+            const o = OcioConfigNumbers(cells.OrEmpty(off))
+            var i = 0
+            while i < 3 && i < o.Size() {
+                step.Matrix().Set(i * 4 + 3, o.At(i))
+                i += 1
+            }
+        }
+        into.Add(step.Clone())
+    }
+}
+
+fn OcioConfigField(body String, name String) Option<String> {
+    const i = cells.IndexOf(body, name + ":", 0)
+    if i < 0 return .None
+    const rest = cells.Strip(cells.Substring(body, i + cells.Length(name) + 1, -1))
+    if strings.StartsWith(rest, "[") {
+        const e = cells.IndexOf(rest, "]", 0)
+        return .Some(cells.Substring(rest, 1, e - 1)) if e > 0 else .None
+    }
+    const comma = cells.IndexOf(rest, ",", 0)
+    return .Some(cells.Substring(rest, 0, comma)) if comma >= 0 else .Some(strings.Copy(rest))
+}
+
+fn OcioConfigNumbers(s String) samples.Doubles {
+    var r = samples.NewDoubles(0)
+    for p in cells.Split(s, ",", 0).Items() {
+        const t = cells.Strip(p)
+        if t != "" {
+            r.Add(values.ParseReal(t))
+        }
+    }
+    return r.Copy()
+}
+
+@threadlocal
+var activeConfigKept OcioConfig = NoOcioConfig()
+
+fn ActiveConfig() OcioConfig { activeConfigKept.With(fn(value OcioConfig) OcioConfig { value.Clone() }) }
+
+fn SetActiveConfig(fresh OcioConfig) void {
+    activeConfigKept.Edit(fn(&value OcioConfig) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn BuiltinSpaces() cells.List<String> {
+    return cells.TextsOf(["linear-srgb", "srgb", "rec709", "linear-rec2020", "rec2020", "display-p3", "acescg", "aces2065-1", "acescct", "linear"])
+}
+
+fn ColorManagementLabel(id String) String {
+    if id == "linear-srgb" return i18n.Tr("Linear sRGB / Rec.709")
+    if id == "srgb" return i18n.Tr("sRGB")
+    if id == "rec709" return i18n.Tr("Rec.709 (BT.1886)")
+    if id == "linear-rec2020" return i18n.Tr("Linear Rec.2020")
+    if id == "rec2020" return i18n.Tr("Rec.2020")
+    if id == "display-p3" return i18n.Tr("Display P3")
+    if id == "acescg" return i18n.Tr("ACEScg")
+    if id == "aces2065-1" return i18n.Tr("ACES2065-1")
+    if id == "acescct" return i18n.Tr("ACEScct")
+    if id == "aces-sdr" return i18n.Tr("ACES 1.0 SDR Video")
+    if id == "linear" return i18n.Tr("Linear (no conversion)")
+    return strings.Copy(id)
+}
+
+fn Ap0() rasters.Primaries {
+    return rasters.NewPrimaries(0.7347, 0.2653, 0.0, 1.0, 0.0001, -0.077, 0.32168, 0.33767)
+}
+
+fn Ap1() rasters.Primaries {
+    return rasters.NewPrimaries(0.713, 0.293, 0.165, 0.830, 0.128, 0.044, 0.32168, 0.33767)
+}
+
+fn PrimariesOf(id String, &p rasters.Primaries) bool {
+    if id == "linear-rec2020" || id == "rec2020" {
+        p = rasters.PrimariesRec2020()
+        return true
+    }
+    if id == "display-p3" {
+        p = rasters.PrimariesDisplayP3()
+        return true
+    }
+    if id == "acescg" || id == "acescct" {
+        p = Ap1()
+        return true
+    }
+    if id == "aces2065-1" {
+        p = Ap0()
+        return true
+    }
+    p = rasters.PrimariesRec709()
+    return true
+}
+
+fn MatrixBetween(a rasters.Primaries, b rasters.Primaries) samples.Doubles {
+    var m = rasters.PrimariesConversion(a, b)
+    if numeric.Abs(a.Wx - b.Wx) > 1e-4 || numeric.Abs(a.Wy - b.Wy) > 1e-4 {
+        const toXyz = a.ToXyz()
+        const adapt = rasters.Bradford(a.Wx, a.Wy, b.Wx, b.Wy)
+        const fromXyz = rasters.Matrix3Invert(b.ToXyz())
+        m = rasters.Matrix3Multiply(fromXyz, rasters.Matrix3Multiply(adapt, toXyz))
+    }
+    return m.Copy()
+}
+
+fn ColorManagementDecode(id String, v f64) f64 {
+    if id == "srgb" || id == "display-p3" return rasters.SrgbToLinear(v)
+    if id == "rec709" || id == "rec2020" {
+        return 0.0 if v <= 0.0 else values.Single(numeric.Pow(v, 2.4000000953674316))
+    }
+    if id == "acescct" {
+        if v <= 0.155251145362854 return values.Single(values.Single(v - 0.072905533015728) / 10.540237426757812)
+        return values.Single(numeric.Pow(2.0, values.Single(values.Single(v * 17.520000457763672) - 9.720000267028809)))
+    }
+    return v
+}
+
+fn ColorManagementEncode(id String, v f64) f64 {
+    if id == "srgb" || id == "display-p3" return rasters.LinearToSrgb(v)
+    if id == "rec709" || id == "rec2020" {
+        return 0.0 if v <= 0.0 else values.Single(numeric.Pow(v, values.Single(1.0 / 2.4000000953674316)))
+    }
+    if id == "acescct" {
+        if v <= 0.0078125 return values.Single(values.Single(10.540237426757812 * v) + 0.072905533015728)
+        return values.Single(values.Single(values.Single(numeric.Log2(v)) + 9.720000267028809) / 17.520000457763672)
+    }
+    return v
+}
+
+fn AcesTonemap(x f64) f64 {
+    var x2 = x
+    const a = 2.509999990463257
+    const b = 0.029999999329447746
+    const c = 2.430000066757202
+    const d = 0.5899999737739563
+    const e = 0.14000000059604645
+    x2 = values.Single(x2 * 0.6000000238418579)
+    return numeric.Clamp(values.Single(values.Single(x2 * values.Single(values.Single(a * x2) + b)) / values.Single(values.Single(x2 * values.Single(values.Single(c * x2) + d)) + e)), 0.0, 1.0)
+}
+
+fn ApplyOcioSteps(steps cells.List<OcioStep>, &r f64, &g f64, &b f64, reverse bool) void {
+    for si in range(0, steps.Size(), 1) {
+        const s = steps.At(steps.Size() - 1 - si if reverse else si)
+        const inv = s.Inverse() != reverse
+        if s.Kind() == "MatrixTransform" && s.Matrix().Size() >= 12 {
+            const m = s.Matrix().Copy()
+            if inv {
+                const m3 = rasters.Matrix3Invert(samples.DoublesOf([m.At(0), m.At(1), m.At(2), m.At(4), m.At(5), m.At(6), m.At(8), m.At(9), m.At(10)]))
+                var rr = values.Single(r - values.Single(m.At(3)))
+                var gg = values.Single(g - values.Single(m.At(7)))
+                var bb = values.Single(b - values.Single(m.At(11)))
+                rasters.Matrix3Apply(m3, &rr, &gg, &bb)
+                r = rr
+                g = gg
+                b = bb
+            } else {
+                const rr = values.Single(m.At(0) * (r * 1.0) + m.At(1) * (g * 1.0) + m.At(2) * (b * 1.0) + m.At(3))
+                const gg = values.Single(m.At(4) * (r * 1.0) + m.At(5) * (g * 1.0) + m.At(6) * (b * 1.0) + m.At(7))
+                const bb = values.Single(m.At(8) * (r * 1.0) + m.At(9) * (g * 1.0) + m.At(10) * (b * 1.0) + m.At(11))
+                r = rr
+                g = gg
+                b = bb
+            }
+        } else {
+            if s.Kind() == "ExponentTransform" && s.Exponent().Size() >= 3 {
+                const er = values.Single(1.0 / s.Exponent().At(0) if inv else s.Exponent().At(0))
+                const eg = values.Single(1.0 / s.Exponent().At(1) if inv else s.Exponent().At(1))
+                const eb = values.Single(1.0 / s.Exponent().At(2) if inv else s.Exponent().At(2))
+                r = values.Single(numeric.Pow((r * 1.0), er)) if r > 0.0 else 0.0
+                g = values.Single(numeric.Pow((g * 1.0), eg)) if g > 0.0 else 0.0
+                b = values.Single(numeric.Pow((b * 1.0), eb)) if b > 0.0 else 0.0
+            } else {
+                if s.Kind() == "FileTransform" && !s.Lut().IsNull() && !inv {
+                    s.Lut().Apply(&r, &g, &b)
+                }
+            }
+        }
+    }
+}
+
+fn Convert(img rasters.FloatImage, from String, to String) void {
+    if from == to return
+    const ofrom = ActiveConfig().Space(from) if !ActiveConfig().IsNull() else NoOcioSpace()
+    const oto = ActiveConfig().Space(to) if !ActiveConfig().IsNull() else NoOcioSpace()
+    var pf = rasters.ZeroPrimaries()
+    var pt = rasters.ZeroPrimaries()
+    discard PrimariesOf(from, &pf)
+    discard PrimariesOf(to, &pt)
+    const m = MatrixBetween(pf, pt)
+    const samePrimaries = values.NewFlagVar(true)
+    for i in range(0, 9, 1) {
+        if numeric.Abs(m.At(i) - f64.From(1 if i % 4 == 0 else 0)) > 1e-6 {
+            samePrimaries.Set(false)
+        }
+    }
+    const tonemap = to == "aces-sdr"
+    const img2 = img.Clone()
+    const ofrom2 = ofrom.Clone()
+    const from2 = strings.Copy(from)
+    const samePrimaries2 = samePrimaries.Clone()
+    const oto2 = oto.Clone()
+    const m2 = m.Clone()
+    const to2 = strings.Copy(to)
+    rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, $ofrom2, $from2, $samePrimaries2, $oto2, $m2, tonemap, $to2) {
+        var i = values.MulU64(values.UlongOfI32(s), values.UlongOfI32(img2.Width()))
+        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2.Width())) {
+            var r = img2.Data().At(values.IntOfU64(values.MulU64(i, 4)))
+            var g = img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)))
+            var b = img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))
+            if !ofrom2.IsNull() {
+                if ofrom2.ToReference().Size() > 0 {
+                    ApplyOcioSteps(ofrom2.ToReference(), &r, &g, &b, false)
+                } else {
+                    ApplyOcioSteps(ofrom2.FromReference(), &r, &g, &b, true)
+                }
+            } else {
+                r = ColorManagementDecode(from2, r)
+                g = ColorManagementDecode(from2, g)
+                b = ColorManagementDecode(from2, b)
+                if !samePrimaries2.Get() && oto2.IsNull() {
+                    rasters.Matrix3Apply(m2, &r, &g, &b)
+                }
+            }
+            if !oto2.IsNull() {
+                if oto2.FromReference().Size() > 0 {
+                    ApplyOcioSteps(oto2.FromReference(), &r, &g, &b, false)
+                } else {
+                    ApplyOcioSteps(oto2.ToReference(), &r, &g, &b, true)
+                }
+            } else {
+                if tonemap {
+                    r = rasters.LinearToSrgb(AcesTonemap(r))
+                    g = rasters.LinearToSrgb(AcesTonemap(g))
+                    b = rasters.LinearToSrgb(AcesTonemap(b))
+                } else {
+                    r = ColorManagementEncode(to2, r)
+                    g = ColorManagementEncode(to2, g)
+                    b = ColorManagementEncode(to2, b)
+                }
+            }
+            img2.Data().Set(values.IntOfU64(values.MulU64(i, 4)), r)
+            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), g)
+            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), b)
+            i = values.AddU64(i, 1)
+        }
+    }), 8)
+}
+
+fn ToWorking(img rasters.FloatImage, input String, working String) void {
+    Convert(img, input, working)
+}
+
+fn WorkingToLinearSrgb(img rasters.FloatImage, working String) void {
+    Convert(img, working, "linear-srgb")
+}

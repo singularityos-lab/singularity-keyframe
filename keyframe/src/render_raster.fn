@@ -1,0 +1,367 @@
+package keyframe
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.shapes
+import sinty.values
+import sit
+
+struct strokeStyleData {
+    width f64
+    cap sit.LineCap
+    join sit.LineJoin
+    miter f64
+    dashes samples.Doubles
+    dashOffset f64
+}
+
+struct StrokeStyle implements cells.Handle<StrokeStyle> {
+    cell cells.Cell<strokeStyleData>
+
+    fn Clone(self) StrokeStyle { StrokeStyle { cell = self.cell.Clone() } }
+
+    fn Same(self, other StrokeStyle) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Width(self) f64 { cells.Read(self.cell, fn(data strokeStyleData) f64 { data.width }) }
+
+    fn SetWidth(self, value f64) void { self.cell.Edit(fn(&data strokeStyleData) void capture(value) { data.width = value }) }
+
+    fn Cap(self) sit.LineCap { cells.Read(self.cell, fn(data strokeStyleData) sit.LineCap { data.cap }) }
+
+    fn SetCap(self, value sit.LineCap) void { self.cell.Edit(fn(&data strokeStyleData) void capture(value) { data.cap = value }) }
+
+    fn Join(self) sit.LineJoin { cells.Read(self.cell, fn(data strokeStyleData) sit.LineJoin { data.join }) }
+
+    fn SetJoin(self, value sit.LineJoin) void { self.cell.Edit(fn(&data strokeStyleData) void capture(value) { data.join = value }) }
+
+    fn Miter(self) f64 { cells.Read(self.cell, fn(data strokeStyleData) f64 { data.miter }) }
+
+    fn SetMiter(self, value f64) void { self.cell.Edit(fn(&data strokeStyleData) void capture(value) { data.miter = value }) }
+
+    fn Dashes(self) samples.Doubles { cells.Read(self.cell, fn(data strokeStyleData) samples.Doubles { data.dashes.Clone() }) }
+
+    fn SetDashes(self, value samples.Doubles) void { self.cell.Edit(fn(&data strokeStyleData) void capture(value) { data.dashes = value.Clone() }) }
+
+    fn DashOffset(self) f64 { cells.Read(self.cell, fn(data strokeStyleData) f64 { data.dashOffset }) }
+
+    fn SetDashOffset(self, value f64) void { self.cell.Edit(fn(&data strokeStyleData) void capture(value) { data.dashOffset = value }) }
+}
+
+fn NoStrokeStyle() StrokeStyle { StrokeStyle { cell = cells.NullCell<strokeStyleData>() } }
+
+fn strokeStyleFields() strokeStyleData {
+
+    strokeStyleData {
+        width = 1.0
+        cap = sit.LineCap.Butt
+        join = sit.LineJoin.Miter
+        miter = 4.0
+        dashes = samples.NewDoubles(0)
+        dashOffset = 0.0
+    }
+}
+
+fn freshStrokeStyle() StrokeStyle {
+
+    StrokeStyle { cell = cells.NewCell(strokeStyleFields()) }
+}
+
+fn NewStrokeStyle() StrokeStyle {
+    const made = freshStrokeStyle()
+    made
+}
+
+fn StrokeStyleCapFrom(s String) sit.LineCap {
+    if s == "round" return sit.LineCap.Round
+    if s == "square" return sit.LineCap.Square
+    return sit.LineCap.Butt
+}
+
+fn StrokeStyleJoinFrom(s String) sit.LineJoin {
+    if s == "round" return sit.LineJoin.Round
+    if s == "bevel" return sit.LineJoin.Bevel
+    return sit.LineJoin.Miter
+}
+
+struct gradientSpecData {
+    radial bool
+    sx f64
+    sy f64
+    ex f64
+    ey f64
+    highlight f64
+    highlightAngle f64
+    stops samples.Doubles
+}
+
+struct GradientSpec implements cells.Handle<GradientSpec> {
+    cell cells.Cell<gradientSpecData>
+
+    fn Clone(self) GradientSpec { GradientSpec { cell = self.cell.Clone() } }
+
+    fn Same(self, other GradientSpec) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Radial(self) bool { cells.Read(self.cell, fn(data gradientSpecData) bool { data.radial }) }
+
+    fn SetRadial(self, value bool) void { self.cell.Edit(fn(&data gradientSpecData) void capture(value) { data.radial = value }) }
+
+    fn Sx(self) f64 { cells.Read(self.cell, fn(data gradientSpecData) f64 { data.sx }) }
+
+    fn SetSx(self, value f64) void { self.cell.Edit(fn(&data gradientSpecData) void capture(value) { data.sx = value }) }
+
+    fn Sy(self) f64 { cells.Read(self.cell, fn(data gradientSpecData) f64 { data.sy }) }
+
+    fn SetSy(self, value f64) void { self.cell.Edit(fn(&data gradientSpecData) void capture(value) { data.sy = value }) }
+
+    fn Ex(self) f64 { cells.Read(self.cell, fn(data gradientSpecData) f64 { data.ex }) }
+
+    fn SetEx(self, value f64) void { self.cell.Edit(fn(&data gradientSpecData) void capture(value) { data.ex = value }) }
+
+    fn Ey(self) f64 { cells.Read(self.cell, fn(data gradientSpecData) f64 { data.ey }) }
+
+    fn SetEy(self, value f64) void { self.cell.Edit(fn(&data gradientSpecData) void capture(value) { data.ey = value }) }
+
+    fn Highlight(self) f64 { cells.Read(self.cell, fn(data gradientSpecData) f64 { data.highlight }) }
+
+    fn SetHighlight(self, value f64) void { self.cell.Edit(fn(&data gradientSpecData) void capture(value) { data.highlight = value }) }
+
+    fn HighlightAngle(self) f64 { cells.Read(self.cell, fn(data gradientSpecData) f64 { data.highlightAngle }) }
+
+    fn SetHighlightAngle(self, value f64) void { self.cell.Edit(fn(&data gradientSpecData) void capture(value) { data.highlightAngle = value }) }
+
+    fn Stops(self) samples.Doubles { cells.Read(self.cell, fn(data gradientSpecData) samples.Doubles { data.stops.Clone() }) }
+
+    fn SetStops(self, value samples.Doubles) void { self.cell.Edit(fn(&data gradientSpecData) void capture(value) { data.stops = value.Clone() }) }
+
+    fn ColorAt(self, t f64, &r f64, &g f64, &b f64, &a f64) void {
+        var t2 = t
+        const n = self.Stops().Size() / 5
+        b = 0.0
+        g = (b * 1.0)
+        r = (g * 1.0)
+        a = 1.0
+        if n == 0 return
+        t2 = numeric.Clamp(t2, 0.0, 1.0)
+        if t2 <= self.Stops().At(0) || n == 1 {
+            r = values.Single(self.Stops().At(1))
+            g = values.Single(self.Stops().At(2))
+            b = values.Single(self.Stops().At(3))
+            a = values.Single(self.Stops().At(4))
+            return
+        }
+        for i in range(0, n - 1, 1) {
+            const p0 = self.Stops().At(i * 5)
+            const p1 = self.Stops().At((i + 1) * 5)
+            if t2 <= p1 || i == n - 2 {
+                const u = numeric.Clamp((t2 - p0) / (p1 - p0), 0.0, 1.0) if p1 > p0 else 1.0
+                r = values.Single(self.Stops().At(i * 5 + 1) + (self.Stops().At((i + 1) * 5 + 1) - self.Stops().At(i * 5 + 1)) * u)
+                g = values.Single(self.Stops().At(i * 5 + 2) + (self.Stops().At((i + 1) * 5 + 2) - self.Stops().At(i * 5 + 2)) * u)
+                b = values.Single(self.Stops().At(i * 5 + 3) + (self.Stops().At((i + 1) * 5 + 3) - self.Stops().At(i * 5 + 3)) * u)
+                a = values.Single(self.Stops().At(i * 5 + 4) + (self.Stops().At((i + 1) * 5 + 4) - self.Stops().At(i * 5 + 4)) * u)
+                return
+            }
+        }
+    }
+
+    fn ParamAt(self, x f64, y f64) f64 {
+        const dx = self.Ex() - self.Sx()
+        const dy = self.Ey() - self.Sy()
+        if !self.Radial() {
+            const len2 = dx * dx + dy * dy
+            if len2 < 1e-12 return 0.0
+            return ((x - self.Sx()) * dx + (y - self.Sy()) * dy) / len2
+        }
+        const radius = numeric.Hypot(dx, dy)
+        if radius < 1e-12 return 0.0
+        const hl = numeric.Clamp(self.Highlight(), -0.99, 0.99)
+        const ang = numeric.Atan2(dy, dx) + self.HighlightAngle() * numeric.Pi() / 180.0
+        const fx = self.Sx() + numeric.Cos(ang) * radius * hl
+        const fy = self.Sy() + numeric.Sin(ang) * radius * hl
+        const px = x - fx
+        const py = y - fy
+        const cx = self.Sx() - fx
+        const cy = self.Sy() - fy
+        const a = px * px + py * py
+        if a < 1e-12 return 0.0
+        const b = -2.0 * (px * cx + py * cy)
+        const c = cx * cx + cy * cy - radius * radius
+        const disc = b * b - 4.0 * a * c
+        if disc < 0.0 return 1.0
+        const s = (-b + numeric.Sqrt(disc)) / (2.0 * a)
+        return 1.0 / s if s > 1e-12 else 1.0
+    }
+}
+
+fn NoGradientSpec() GradientSpec { GradientSpec { cell = cells.NullCell<gradientSpecData>() } }
+
+fn gradientSpecFields() gradientSpecData {
+
+    gradientSpecData {
+        radial = false
+        sx = 0.0
+        sy = 0.0
+        ex = 0.0
+        ey = 0.0
+        highlight = 0.0
+        highlightAngle = 0.0
+        stops = samples.NewDoubles(0)
+    }
+}
+
+fn freshGradientSpec() GradientSpec {
+
+    GradientSpec { cell = cells.NewCell(gradientSpecFields()) }
+}
+
+fn NewGradientSpec() GradientSpec {
+    const made = freshGradientSpec()
+    made
+}
+
+fn Coverage(paths cells.List<BezPath>, toPx Mat4, w i32, h i32, evenOdd bool) samples.Singles {
+    const surface = drawing.NewPictureOf(sit.SurfaceFormat.A8, w, h)
+    const cr = surface.Canvas()
+    cr.SetMatrix(toPx.ToCairo())
+    cr.SetFillRule(sit.FillRule.EvenOdd if evenOdd else sit.FillRule.Winding)
+    for p in paths.Items() {
+        if p.Count() < 2 continue
+        const c = p.Copy()
+        c.SetClosed(true)
+        c.ToCairo(cr)
+    }
+    cr.Fill()
+    return ReadA8(surface)
+}
+
+fn StrokeCoverage(paths cells.List<BezPath>, toPx Mat4, w i32, h i32, st StrokeStyle) samples.Singles {
+    const surface = drawing.NewPictureOf(sit.SurfaceFormat.A8, w, h)
+    const cr = surface.Canvas()
+    cr.SetMatrix(toPx.ToCairo())
+    cr.SetLineWidth(st.Width())
+    cr.SetLineCap(st.Cap())
+    cr.SetLineJoin(st.Join())
+    cr.SetMiterLimit(st.Miter())
+    if st.Dashes().Size() > 0 {
+        drawing.SetDash(cr, st.Dashes(), st.DashOffset())
+    }
+    for p in paths.Items() {
+        if p.Count() < 2 continue
+        p.ToCairo(cr)
+    }
+    cr.Stroke()
+    return ReadA8(surface)
+}
+
+fn PolygonCoverage(pts cells.List<shapes.Point>, toPx Mat4, w i32, h i32) samples.Singles {
+    const surface = drawing.NewPictureOf(sit.SurfaceFormat.A8, w, h)
+    const cr = surface.Canvas()
+    cr.SetMatrix(toPx.ToCairo())
+    if pts.Size() > 2 {
+        cr.MoveTo(pts.At(0).X, pts.At(0).Y)
+        for i in range(1, pts.Size(), 1) {
+            cr.LineTo(pts.At(i).X, pts.At(i).Y)
+        }
+        cr.ClosePath()
+        cr.Fill()
+    }
+    return ReadA8(surface)
+}
+
+fn ReadA8(surface drawing.Picture) samples.Singles {
+    const w = surface.Width()
+    const h = surface.Height()
+    const pixels = surface.Load()
+    const outCov = samples.NewSingles(values.IntOfU64(values.MulU64(values.UlongOfI32(w), values.UlongOfI32(h))))
+    for y in range(0, h, 1) {
+        for x in range(0, w, 1) {
+            outCov.Set(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(w)), values.UlongOfI32(x))), values.Single(f64.From(pixels.At(x, y) >> 24) / 255.0))
+        }
+    }
+    return outCov.Copy()
+}
+
+fn ShadeSolid(dst rasters.FloatImage, cov samples.Singles, color samples.Doubles, opacity f64, mode rasters.BlendMode) void {
+    const a = values.Single(color.At(3) * opacity if color.Size() > 3 else opacity)
+    const r = values.Single(color.At(0))
+    const g = values.Single(color.At(1))
+    const b = values.Single(color.At(2))
+    if mode != rasters.BlendMode.Normal {
+        const tmp = rasters.NewFloatImage(dst.Width(), dst.Height())
+        const n = tmp.PixelCount()
+        var i u64 = 0
+        while i < n {
+            const k = values.Single(cov.At(values.IntOfU64(i)) * a)
+            tmp.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r * k))
+            tmp.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g * k))
+            tmp.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b * k))
+            tmp.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), k)
+            i = values.AddU64(i, 1)
+        }
+        Blend(dst, NewCompImage(tmp, 0, 0), mode, true, false)
+        return
+    }
+    const dst2 = dst.Clone()
+    const cov2 = cov.Clone()
+    rasters.Range(dst.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($dst2, $cov2, a, r, g, b) {
+        var i = values.MulU64(values.UlongOfI32(s), values.UlongOfI32(dst2.Width()))
+        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(dst2.Width())) {
+            const k = values.Single(cov2.At(values.IntOfU64(i)) * a)
+            if k <= 0.0 {
+                i = values.AddU64(i, 1)
+                continue
+            }
+            const inv = values.Single(1.0 - k)
+            dst2.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(values.Single(r * k) + values.Single(dst2.Data().At(values.IntOfU64(values.MulU64(i, 4))) * inv)))
+            dst2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(values.Single(g * k) + values.Single(dst2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) * inv)))
+            dst2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(values.Single(b * k) + values.Single(dst2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) * inv)))
+            dst2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(k + values.Single(dst2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * inv)))
+            i = values.AddU64(i, 1)
+        }
+    }), 8)
+}
+
+fn ShadeGradient(dst rasters.FloatImage, cov samples.Singles, grad GradientSpec, pxToSpace Mat4, opacity f64, mode rasters.BlendMode) void {
+    const tmp = rasters.NewFloatImage(dst.Width(), dst.Height())
+    const dst2 = dst.Clone()
+    const cov2 = cov.Clone()
+    const pxToSpace2 = pxToSpace.Clone()
+    const grad2 = grad.Clone()
+    const tmp2 = tmp.Clone()
+    rasters.Range(dst.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($dst2, $cov2, $pxToSpace2, $grad2, opacity, $tmp2) {
+        for y in range(s, e, 1) {
+            var x = 0
+            while x < dst2.Width() {
+                const i = values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(dst2.Width())), values.UlongOfI32(x))
+                const c = cov2.At(values.IntOfU64(i))
+                if c <= 0.0 {
+                    x += 1
+                    continue
+                }
+                const sp = pxToSpace2.TransformPoint(NewVec3(f64.From(x) + 0.5, f64.From(y) + 0.5, 0.0))
+                var r = 0.0
+                var g = 0.0
+                var b = 0.0
+                var a = 0.0
+                grad2.ColorAt(grad2.ParamAt(sp.X, sp.Y), &r, &g, &b, &a)
+                const k = values.Single(values.Single(c * a) * values.Single(opacity))
+                tmp2.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r * k))
+                tmp2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g * k))
+                tmp2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b * k))
+                tmp2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), k)
+                x += 1
+            }
+        }
+    }), 8)
+    Blend(dst, NewCompImage(tmp, 0, 0), mode, true, false)
+}

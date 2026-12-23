@@ -1,0 +1,730 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.format
+import std.text as strings
+
+@threadlocal
+var effectsOutdirKept String = ""
+
+fn EffectsOutdir() String { effectsOutdirKept.With(fn(value String) String { strings.Copy(value) }) }
+
+fn EffectsSetOutdir(fresh String) void {
+    effectsOutdirKept.Edit(fn(&value String) void capture(fresh) { value = strings.Copy(fresh) })
+}
+
+@threadlocal
+var projectKept EffectsProject = NoProject()
+
+fn EffectsProject() EffectsProject { projectKept.With(fn(value Project) EffectsProject { value.Clone() }) }
+
+fn SetProject(fresh Project) void {
+    projectKept.Edit(fn(&value Project) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var rendererKept KeyframeRenderer = NoKeyframeRenderer()
+
+fn Renderer() KeyframeRenderer { rendererKept.With(fn(value KeyframeRenderer) KeyframeRenderer { value.Clone() }) }
+
+fn SetRenderer(fresh KeyframeRenderer) void {
+    rendererKept.Edit(fn(&value KeyframeRenderer) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn EffectsReset() void {
+    SetProject(NewProject())
+    SetRenderer(NewKeyframeRenderer(EffectsProject()))
+}
+
+fn CompOf(w i32, h i32, dur f64) Composition {
+    const c = NewComposition("C", w, h, 30.0, dur)
+    EffectsProject().AddItem(c.base)
+    return c
+}
+
+fn Solid(c Composition, w i32, h i32, color samples.Doubles, x f64, y f64) KeyframeLayer {
+    const s = Solid(c, "S", color, w, h)
+    s.Transform().Prop("position").SetValue(samples.DoublesOf([x, y, 0.0]))
+    c.AddLayer(s, 0)
+    return s
+}
+
+fn Render(c Composition, t f64) rasters.FloatImage {
+    const rs = NewRenderSettings()
+    rs.SetUseCache(false)
+    return Renderer().Render(c, t, rs)
+}
+
+fn EffectsSave(img rasters.FloatImage, name String) void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = SavePng(img, values.JoinPath([EffectsOutdir(), name + ".png"]), 8, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "save " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn EffectsA(img rasters.FloatImage, x i32, y i32) f64 {
+    var r = 0.0
+    var g = 0.0
+    var b = 0.0
+    var a = 0.0
+    img.GetPixel(x, y, &r, &g, &b, &a)
+    return a
+}
+
+fn EffectsR(img rasters.FloatImage, x i32, y i32) f64 {
+    var r = 0.0
+    var g = 0.0
+    var b = 0.0
+    var a = 0.0
+    img.GetPixel(x, y, &r, &g, &b, &a)
+    return r
+}
+
+fn EffectsG(img rasters.FloatImage, x i32, y i32) f64 {
+    var r = 0.0
+    var g = 0.0
+    var b = 0.0
+    var a = 0.0
+    img.GetPixel(x, y, &r, &g, &b, &a)
+    return g
+}
+
+fn EffectsB(img rasters.FloatImage, x i32, y i32) f64 {
+    var r = 0.0
+    var g = 0.0
+    var b = 0.0
+    var a = 0.0
+    img.GetPixel(x, y, &r, &g, &b, &a)
+    return b
+}
+
+fn RampLayer(c Composition, w i32, h i32) KeyframeLayer {
+    const s = Solid(c, w, h, samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), f64.From(w) / 2.0, f64.From(h) / 2.0)
+    const ramp = EffectRegistryAddToLayer(s, "gradient-ramp")
+    ramp.Prop("start").SetValue(samples.DoublesOf([0.0, 0.0, 0.0]))
+    ramp.Prop("end").SetValue(samples.DoublesOf([f64.From(w), 0.0, 0.0]))
+    return s
+}
+
+fn ImageDiff(a rasters.FloatImage, b rasters.FloatImage) f64 {
+    var d = 0.0
+    var i u64 = 0
+    while i < values.UlongOfI32(a.Data().Size()) && i < values.UlongOfI32(b.Data().Size()) {
+        d += numeric.Abs(values.Single(a.Data().At(values.IntOfU64(i)) - b.Data().At(values.IntOfU64(i))))
+        i = values.AddU64(i, 1)
+    }
+    return d
+}
+
+fn TestDistort() void {
+    EffectsReset()
+    var c = CompOf(100, 50, 2.0)
+    const map = Solid(c, 100, 50, samples.DoublesOf([1.0, 0.5, 0.5, 1.0]), 50.0, 25.0)
+    map.SetVideo(false)
+    const target = Solid(c, 20, 50, samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 50.0, 25.0)
+    const dm = EffectRegistryAddToLayer(target, "displacement-map")
+    dm.Prop("map").SetValue(samples.DoublesOf([f64.From(c.IndexOf(map))]))
+    dm.Prop("max-horizontal").SetValue(samples.DoublesOf([10.0]))
+    dm.Prop("max-vertical").SetValue(samples.DoublesOf([0.0]))
+    var img = Render(c, 0.0)
+    Check(EffectsA(img, 35, 25) > 0.9, "displacement map pulls content left")
+    Check(EffectsA(img, 55, 25) < 0.1, "displacement map vacates right side")
+    EffectsReset()
+    c = CompOf(100, 100, 2.0)
+    const band = Solid(c, 100, 40, samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 50.0, 50.0)
+    const ww = EffectRegistryAddToLayer(band, "wave-warp")
+    ww.Prop("height").SetValue(samples.DoublesOf([10.0]))
+    ww.Prop("width").SetValue(samples.DoublesOf([40.0]))
+    img = Render(c, 0.0)
+    var mn = 1.0
+    var mx = 0.0
+    for x in range(0, 100, 1) {
+        mn = values.Single(numeric.Min(mn, EffectsA(img, x, 25)))
+        mx = values.Single(numeric.Max(mx, EffectsA(img, x, 25)))
+    }
+    Check(mn < 0.1 && mx > 0.9, "wave warp ripples the top edge")
+    EffectsSave(img, "wave-warp")
+    EffectsReset()
+    c = CompOf(100, 50, 2.0)
+    var rl = RampLayer(c, 100, 50)
+    var baseImg = Render(c, 0.0)
+    const mir = EffectRegistryAddToLayer(rl, "mirror")
+    mir.Prop("center").SetValue(samples.DoublesOf([50.0, 25.0, 0.0]))
+    img = Render(c, 0.0)
+    Check(Near(EffectsR(img, 90, 25), EffectsR(baseImg, 10, 25), 0.03), "mirror reflects left half")
+    Check(Near(EffectsR(img, 10, 25), EffectsR(baseImg, 10, 25), 0.01), "mirror keeps left half")
+    rl.Effects().Remove(mir.base)
+    const td = EffectRegistryAddToLayer(rl, "turbulent-displace")
+    td.Prop("amount").SetValue(samples.DoublesOf([80.0]))
+    td.Prop("size").SetValue(samples.DoublesOf([20.0]))
+    img = Render(c, 0.0)
+    Check(ImageDiff(img, baseImg) > 50.0, "turbulent displace changes the image")
+    const again = Render(c, 0.0)
+    Check(ImageDiff(img, again) < 1e-3, "turbulent displace is deterministic")
+    rl.Effects().Remove(td.base)
+    const tw = EffectRegistryAddToLayer(rl, "twirl")
+    tw.Prop("center").SetValue(samples.DoublesOf([50.0, 25.0, 0.0]))
+    tw.Prop("radius").SetValue(samples.DoublesOf([80.0]))
+    tw.Prop("angle").SetValue(samples.DoublesOf([180.0]))
+    img = Render(c, 0.0)
+    Check(Near(EffectsR(img, 50, 25), EffectsR(baseImg, 50, 25), 0.03), "twirl centre stays")
+    Check(numeric.Abs(values.Single(EffectsR(img, 50, 12) - EffectsR(baseImg, 50, 12))) > 0.02, "twirl rotates around centre")
+    rl.Effects().Remove(tw.base)
+    const bg = EffectRegistryAddToLayer(rl, "bulge")
+    bg.Prop("center").SetValue(samples.DoublesOf([50.0, 25.0, 0.0]))
+    bg.Prop("horizontal-radius").SetValue(samples.DoublesOf([30.0]))
+    bg.Prop("vertical-radius").SetValue(samples.DoublesOf([30.0]))
+    bg.Prop("height").SetValue(samples.DoublesOf([1.0]))
+    img = Render(c, 0.0)
+    Check(numeric.Abs(values.Single(EffectsR(img, 62, 25) - EffectsR(baseImg, 50, 25))) < numeric.Abs(values.Single(EffectsR(baseImg, 62, 25) - EffectsR(baseImg, 50, 25))), "bulge magnifies toward centre")
+    Check(Near(EffectsR(img, 95, 25), EffectsR(baseImg, 95, 25), 0.01), "bulge leaves outside untouched")
+    rl.Effects().Remove(bg.base)
+    const of = EffectRegistryAddToLayer(rl, "offset")
+    of.Prop("shift").SetValue(samples.DoublesOf([100.0, 25.0, 0.0]))
+    img = Render(c, 0.0)
+    Check(Near(EffectsR(img, 10, 25), EffectsR(baseImg, 60, 25), 0.03), "offset wraps the image")
+    rl.Effects().Remove(of.base)
+    const pc = EffectRegistryAddToLayer(rl, "polar-coordinates")
+    img = Render(c, 0.0)
+    Check(ImageDiff(img, baseImg) > 20.0 && EffectsA(img, 50, 25) > 0.9, "polar coordinates remaps")
+    rl.Effects().Remove(pc.base)
+    const sp = EffectRegistryAddToLayer(rl, "spherize")
+    sp.Prop("center").SetValue(samples.DoublesOf([50.0, 25.0, 0.0]))
+    sp.Prop("radius").SetValue(samples.DoublesOf([20.0]))
+    img = Render(c, 0.0)
+    Check(numeric.Abs(values.Single(EffectsR(img, 60, 25) - EffectsR(baseImg, 60, 25))) > 0.01, "spherize bends inside")
+    Check(Near(EffectsR(img, 90, 25), EffectsR(baseImg, 90, 25), 0.005), "spherize keeps outside")
+    rl.Effects().Remove(sp.base)
+    const oc = EffectRegistryAddToLayer(rl, "optics-compensation")
+    oc.Prop("fov").SetValue(samples.DoublesOf([90.0]))
+    oc.Prop("center").SetValue(samples.DoublesOf([50.0, 25.0, 0.0]))
+    img = Render(c, 0.0)
+    Check(Near(EffectsR(img, 50, 25), EffectsR(baseImg, 50, 25), 0.02), "optics centre stays")
+    Check(numeric.Abs(values.Single(EffectsR(img, 90, 25) - EffectsR(baseImg, 90, 25))) > 0.01, "optics bends edges")
+    rl.Effects().Remove(oc.base)
+    EffectsReset()
+    c = CompOf(90, 90, 2.0)
+    rl = RampLayer(c, 90, 90)
+    baseImg = Render(c, 0.0)
+    const mw = EffectRegistryAddToLayer(rl, "mesh-warp")
+    mw.Group("points").Prop("p1-1").SetValue(samples.DoublesOf([10.0, 0.0]))
+    img = Render(c, 0.0)
+    Check(Near(EffectsR(img, 40, 30), EffectsR(baseImg, 30, 30), 0.03), "mesh warp moves its vertex")
+    Check(Near(EffectsR(img, 85, 85), EffectsR(baseImg, 85, 85), 0.01), "mesh warp leaves far cells")
+}
+
+fn TestTime() void {
+    EffectsReset()
+    const inner = CompOf(100, 20, 2.0)
+    const box = Solid(inner, 10, 10, samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 5.0, 10.0)
+    discard box.Transform().Prop("position").SetKey(0.0, samples.DoublesOf([5.0, 10.0, 0.0]))
+    discard box.Transform().Prop("position").SetKey(1.0, samples.DoublesOf([95.0, 10.0, 0.0]))
+    var c = CompOf(100, 20, 2.0)
+    const pre = PrecompLayer(c, inner)
+    pre.Transform().Prop("position").SetValue(samples.DoublesOf([50.0, 10.0, 0.0]))
+    c.AddLayer(pre, 0)
+    const echo = EffectRegistryAddToLayer(pre, "echo")
+    echo.Prop("time").SetValue(samples.DoublesOf([-0.2]))
+    echo.Prop("count").SetValue(samples.DoublesOf([2.0]))
+    echo.Prop("decay").SetValue(samples.DoublesOf([0.5]))
+    var img = Render(c, 0.5)
+    Check(EffectsA(img, 50, 10) > 0.9, "echo keeps current frame")
+    Check(EffectsA(img, 32, 10) > 0.2 && EffectsA(img, 32, 10) < 0.9, "echo shows a decayed earlier copy")
+    Check(EffectsA(img, 14, 10) > 0.1, "echo shows a second copy")
+    EffectsSave(img, "echo")
+    pre.Effects().Remove(echo.base)
+    const pt = EffectRegistryAddToLayer(pre, "posterize-time")
+    pt.Prop("fps").SetValue(samples.DoublesOf([2.0]))
+    img = Render(c, 0.4)
+    Check(EffectsA(img, 5, 10) > 0.9 && EffectsA(img, 45, 10) < 0.1, "posterize time holds the earlier frame")
+    pre.Effects().Remove(pt.base)
+    const map = Solid(c, 100, 20, samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 50.0, 10.0)
+    map.SetVideo(false)
+    c.MoveLayer(map, c.Layers().Size() - 1)
+    const tdisp = EffectRegistryAddToLayer(pre, "time-displacement")
+    tdisp.Prop("map").SetValue(samples.DoublesOf([f64.From(c.IndexOf(map))]))
+    tdisp.Prop("max-time").SetValue(samples.DoublesOf([0.5]))
+    img = Render(c, 0.0)
+    Check(EffectsA(img, 50, 10) > 0.9 && EffectsA(img, 5, 10) < 0.1, "time displacement shows the future frame")
+    EffectsReset()
+    const dir = TmpDir()
+    const vpath = values.JoinPath([strings.Copy(dir), "clip.webm"])
+    var failure Option<values.Fault> = .None
+    while true {
+        discard RunGraph("videotestsrc num-buffers=6 pattern=smpte ! video/x-raw,width=64,height=32,framerate=5/1 ! videoconvert ! vp8enc deadline=1 ! webmmux ! filesink location=" + vpath)
+        const got = MediaPoolProbe(vpath) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const f = got.Clone()
+        EffectsProject().AddItem(f.base)
+        c = CompOf(64, 32, 1.0)
+        const vl = FootageLayer(c, f)
+        c.AddLayer(vl, 0)
+        const pool = Renderer().Media()
+        const a = pool.Frame(f, 0.0)
+        const b = pool.Frame(f, 0.2)
+        const mid = pool.BlendedFrame(f, 0.1, 30.0)
+        Check(!a.IsNull() && !b.IsNull() && !mid.IsNull(), "video frames decode")
+        if !a.IsNull() && !b.IsNull() && !mid.IsNull() {
+            const da = ImageDiff(mid, a)
+            const db = ImageDiff(mid, b)
+            const dab = ImageDiff(a, b)
+            Check(dab > 1.0 && da > dab * 0.2 && db > dab * 0.2, "frame blending mixes neighbouring frames")
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "video fixture " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn TestGenerate() void {
+    EffectsReset()
+    const c = CompOf(80, 60, 2.0)
+    const s = Solid(c, 80, 60, samples.DoublesOf([0.0, 0.0, 0.0, 1.0]), 40.0, 30.0)
+    const fnValue = EffectRegistryAddToLayer(s, "fractal-noise")
+    var img = Render(c, 0.0)
+    var mn = 1.0
+    var mx = 0.0
+    for x in range(0, 80, 1) {
+        mn = values.Single(numeric.Min(mn, EffectsR(img, x, 30)))
+        mx = values.Single(numeric.Max(mx, EffectsR(img, x, 30)))
+    }
+    Check(values.Single(mx - mn) > 0.1 && EffectsA(img, 3, 3) > 0.99, "fractal noise varies and is opaque")
+    Check(ImageDiff(img, Render(c, 0.0)) < 1e-4, "fractal noise is deterministic")
+    const before = img.Clone()
+    fnValue.Prop("evolution").SetValue(samples.DoublesOf([90.0]))
+    Check(ImageDiff(Render(c, 0.0), before) > 1.0, "evolution changes the noise")
+    fnValue.Prop("cycle").SetValue(samples.DoublesOf([1.0]))
+    fnValue.Prop("evolution").SetValue(samples.DoublesOf([0.0]))
+    const e0 = Render(c, 0.0)
+    fnValue.Prop("evolution").SetValue(samples.DoublesOf([360.0]))
+    Check(ImageDiff(Render(c, 0.0), e0) < 0.5, "cycled evolution loops seamlessly")
+    EffectsSave(e0, "fractal-noise")
+    s.Effects().Remove(fnValue.base)
+    const cp = EffectRegistryAddToLayer(s, "cell-pattern")
+    cp.Prop("size").SetValue(samples.DoublesOf([20.0]))
+    img = Render(c, 0.0)
+    mn = 1.0
+    mx = 0.0
+    for x in range(0, 80, 1) {
+        mn = values.Single(numeric.Min(mn, EffectsR(img, x, 30)))
+        mx = values.Single(numeric.Max(mx, EffectsR(img, x, 30)))
+    }
+    Check(values.Single(mx - mn) > 0.2, "cell pattern produces cells")
+    EffectsSave(img, "cell-pattern")
+    s.Effects().Remove(cp.base)
+    const grid = EffectRegistryAddToLayer(s, "grid")
+    grid.Prop("width").SetValue(samples.DoublesOf([20.0]))
+    grid.Prop("height").SetValue(samples.DoublesOf([20.0]))
+    grid.Prop("border").SetValue(samples.DoublesOf([2.0]))
+    grid.Prop("blend").SetValue(samples.DoublesOf([0.0]))
+    img = Render(c, 0.0)
+    Check(EffectsA(img, 20, 30) > 0.9 && EffectsR(img, 20, 30) > 0.9, "grid line drawn")
+    Check(EffectsA(img, 10, 10) < 0.05, "grid cell empty")
+    s.Effects().Remove(grid.base)
+    const cb = EffectRegistryAddToLayer(s, "checkerboard")
+    cb.Prop("width").SetValue(samples.DoublesOf([10.0]))
+    cb.Prop("height").SetValue(samples.DoublesOf([10.0]))
+    img = Render(c, 0.0)
+    Check(EffectsA(img, 5, 5) > 0.9 && EffectsA(img, 15, 5) < 0.1 && EffectsA(img, 15, 15) > 0.9, "checkerboard alternates")
+    s.Effects().Remove(cb.base)
+    const ci = EffectRegistryAddToLayer(s, "circle")
+    ci.Prop("center").SetValue(samples.DoublesOf([40.0, 30.0, 0.0]))
+    ci.Prop("radius").SetValue(samples.DoublesOf([15.0]))
+    ci.Prop("blend").SetValue(samples.DoublesOf([0.0]))
+    img = Render(c, 0.0)
+    Check(EffectsA(img, 40, 30) > 0.99 && EffectsA(img, 5, 5) < 0.01, "circle inside and outside")
+    ci.Prop("edge").SetValue(samples.DoublesOf([1.0]))
+    ci.Prop("thickness").SetValue(samples.DoublesOf([4.0]))
+    img = Render(c, 0.0)
+    Check(EffectsA(img, 40, 30) < 0.01 && EffectsA(img, 53, 30) > 0.9, "circle ring")
+    s.Effects().Remove(ci.base)
+    const el = EffectRegistryAddToLayer(s, "ellipse")
+    el.Prop("center").SetValue(samples.DoublesOf([40.0, 30.0, 0.0]))
+    el.Prop("width").SetValue(samples.DoublesOf([60.0]))
+    el.Prop("height").SetValue(samples.DoublesOf([40.0]))
+    el.Prop("composite").SetValue(samples.DoublesOf([0.0]))
+    img = Render(c, 0.0)
+    Check(EffectsA(img, 70, 30) > 0.9 && EffectsA(img, 40, 30) < 0.2, "ellipse ring on outline")
+    s.Effects().Remove(el.base)
+    const fc = EffectRegistryAddToLayer(s, "four-color-gradient")
+    fc.Prop("point1").SetValue(samples.DoublesOf([0.0, 0.0, 0.0]))
+    fc.Prop("point2").SetValue(samples.DoublesOf([80.0, 0.0, 0.0]))
+    fc.Prop("point3").SetValue(samples.DoublesOf([0.0, 60.0, 0.0]))
+    fc.Prop("point4").SetValue(samples.DoublesOf([80.0, 60.0, 0.0]))
+    img = Render(c, 0.0)
+    Check(EffectsR(img, 1, 1) > 0.8 && EffectsG(img, 1, 1) > 0.8 && EffectsB(img, 1, 1) < 0.2, "4-color corner 1 is yellow")
+    Check(EffectsB(img, 78, 58) > 0.8 && EffectsR(img, 78, 58) < 0.2, "4-color corner 4 is blue")
+    s.Effects().Remove(fc.base)
+    const lr = Solid(c, 80, 60, samples.DoublesOf([0.0, 0.0, 0.0, 0.0]), 40.0, 30.0)
+    const dot = EffectRegistryAddToLayer(lr, "circle")
+    dot.Prop("center").SetValue(samples.DoublesOf([40.0, 30.0, 0.0]))
+    dot.Prop("radius").SetValue(samples.DoublesOf([5.0]))
+    dot.Prop("blend").SetValue(samples.DoublesOf([0.0]))
+    img = Render(c, 0.0)
+    const beforeRay = EffectsR(img, 40, 45)
+    const rays = EffectRegistryAddToLayer(lr, "light-rays")
+    rays.Prop("center").SetValue(samples.DoublesOf([40.0, 10.0, 0.0]))
+    rays.Prop("radius").SetValue(samples.DoublesOf([60.0]))
+    img = Render(c, 0.0)
+    Check(EffectsR(img, 40, 45) > beforeRay + 0.02, "light rays streak away from the centre")
+    EffectsSave(img, "light-rays")
+    lr.Effects().Children().Clear()
+    const lt = EffectRegistryAddToLayer(lr, "lightning")
+    lt.Prop("origin").SetValue(samples.DoublesOf([5.0, 30.0, 0.0]))
+    lt.Prop("direction").SetValue(samples.DoublesOf([75.0, 30.0, 0.0]))
+    lt.Prop("glow-radius").SetValue(samples.DoublesOf([4.0]))
+    img = Render(c, 0.0)
+    var lit = 0
+    for x in range(10, 70, 1) {
+        var best = 0.0
+        for y in range(0, 60, 1) {
+            best = values.Single(numeric.Max(best, EffectsR(img, x, y)))
+        }
+        if best > 0.5 {
+            lit += 1
+        }
+    }
+    Check(lit > 50, "lightning spans origin to direction")
+    Check(EffectsR(img, 40, 2) < 0.2 || EffectsR(img, 40, 58) < 0.2, "lightning stays a narrow bolt")
+    EffectsSave(img, "lightning")
+}
+
+fn GreenScreenPng() String {
+    const w = 80
+    const h = 60
+    const img = rasters.NewFloatImage(w, h)
+    for y in range(0, h, 1) {
+        for x in range(0, w, 1) {
+            const d = numeric.Hypot(f64.From(x - 40), f64.From(y - 30))
+            const cover = numeric.Clamp(20.5 - d, 0.0, 1.5) / 1.5
+            const gr = rasters.SrgbToLinear(0.15000000596046448)
+            const gg = rasters.SrgbToLinear(0.7799999713897705)
+            const gb = rasters.SrgbToLinear(0.20000000298023224)
+            const sr = rasters.SrgbToLinear(0.8999999761581421)
+            var sg = rasters.SrgbToLinear(0.550000011920929)
+            const sb = rasters.SrgbToLinear(0.4000000059604645)
+            const spill = 0.25 if d > 15.0 && d < 20.5 else 0.0
+            sg = sg + (gg - sg) * spill
+            const r = sr * cover + gr * (1.0 - cover)
+            const g = sg * cover + gg * (1.0 - cover)
+            const b = sb * cover + gb * (1.0 - cover)
+            img.SetPixel(x, y, values.Single(r), values.Single(g), values.Single(b), 1.0)
+        }
+    }
+    const path = values.JoinPath([EffectsOutdir(), "greenscreen-src.png"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = SavePng(img, path, 16, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "green screen " + e.Message)
+        }
+        None: {}
+    }
+    return path
+}
+
+fn TestKeying() void {
+    EffectsReset()
+    const path = GreenScreenPng()
+    var f = NoFootage()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = MediaPoolProbe(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        f = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "probe " + e.Message)
+            return
+        }
+        None: {}
+    }
+    EffectsProject().AddItem(f.base)
+    const c = CompOf(80, 60, 2.0)
+    const l = FootageLayer(c, f)
+    c.AddLayer(l, 0)
+    const kl = EffectRegistryAddToLayer(l, "keylight")
+    var img = Render(c, 0.0)
+    EffectsSave(img, "keylight")
+    Check(EffectsA(img, 3, 3) < 0.05, "keylight removes the screen")
+    Check(EffectsA(img, 40, 30) > 0.95, "keylight keeps the subject")
+    const edge = EffectsA(img, 40 + 20, 30)
+    Check(edge > 0.05 && edge < 0.95, "keylight soft edge is partial")
+    const spillG = EffectsG(img, 40 + 17, 30)
+    const spillR = EffectsR(img, 40 + 17, 30)
+    Check(spillG <= spillR * 1.05, "keylight despill limits green on the subject edge")
+    kl.Prop("view").SetValue(samples.DoublesOf([2.0]))
+    const status = Render(c, 0.0)
+    Check(Near(EffectsR(status, 3, 3), 0.0, 0.01) && Near(EffectsR(status, 40, 30), 1.0, 0.01), "status view shows black and white")
+    kl.Prop("clip-black").SetValue(samples.DoublesOf([30.0]))
+    kl.Prop("view").SetValue(samples.DoublesOf([1.0]))
+    const matte = Render(c, 0.0)
+    Check(EffectsR(matte, 3, 3) < 0.01 && EffectsR(matte, 40, 30) > 0.99, "combined matte view")
+    l.Effects().Remove(kl.base)
+    const ck = EffectRegistryAddToLayer(l, "color-key")
+    ck.Prop("key-color").SetValue(samples.DoublesOf([rasters.SrgbToLinear(0.15000000596046448), rasters.SrgbToLinear(0.7799999713897705), rasters.SrgbToLinear(0.20000000298023224), 1.0]))
+    ck.Prop("tolerance").SetValue(samples.DoublesOf([30.0]))
+    img = Render(c, 0.0)
+    Check(EffectsA(img, 3, 3) < 0.01 && EffectsA(img, 40, 30) > 0.99, "color key")
+    ck.Prop("edge-feather").SetValue(samples.DoublesOf([4.0]))
+    img = Render(c, 0.0)
+    Check(EffectsA(img, 40 + 21, 30) > 0.05 && EffectsA(img, 40 + 21, 30) < 0.95, "color key edge feather")
+    l.Effects().Remove(ck.base)
+    const lk = EffectRegistryAddToLayer(l, "linear-color-key")
+    lk.Prop("key-color").SetValue(samples.DoublesOf([rasters.SrgbToLinear(0.15000000596046448), rasters.SrgbToLinear(0.7799999713897705), rasters.SrgbToLinear(0.20000000298023224), 1.0]))
+    lk.Prop("space").SetValue(samples.DoublesOf([1.0]))
+    img = Render(c, 0.0)
+    Check(EffectsA(img, 3, 3) < 0.05 && EffectsA(img, 40, 30) > 0.95, "linear color key by hue")
+    lk.Prop("operation").SetValue(samples.DoublesOf([1.0]))
+    img = Render(c, 0.0)
+    Check(EffectsA(img, 3, 3) > 0.95 && EffectsA(img, 40, 30) < 0.05, "linear color key keep colors")
+    l.Effects().Remove(lk.base)
+    const luk = EffectRegistryAddToLayer(l, "luma-key")
+    luk.Prop("type").SetValue(samples.DoublesOf([0.0]))
+    luk.Prop("threshold").SetValue(samples.DoublesOf([150.0]))
+    img = Render(c, 0.0)
+    Check(EffectsA(img, 3, 3) > 0.9 && EffectsA(img, 40, 30) < 0.05, "luma key brighter")
+    l.Effects().Remove(luk.base)
+    const ss = EffectRegistryAddToLayer(l, "spill-suppressor")
+    img = Render(c, 0.0)
+    Check(EffectsG(img, 3, 3) < rasters.SrgbToLinear(0.7799999713897705) * 0.6, "spill suppressor removes green excess")
+    l.Effects().Remove(ss.base)
+    const ck2 = EffectRegistryAddToLayer(l, "color-key")
+    ck2.Prop("key-color").SetValue(samples.DoublesOf([rasters.SrgbToLinear(0.15000000596046448), rasters.SrgbToLinear(0.7799999713897705), rasters.SrgbToLinear(0.20000000298023224), 1.0]))
+    ck2.Prop("tolerance").SetValue(samples.DoublesOf([30.0]))
+    const mr = EffectRegistryAddToLayer(l, "matte-refine")
+    mr.Prop("choke").SetValue(samples.DoublesOf([5.0]))
+    img = Render(c, 0.0)
+    Check(EffectsA(img, 40 + 17, 30) < 0.05 && EffectsA(img, 40, 30) > 0.95, "matte refine chokes the edge")
+}
+
+fn TestParticles() void {
+    EffectsReset()
+    const c = CompOf(200, 120, 3.0)
+    const s = Solid(c, 200, 120, samples.DoublesOf([0.0, 0.0, 0.0, 0.0]), 100.0, 60.0)
+    const pw = EffectRegistryAddToLayer(s, "particle-world")
+    pw.Prop("position").SetValue(samples.DoublesOf([100.0, 20.0, 0.0]))
+    pw.Prop("floor").SetValue(samples.DoublesOf([1.0]))
+    pw.Prop("floor-y").SetValue(samples.DoublesOf([100.0]))
+    pw.Prop("gravity").SetValue(samples.DoublesOf([400.0]))
+    pw.Prop("birth-rate").SetValue(samples.DoublesOf([4.0]))
+    pw.Prop("longevity").SetValue(samples.DoublesOf([3.0]))
+    const a = Render(c, 1.5)
+    const stepsAfterFirst = SimulatedSteps()
+    const b = Render(c, 1.5)
+    Check(SimulatedSteps() == stepsAfterFirst, "particle state cache reuses simulated frames")
+    Check(ImageDiff(a, b) < 1e-4, "particles render identically twice")
+    ClearCache()
+    const fresh = Render(c, 1.5)
+    Check(ImageDiff(a, fresh) < 1e-4, "particles deterministic from a cold cache")
+    const st = Simulate(s, pw, s.LayerTime(1.5), c.Fps())
+    Check(st.Count() > 20, "particles emitted")
+    var maxy = -1e9
+    var i = 0
+    while i < st.Count() {
+        maxy = numeric.Max(maxy, st.Y().At(i))
+        i += 1
+    }
+    Check(maxy <= 100.001, "particles never pass the floor")
+    var below = 0
+    for y in range(105, 120, 1) {
+        for x in range(0, 200, 1) {
+            if EffectsA(a, x, y) > 0.05 {
+                below += 1
+            }
+        }
+    }
+    Check(below == 0, "nothing rendered below the floor")
+    var seen = 0
+    var i2 u64 = 0
+    while i2 < a.PixelCount() {
+        if a.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3))) > 0.10000000149011612 {
+            seen += 1
+        }
+        i2 = values.AddU64(i2, 1)
+    }
+    Check(seen > 50, "particles visible")
+    EffectsSave(a, "particles")
+    const early = Render(c, 0.5)
+    Check(ImageDiff(early, a) > 1.0, "particles evolve over time")
+}
+
+fn TestPuppet() void {
+    EffectsReset()
+    const c = CompOf(120, 100, 2.0)
+    const s = Solid(c, 100, 20, samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 60.0, 30.0)
+    const pup = EffectRegistryAddToLayer(s, "puppet")
+    discard AddPin(pup, 5.0, 10.0, false)
+    const right = AddPin(pup, 95.0, 10.0, false)
+    Check(Pins(pup).Size() == 2, "pins listed")
+    right.Prop("position").SetValue(samples.DoublesOf([95.0, 50.0]))
+    const img = Render(c, 0.0)
+    EffectsSave(img, "puppet")
+    Check(EffectsA(img, 15, 30) > 0.9, "fixed pin keeps the left end")
+    Check(EffectsA(img, 105, 30) < 0.1, "moved pin vacates the old right end")
+    Check(EffectsA(img, 105, 70) > 0.9, "moved pin drags the right end down")
+}
+
+fn WriteGltf() String {
+    const pos = samples.SinglesOf([-0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5, -0.5, 0.5, 0.5, -1.0, -0.25, 0.0, 1.0, -0.25, 0.0, 1.0, 0.25, 0.0, -1.0, 0.25, 0.0])
+    const items = cells.NewList<u16>(fn(value u16) u16 { value }, fn(left u16, right u16) bool { left == right })
+    items.Add(0)
+    items.Add(1)
+    items.Add(2)
+    items.Add(0)
+    items.Add(2)
+    items.Add(3)
+    items.Add(0)
+    items.Add(1)
+    items.Add(2)
+    items.Add(0)
+    items.Add(2)
+    items.Add(3)
+    const idx = items.Clone()
+    const bin = values.NewOctets(0)
+    const pb = pos.Clone()
+    pb.Resize(pos.Size() * 4)
+    bin.AddAll(pb)
+    const ib = idx.Clone()
+    ib.Resize(idx.Size() * 2)
+    bin.AddAll(ib)
+    const b64 = values.EncodeBase64(bin)
+    const jsonValue = "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0,1]}],\n\"nodes\":[{\"mesh\":0},{\"mesh\":1}],\n\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":2,\"material\":0}]},{\"primitives\":[{\"attributes\":{\"POSITION\":1},\"indices\":3,\"material\":1}]}],\n\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,0,0,1]}},{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0,0,1,1]}}],\n\"buffers\":[{\"byteLength\":" + format.I32(bin.Size()) + ",\"uri\":\"data:application/octet-stream;base64," + b64 + "\"}],\n\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":96},{\"buffer\":0,\"byteOffset\":96,\"byteLength\":24}],\n\"accessors\":[{\"bufferView\":0,\"byteOffset\":0,\"componentType\":5126,\"count\":4,\"type\":\"VEC3\"},{\"bufferView\":0,\"byteOffset\":48,\"componentType\":5126,\"count\":4,\"type\":\"VEC3\"},\n{\"bufferView\":1,\"byteOffset\":0,\"componentType\":5123,\"count\":6,\"type\":\"SCALAR\"},{\"bufferView\":1,\"byteOffset\":12,\"componentType\":5123,\"count\":6,\"type\":\"SCALAR\"}]}"
+    const path = values.JoinPath([EffectsOutdir(), "planes.gltf"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(path, values.OctetsOfText(jsonValue)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "gltf write " + e.Message)
+        }
+        None: {}
+    }
+    return path
+}
+
+fn TestModel() void {
+    EffectsReset()
+    const path = WriteGltf()
+    var f = NoFootage()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = MediaPoolProbe(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        f = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "probe gltf " + e.Message)
+            return
+        }
+        None: {}
+    }
+    Check(f.Kind() == FootageKind.Model, "gltf probes as a model")
+    EffectsProject().AddItem(f.base)
+    const c = CompOf(320, 180, 2.0)
+    const l = FootageLayer(c, f)
+    c.AddLayer(l, 0)
+    Check(l.Kind() == LayerKind.Model && l.ThreeD(), "model layer is 3D")
+    const model = ModelFor(path)
+    Check(!model.IsNull() && model.Meshes().Size() == 2 && model.TriangleCount() == 4, "gltf meshes parsed")
+    var img = Render(c, 0.0)
+    EffectsSave(img, "model")
+    Check(EffectsA(img, 160, 90) > 0.99, "model covers the centre")
+    Check(EffectsR(img, 160, 90) > 0.2 && EffectsB(img, 160, 90) < 0.05, "nearer red plane wins the depth test")
+    Check(EffectsB(img, 160 + 80, 90) > 0.2 && EffectsR(img, 160 + 80, 90) < 0.05, "blue plane visible beside it")
+    Check(EffectsA(img, 160, 10) < 0.01, "model leaves empty space")
+    l.Root().Group("model").Prop("tint").SetValue(samples.DoublesOf([0.0, 1.0, 0.0, 1.0]))
+    img = Render(c, 0.0)
+    Check(EffectsR(img, 160, 90) < 0.01 && EffectsB(img, 160 + 80, 90) < 0.01, "tint multiplies colour")
+}
+
+test "effects distort" {
+    SetFailures(0)
+    EffectsSetOutdir(OutDir())
+    TestDistort()
+    expect(Failures() == 0)
+}
+
+test "effects time" {
+    SetFailures(0)
+    EffectsSetOutdir(OutDir())
+    TestTime()
+    expect(Failures() == 0)
+}
+
+test "effects generate" {
+    SetFailures(0)
+    EffectsSetOutdir(OutDir())
+    TestGenerate()
+    expect(Failures() == 0)
+}
+
+test "effects keying" {
+    SetFailures(0)
+    EffectsSetOutdir(OutDir())
+    TestKeying()
+    expect(Failures() == 0)
+}
+
+test "effects particles" {
+    SetFailures(0)
+    EffectsSetOutdir(OutDir())
+    TestParticles()
+    expect(Failures() == 0)
+}
+
+test "effects puppet" {
+    SetFailures(0)
+    EffectsSetOutdir(OutDir())
+    TestPuppet()
+    expect(Failures() == 0)
+}
+
+test "effects model" {
+    SetFailures(0)
+    EffectsSetOutdir(OutDir())
+    TestModel()
+    expect(Failures() == 0)
+}

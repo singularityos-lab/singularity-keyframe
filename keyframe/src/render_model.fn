@@ -1,0 +1,838 @@
+package keyframe
+
+import sinty.cells
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import sit
+import std.text as strings
+
+struct modelMeshData {
+    pos samples.Doubles
+    nrm samples.Doubles
+    uv samples.Doubles
+    idx cells.List<i32>
+    color samples.Doubles
+    texture rasters.FloatImage
+    doubleSided bool
+}
+
+struct ModelMesh implements cells.Handle<ModelMesh> {
+    cell cells.Cell<modelMeshData>
+
+    fn Clone(self) ModelMesh { ModelMesh { cell = self.cell.Clone() } }
+
+    fn Same(self, other ModelMesh) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pos(self) samples.Doubles { cells.Read(self.cell, fn(data modelMeshData) samples.Doubles { data.pos.Clone() }) }
+
+    fn SetPos(self, value samples.Doubles) void { self.cell.Edit(fn(&data modelMeshData) void capture(value) { data.pos = value.Clone() }) }
+
+    fn Nrm(self) samples.Doubles { cells.Read(self.cell, fn(data modelMeshData) samples.Doubles { data.nrm.Clone() }) }
+
+    fn SetNrm(self, value samples.Doubles) void { self.cell.Edit(fn(&data modelMeshData) void capture(value) { data.nrm = value.Clone() }) }
+
+    fn Uv(self) samples.Doubles { cells.Read(self.cell, fn(data modelMeshData) samples.Doubles { data.uv.Clone() }) }
+
+    fn SetUv(self, value samples.Doubles) void { self.cell.Edit(fn(&data modelMeshData) void capture(value) { data.uv = value.Clone() }) }
+
+    fn Idx(self) cells.List<i32> { cells.Read(self.cell, fn(data modelMeshData) cells.List<i32> { data.idx.Clone() }) }
+
+    fn SetIdx(self, value cells.List<i32>) void { self.cell.Edit(fn(&data modelMeshData) void capture(value) { data.idx = value.Clone() }) }
+
+    fn Color(self) samples.Doubles { cells.Read(self.cell, fn(data modelMeshData) samples.Doubles { data.color.Clone() }) }
+
+    fn SetColor(self, value samples.Doubles) void { self.cell.Edit(fn(&data modelMeshData) void capture(value) { data.color = value.Clone() }) }
+
+    fn Texture(self) rasters.FloatImage { cells.Read(self.cell, fn(data modelMeshData) rasters.FloatImage { data.texture.Clone() }) }
+
+    fn SetTexture(self, value rasters.FloatImage) void { self.cell.Edit(fn(&data modelMeshData) void capture(value) { data.texture = value.Clone() }) }
+
+    fn DoubleSided(self) bool { cells.Read(self.cell, fn(data modelMeshData) bool { data.doubleSided }) }
+
+    fn SetDoubleSided(self, value bool) void { self.cell.Edit(fn(&data modelMeshData) void capture(value) { data.doubleSided = value }) }
+}
+
+fn NoModelMesh() ModelMesh { ModelMesh { cell = cells.NullCell<modelMeshData>() } }
+
+fn modelMeshFields() modelMeshData {
+
+    modelMeshData {
+        pos = samples.NewDoubles(0)
+        nrm = samples.NewDoubles(0)
+        uv = samples.NewDoubles(0)
+        idx = cells.Ints()
+        color = samples.DoublesOf([0.8, 0.8, 0.8, 1.0])
+        texture = rasters.NoFloatImage()
+        doubleSided = true
+    }
+}
+
+fn freshModelMesh() ModelMesh {
+
+    ModelMesh { cell = cells.NewCell(modelMeshFields()) }
+}
+
+fn NewModelMesh() ModelMesh {
+    const made = freshModelMesh()
+    made
+}
+
+struct model3DData {
+    meshes cells.List<ModelMesh>
+    minX f64
+    minY f64
+    minZ f64
+    maxX f64
+    maxY f64
+    maxZ f64
+}
+
+struct Model3D implements cells.Handle<Model3D> {
+    cell cells.Cell<model3DData>
+
+    fn Clone(self) Model3D { Model3D { cell = self.cell.Clone() } }
+
+    fn Same(self, other Model3D) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Meshes(self) cells.List<ModelMesh> { cells.Read(self.cell, fn(data model3DData) cells.List<ModelMesh> { data.meshes.Clone() }) }
+
+    fn SetMeshes(self, value cells.List<ModelMesh>) void { self.cell.Edit(fn(&data model3DData) void capture(value) { data.meshes = value.Clone() }) }
+
+    fn MinX(self) f64 { cells.Read(self.cell, fn(data model3DData) f64 { data.minX }) }
+
+    fn SetMinX(self, value f64) void { self.cell.Edit(fn(&data model3DData) void capture(value) { data.minX = value }) }
+
+    fn MinY(self) f64 { cells.Read(self.cell, fn(data model3DData) f64 { data.minY }) }
+
+    fn SetMinY(self, value f64) void { self.cell.Edit(fn(&data model3DData) void capture(value) { data.minY = value }) }
+
+    fn MinZ(self) f64 { cells.Read(self.cell, fn(data model3DData) f64 { data.minZ }) }
+
+    fn SetMinZ(self, value f64) void { self.cell.Edit(fn(&data model3DData) void capture(value) { data.minZ = value }) }
+
+    fn MaxX(self) f64 { cells.Read(self.cell, fn(data model3DData) f64 { data.maxX }) }
+
+    fn SetMaxX(self, value f64) void { self.cell.Edit(fn(&data model3DData) void capture(value) { data.maxX = value }) }
+
+    fn MaxY(self) f64 { cells.Read(self.cell, fn(data model3DData) f64 { data.maxY }) }
+
+    fn SetMaxY(self, value f64) void { self.cell.Edit(fn(&data model3DData) void capture(value) { data.maxY = value }) }
+
+    fn MaxZ(self) f64 { cells.Read(self.cell, fn(data model3DData) f64 { data.maxZ }) }
+
+    fn SetMaxZ(self, value f64) void { self.cell.Edit(fn(&data model3DData) void capture(value) { data.maxZ = value }) }
+
+    fn TriangleCount(self) i32 {
+        var n = 0
+        for m in self.Meshes().Items() {
+            n += m.Idx().Size() / 3
+        }
+        return n
+    }
+}
+
+fn NoModel3D() Model3D { Model3D { cell = cells.NullCell<model3DData>() } }
+
+fn model3DFields() model3DData {
+
+    model3DData {
+        meshes = cells.Handles<ModelMesh>()
+        minX = 0.0
+        minY = 0.0
+        minZ = 0.0
+        maxX = 0.0
+        maxY = 0.0
+        maxZ = 0.0
+    }
+}
+
+fn freshModel3D() Model3D {
+
+    Model3D { cell = cells.NewCell(model3DFields()) }
+}
+
+fn NewModel3D() Model3D {
+    const made = freshModel3D()
+    made
+}
+
+fn GlbMagic() u32 { 0x46546C67 }
+
+fn ChunkJson() u32 { 0x4E4F534A }
+
+fn ChunkBin() u32 { 0x004E4942 }
+
+fn U32(d values.Octets, p u64) u32 {
+    return ((u32.From(d.At(values.IntOfU64(p))) | (u32.From(d.At(values.IntOfU64(values.AddU64(p, 1)))) << 8)) | (u32.From(d.At(values.IntOfU64(values.AddU64(p, 2)))) << 16)) | (u32.From(d.At(values.IntOfU64(values.AddU64(p, 3)))) << 24)
+}
+
+fn GltfLoad(path String) Result<Model3D, values.Fault> {
+    var data = values.NoOctets()
+    const got = values.ReadFile(path) else fault { return .Err(fault) }
+    data = got.Clone()
+    const got2 = GltfParse(data, values.DirectoryName(path)) else fault { return .Err(fault) }
+    return .Ok(got2.Clone())
+}
+
+fn GltfParse(data values.Octets, baseDir String) Result<Model3D, values.Fault> {
+    var jsonText = ""
+    var glbBin = values.NoOctets()
+    if data.Size() >= 12 && U32(data, 0) == GlbMagic() {
+        const total = U32(data, 8)
+        if total > values.UintOfI32(data.Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ModelError.FORMAT", "The GLB file is truncated"))
+        }
+        var pos u64 = 12
+        while values.AddU64(pos, 8) <= u64.From(total) {
+            const len = U32(data, pos)
+            const typeValue = U32(data, values.AddU64(pos, 4))
+            const start = values.AddU64(pos, 8)
+            if values.AddU64(start, u64.From(len)) > u64.From(total) {
+                return .Err(values.NewFault("Singularity.Apps.Keyframe.ModelError.FORMAT", "Bad GLB chunk"))
+            }
+            if typeValue == ChunkJson() {
+                const sb = cells.NewWriter()
+                sb.Append(cells.Substring(values.TextFrom(data, values.IntOfU64(start)), 0, values.IntOfU32(len)))
+                jsonText = sb.Text()
+            } else {
+                if typeValue == ChunkBin() {
+                    glbBin = data.Slice(values.IntOfU64(start), values.IntOfU64(values.AddU64(start, u64.From(len))))
+                }
+            }
+            pos = values.AddU64(start, u64.From(len))
+        }
+    } else {
+        const sb = cells.NewWriter()
+        sb.Append(cells.Substring(data.Text(), 0, data.Size()))
+        jsonText = sb.Text()
+    }
+    const parser = jsondoc.NewParser()
+    const got = parser.LoadFromData(jsonText) else fault { return .Err(fault) }
+    const root = parser.GetRoot().GetObject()
+    const buffers = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+    if root.HasMember("buffers") {
+        for bn in root.GetArrayMember("buffers").GetElements().Items() {
+            const bo = bn.GetObject()
+            if bo.HasMember("uri") {
+                const got2 = ReadUri(bo.GetStringMember("uri"), baseDir) else fault { return .Err(fault) }
+                buffers.Add(got2.Clone())
+            } else {
+                if !glbBin.IsNull() {
+                    buffers.Add(glbBin.Clone())
+                } else {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ModelError.FORMAT", "A buffer has no data"))
+                }
+            }
+        }
+    }
+    const model = NewModel3D()
+    const views = root.GetArrayMember("bufferViews") if root.HasMember("bufferViews") else jsondoc.NewArray()
+    const accs = root.GetArrayMember("accessors") if root.HasMember("accessors") else jsondoc.NewArray()
+    const mats = root.GetArrayMember("materials") if root.HasMember("materials") else jsondoc.NewArray()
+    const textures = root.GetArrayMember("textures") if root.HasMember("textures") else jsondoc.NewArray()
+    const images = root.GetArrayMember("images") if root.HasMember("images") else jsondoc.NewArray()
+    if !root.HasMember("meshes") return .Ok(model)
+    const meshes = root.GetArrayMember("meshes")
+    const nodes = root.GetArrayMember("nodes") if root.HasMember("nodes") else jsondoc.NewArray()
+    const roots = cells.Ints()
+    if root.HasMember("scenes") && root.GetArrayMember("scenes").GetLength() > 0 {
+        const scene = values.IntOfI64(root.GetIntMember("scene")) if root.HasMember("scene") else 0
+        const so = root.GetArrayMember("scenes").GetObjectElement(values.UintOfI32(scene))
+        if so.HasMember("nodes") {
+            for n in so.GetArrayMember("nodes").GetElements().Items() {
+                roots.Add(values.IntOfI64(n.GetInt()))
+            }
+        }
+    } else {
+        const isChild = values.FlagsFilled(values.IntOfU32(nodes.GetLength()), false)
+        var i u32 = 0
+        while i < nodes.GetLength() {
+            const no = nodes.GetObjectElement(i)
+            if no.HasMember("children") {
+                for c in no.GetArrayMember("children").GetElements().Items() {
+                    isChild.Set(values.IntOfI64(c.GetInt()), true)
+                }
+            }
+            i = values.AddU32(i, 1)
+        }
+        for i2 in range(0, isChild.Size(), 1) {
+            if !isChild.At(i2) {
+                roots.Add(i2)
+            }
+        }
+    }
+    if nodes.GetLength() == 0 {
+        var mi u32 = 0
+        while mi < meshes.GetLength() {
+            const done = AddMesh(model, meshes.GetObjectElement(mi), NewMat4(), accs, views, buffers, mats, textures, images, baseDir) else fault { return .Err(fault) }
+            discard done
+            mi = values.AddU32(mi, 1)
+        }
+    } else {
+        for r in roots.Items() {
+            const done = Visit(model, nodes, r, NewMat4(), meshes, accs, views, buffers, mats, textures, images, baseDir, 0) else fault { return .Err(fault) }
+            discard done
+        }
+    }
+    var first = true
+    for m in model.Meshes().Items() {
+        var i = 0
+        while i + 2 < m.Pos().Size() {
+            if first {
+                model.SetMaxX(m.Pos().At(i))
+                model.SetMinX(model.MaxX())
+                model.SetMaxY(m.Pos().At(i + 1))
+                model.SetMinY(model.MaxY())
+                model.SetMaxZ(m.Pos().At(i + 2))
+                model.SetMinZ(model.MaxZ())
+                first = false
+            }
+            model.SetMinX(numeric.Min(model.MinX(), m.Pos().At(i)))
+            model.SetMaxX(numeric.Max(model.MaxX(), m.Pos().At(i)))
+            model.SetMinY(numeric.Min(model.MinY(), m.Pos().At(i + 1)))
+            model.SetMaxY(numeric.Max(model.MaxY(), m.Pos().At(i + 1)))
+            model.SetMinZ(numeric.Min(model.MinZ(), m.Pos().At(i + 2)))
+            model.SetMaxZ(numeric.Max(model.MaxZ(), m.Pos().At(i + 2)))
+            i += 3
+        }
+    }
+    return .Ok(model)
+}
+
+fn ReadUri(uri String, baseDir String) Result<values.Octets, values.Fault> {
+    if strings.StartsWith(uri, "data:") {
+        const comma = cells.IndexOf(uri, ",", 0)
+        return .Ok(values.DecodeBase64(cells.Substring(uri, comma + 1, -1)))
+    }
+    var ext = values.NoOctets()
+    const got = values.ReadFile(values.JoinPath([strings.Copy(baseDir), cells.Or(platform.UriUnescape(uri, ""), uri)])) else fault { return .Err(fault) }
+    ext = got.Clone()
+    return .Ok(ext.Copy())
+}
+
+fn NodeMatrix(node jsondoc.Object) Mat4 {
+    if node.HasMember("matrix") {
+        const a = node.GetArrayMember("matrix")
+        const m = NewMat4()
+        for c in range(0, 4, 1) {
+            for r in range(0, 4, 1) {
+                m.M().Set(r * 4 + c, a.GetDoubleElement(values.UintOfI32(c * 4 + r)))
+            }
+        }
+        return m
+    }
+    var m = NewMat4()
+    if node.HasMember("translation") {
+        const a = node.GetArrayMember("translation")
+        m = m.Multiply(Mat4Translation(a.GetDoubleElement(0), a.GetDoubleElement(1), a.GetDoubleElement(2)))
+    }
+    if node.HasMember("rotation") {
+        const a = node.GetArrayMember("rotation")
+        const x = a.GetDoubleElement(0)
+        const y = a.GetDoubleElement(1)
+        const z = a.GetDoubleElement(2)
+        const w = a.GetDoubleElement(3)
+        const r = NewMat4()
+        r.M().Set(0, 1.0 - 2.0 * (y * y + z * z))
+        r.M().Set(1, 2.0 * (x * y - z * w))
+        r.M().Set(2, 2.0 * (x * z + y * w))
+        r.M().Set(4, 2.0 * (x * y + z * w))
+        r.M().Set(5, 1.0 - 2.0 * (x * x + z * z))
+        r.M().Set(6, 2.0 * (y * z - x * w))
+        r.M().Set(8, 2.0 * (x * z - y * w))
+        r.M().Set(9, 2.0 * (y * z + x * w))
+        r.M().Set(10, 1.0 - 2.0 * (x * x + y * y))
+        m = m.Multiply(r)
+    }
+    if node.HasMember("scale") {
+        const a = node.GetArrayMember("scale")
+        m = m.Multiply(Mat4Scaling(a.GetDoubleElement(0), a.GetDoubleElement(1), a.GetDoubleElement(2)))
+    }
+    return m
+}
+
+fn Visit(model Model3D, nodes jsondoc.Array, index i32, parent Mat4, meshes jsondoc.Array, accs jsondoc.Array, views jsondoc.Array, buffers cells.List<values.Octets>, mats jsondoc.Array, textures jsondoc.Array, images jsondoc.Array, baseDir String, depth i32) Result<bool, values.Fault> {
+    if depth > 64 || index < 0 || values.UintOfI32(index) >= nodes.GetLength() return .Ok(true)
+    const node = nodes.GetObjectElement(values.UintOfI32(index))
+    const m = parent.Multiply(NodeMatrix(node))
+    if node.HasMember("mesh") {
+        const done = AddMesh(model, meshes.GetObjectElement(values.UintOfI64(node.GetIntMember("mesh"))), m, accs, views, buffers, mats, textures, images, baseDir) else fault { return .Err(fault) }
+        discard done
+    }
+    if node.HasMember("children") {
+        for c in node.GetArrayMember("children").GetElements().Items() {
+            const done = Visit(model, nodes, values.IntOfI64(c.GetInt()), m, meshes, accs, views, buffers, mats, textures, images, baseDir, depth + 1) else fault { return .Err(fault) }
+            discard done
+        }
+    }
+    .Ok(true)
+}
+
+fn AddMesh(model Model3D, mo jsondoc.Object, m Mat4, accs jsondoc.Array, views jsondoc.Array, buffers cells.List<values.Octets>, mats jsondoc.Array, textures jsondoc.Array, images jsondoc.Array, baseDir String) Result<bool, values.Fault> {
+    for pn in mo.GetArrayMember("primitives").GetElements().Items() {
+        const po = pn.GetObject()
+        if po.HasMember("mode") && po.GetIntMember("mode") != 4 continue
+        const attrs = po.GetObjectMember("attributes")
+        if !attrs.HasMember("POSITION") continue
+        const mesh = NewModelMesh()
+        const got = ReadFloats(accs, views, buffers, values.IntOfI64(attrs.GetIntMember("POSITION")), 3) else fault { return .Err(fault) }
+        const p = got.Clone()
+        const tp = samples.NewDoubles(p.Size())
+        var i = 0
+        while i + 2 < p.Size() {
+            const v = m.TransformPoint(NewVec3(p.At(i), p.At(i + 1), p.At(i + 2)))
+            tp.Set(i, v.X)
+            tp.Set(i + 1, -v.Y)
+            tp.Set(i + 2, -v.Z)
+            i += 3
+        }
+        mesh.SetPos(tp.Copy())
+        if attrs.HasMember("NORMAL") {
+            const got2 = ReadFloats(accs, views, buffers, values.IntOfI64(attrs.GetIntMember("NORMAL")), 3) else fault { return .Err(fault) }
+            const n = got2.Clone()
+            const tn = samples.NewDoubles(n.Size())
+            var i2 = 0
+            while i2 + 2 < n.Size() {
+                const v = m.TransformVector(NewVec3(n.At(i2), n.At(i2 + 1), n.At(i2 + 2))).Normalized()
+                tn.Set(i2, v.X)
+                tn.Set(i2 + 1, -v.Y)
+                tn.Set(i2 + 2, -v.Z)
+                i2 += 3
+            }
+            mesh.SetNrm(tn.Copy())
+        }
+        if attrs.HasMember("TEXCOORD_0") {
+            const got2 = ReadFloats(accs, views, buffers, values.IntOfI64(attrs.GetIntMember("TEXCOORD_0")), 2) else fault { return .Err(fault) }
+            mesh.SetUv(got2.Clone())
+        }
+        if po.HasMember("indices") {
+            const got2 = ReadInts(accs, views, buffers, values.IntOfI64(po.GetIntMember("indices"))) else fault { return .Err(fault) }
+            mesh.SetIdx(got2.Clone())
+        } else {
+            const ix = values.IntsFilled(tp.Size() / 3, 0)
+            for i2 in range(0, ix.Size(), 1) {
+                ix.Set(i2, i2)
+            }
+            mesh.SetIdx(ix.Copy())
+        }
+        if po.HasMember("material") && po.GetIntMember("material") < i64.From(mats.GetLength()) {
+            const mat = mats.GetObjectElement(values.UintOfI64(po.GetIntMember("material")))
+            if mat.HasMember("doubleSided") {
+                mesh.SetDoubleSided(mat.GetBooleanMember("doubleSided"))
+            }
+            if mat.HasMember("pbrMetallicRoughness") {
+                const pbr = mat.GetObjectMember("pbrMetallicRoughness")
+                if pbr.HasMember("baseColorFactor") {
+                    const c = pbr.GetArrayMember("baseColorFactor")
+                    mesh.SetColor(samples.DoublesOf([c.GetDoubleElement(0), c.GetDoubleElement(1), c.GetDoubleElement(2), c.GetDoubleElement(3) if c.GetLength() > 3 else 1.0]))
+                }
+                if pbr.HasMember("baseColorTexture") {
+                    const ti = values.IntOfI64(pbr.GetObjectMember("baseColorTexture").GetIntMember("index"))
+                    mesh.SetTexture(LoadTexture(ti, textures, images, views, buffers, baseDir))
+                }
+            }
+        }
+        if mesh.Nrm().Size() != mesh.Pos().Size() {
+            mesh.SetNrm(FlatNormals(mesh))
+        }
+        model.Meshes().Add(mesh.Clone())
+    }
+    .Ok(true)
+}
+
+fn LoadTexture(ti i32, textures jsondoc.Array, images jsondoc.Array, views jsondoc.Array, buffers cells.List<values.Octets>, baseDir String) rasters.FloatImage {
+    var failure Option<values.Fault> = .None
+    while true {
+        if ti < 0 || values.UintOfI32(ti) >= textures.GetLength() return rasters.NoFloatImage()
+        const to = textures.GetObjectElement(values.UintOfI32(ti))
+        if !to.HasMember("source") return rasters.NoFloatImage()
+        const io = images.GetObjectElement(values.UintOfI64(to.GetIntMember("source")))
+        var bytes = values.NoOctets()
+        if io.HasMember("uri") {
+            const got = ReadUri(io.GetStringMember("uri"), baseDir) else fault {
+                failure = .Some(fault)
+                break
+            }
+            bytes = got.Clone()
+        } else {
+            var stride = 0
+            const got = ViewData(views, buffers, values.IntOfI64(io.GetIntMember("bufferView")), &stride) else fault {
+                failure = .Some(fault)
+                break
+            }
+            bytes = got.Copy()
+        }
+        const got = sit.NewTextureFromBytes(bytes) else {
+            failure = .Some(values.NewFault("model", "unreadable texture"))
+            break
+        }
+        const tex = got
+        const img = rasters.FloatImageFromTexture(tex, true)
+        Premultiply(img)
+        return img
+    }
+    match failure {
+        Some(e): {
+            return rasters.NoFloatImage()
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn FlatNormals(m ModelMesh) samples.Doubles {
+    const acc = samples.NewDoubles(m.Pos().Size())
+    var k = 0
+    while k + 2 < m.Idx().Size() {
+        const a = m.Idx().At(k)
+        const b = m.Idx().At(k + 1)
+        const c = m.Idx().At(k + 2)
+        const nv = m.Pos().Size() / 3
+        if a < 0 || b < 0 || c < 0 || a >= nv || b >= nv || c >= nv {
+            k += 3
+            continue
+        }
+        const pa = NewVec3(m.Pos().At(a * 3), m.Pos().At(a * 3 + 1), m.Pos().At(a * 3 + 2))
+        const pb = NewVec3(m.Pos().At(b * 3), m.Pos().At(b * 3 + 1), m.Pos().At(b * 3 + 2))
+        const pc = NewVec3(m.Pos().At(c * 3), m.Pos().At(c * 3 + 1), m.Pos().At(c * 3 + 2))
+        const n = pb.Sub(pa).Cross(pc.Sub(pa))
+        for v in cells.IntsOf([a, b, c]).Items() {
+            acc.Set(v * 3, acc.At(v * 3) + n.X)
+            acc.Set(v * 3 + 1, acc.At(v * 3 + 1) + n.Y)
+            acc.Set(v * 3 + 2, acc.At(v * 3 + 2) + n.Z)
+        }
+        k += 3
+    }
+    var i = 0
+    while i + 2 < acc.Size() {
+        const n = NewVec3(acc.At(i), acc.At(i + 1), acc.At(i + 2)).Normalized()
+        acc.Set(i, n.X)
+        acc.Set(i + 1, n.Y)
+        acc.Set(i + 2, n.Z)
+        i += 3
+    }
+    return acc.Copy()
+}
+
+fn ViewData(views jsondoc.Array, buffers cells.List<values.Octets>, viewValue i32, &stride i32) Result<values.Octets, values.Fault> {
+    const vo = views.GetObjectElement(values.UintOfI32(viewValue))
+    const buffer = values.IntOfI64(vo.GetIntMember("buffer"))
+    const off = values.IntOfI64(vo.GetIntMember("byteOffset")) if vo.HasMember("byteOffset") else 0
+    const len = values.IntOfI64(vo.GetIntMember("byteLength"))
+    stride = values.IntOfI64(vo.GetIntMember("byteStride")) if vo.HasMember("byteStride") else 0
+    const all = buffers.At(buffer)
+    if off + len > all.Size() {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ModelError.FORMAT", "Buffer view out of range"))
+    }
+    return .Ok(all.Slice(off, off + len))
+}
+
+fn ReadFloats(accs jsondoc.Array, views jsondoc.Array, buffers cells.List<values.Octets>, acc i32, comps i32) Result<samples.Doubles, values.Fault> {
+    const ao = accs.GetObjectElement(values.UintOfI32(acc))
+    const count = values.IntOfI64(ao.GetIntMember("count"))
+    const ct = values.IntOfI64(ao.GetIntMember("componentType"))
+    const normalized = ao.HasMember("normalized") && ao.GetBooleanMember("normalized")
+    const size = 4 if ct == 5126 else (2 if ct == 5123 || ct == 5122 else 1)
+    var stride = 0
+    const got = ViewData(views, buffers, values.IntOfI64(ao.GetIntMember("bufferView")), &stride) else fault { return .Err(fault) }
+    const d = got.Clone()
+    const off = values.IntOfI64(ao.GetIntMember("byteOffset")) if ao.HasMember("byteOffset") else 0
+    if stride == 0 {
+        stride = comps * size
+    }
+    const r = samples.NewDoubles(count * comps)
+    for i in range(0, count, 1) {
+        for c in range(0, comps, 1) {
+            const p = values.UlongOfI32(off + i * stride + c * size)
+            if values.AddU64(p, values.UlongOfI32(size)) > values.UlongOfI32(d.Size()) {
+                return .Err(values.NewFault("Singularity.Apps.Keyframe.ModelError.FORMAT", "Accessor out of range"))
+            }
+            var v = 0.0
+            if ct == 5126 {
+                const bits = U32(d, p)
+                var f = 0.0
+                f = numeric.SingleOfBits(bits)
+                v = f
+            } else {
+                if size == 2 {
+                    v = f64.From(i32.From(d.At(values.IntOfU64(p))) | (i32.From(d.At(values.IntOfU64(values.AddU64(p, 1)))) << 8))
+                    if normalized {
+                        v /= 65535.0
+                    }
+                } else {
+                    v = f64.From(d.At(values.IntOfU64(p)))
+                    if normalized {
+                        v /= 255.0
+                    }
+                }
+            }
+            r.Set(i * comps + c, v)
+        }
+    }
+    return .Ok(r.Copy())
+}
+
+fn ReadInts(accs jsondoc.Array, views jsondoc.Array, buffers cells.List<values.Octets>, acc i32) Result<cells.List<i32>, values.Fault> {
+    const ao = accs.GetObjectElement(values.UintOfI32(acc))
+    const count = values.IntOfI64(ao.GetIntMember("count"))
+    const typeValue = values.IntOfI64(ao.GetIntMember("componentType"))
+    var stride = 0
+    const got = ViewData(views, buffers, values.IntOfI64(ao.GetIntMember("bufferView")), &stride) else fault { return .Err(fault) }
+    const d = got.Clone()
+    const off = values.IntOfI64(ao.GetIntMember("byteOffset")) if ao.HasMember("byteOffset") else 0
+    const size = 4 if typeValue == 5125 else (2 if typeValue == 5123 else 1)
+    if stride == 0 {
+        stride = size
+    }
+    const r = values.IntsFilled(count, 0)
+    for i in range(0, count, 1) {
+        const p = values.UlongOfI32(off + i * stride)
+        if values.AddU64(p, values.UlongOfI32(size)) > values.UlongOfI32(d.Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ModelError.FORMAT", "Index accessor out of range"))
+        }
+        if size == 4 {
+            r.Set(i, values.IntOfU32(U32(d, p)))
+        } else {
+            if size == 2 {
+                r.Set(i, i32.From(d.At(values.IntOfU64(p))) | (i32.From(d.At(values.IntOfU64(values.AddU64(p, 1)))) << 8))
+            } else {
+                r.Set(i, i32.From(d.At(values.IntOfU64(p))))
+            }
+        }
+    }
+    return .Ok(r.Copy())
+}
+
+fn UnitsPerMeter() f64 { 100.0 }
+
+@threadlocal
+var modelsKept cells.Map<String, Model3D> = cells.NullMap<String, Model3D>()
+
+fn Models() cells.Map<String, Model3D> { modelsKept.With(fn(value cells.Map<String, Model3D>) cells.Map<String, Model3D> { value.Clone() }) }
+
+fn SetModels(fresh cells.Map<String, Model3D>) void {
+    modelsKept.Edit(fn(&value cells.Map<String, Model3D>) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var lastErrorKept Option<String> = .None
+
+fn LastError() Option<String> { lastErrorKept.With(fn(value Option<String>) Option<String> { cells.CopyOption(value) }) }
+
+fn SetLastError(fresh Option<String>) void {
+    lastErrorKept.Edit(fn(&value Option<String>) void capture(fresh) { value = cells.CopyOption(fresh) })
+}
+
+fn ModelFor(path String) Model3D {
+    if Models().IsNull() {
+        SetModels(cells.TextMap<Model3D>(fn(value Model3D) Model3D { value.Clone() }))
+    }
+    var m = values.ValueOr<Model3D>(Models().Get(path), NoModel3D())
+    if !m.IsNull() return m
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = GltfLoad(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        m = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            SetLastError(.Some(strings.Copy(e.Message)))
+            return NoModel3D()
+        }
+        None: {}
+    }
+    Models().Set(strings.Copy(path), m.Clone())
+    return m
+}
+
+fn Forget(path String) void {
+    if !Models().IsNull() {
+        discard Models().Unset(path)
+    }
+}
+
+fn ModelRenderRender(r KeyframeRenderer, l KeyframeLayer, t f64, s RenderSettings, cam CameraInfo, lights cells.List<LightInfo>) CompImage {
+    const f = r.Project().FootageById(l.SourceId())
+    if f.IsNull() return NoCompImage()
+    const model = ModelFor(f.EffectivePath())
+    if model.IsNull() || model.Meshes().Size() == 0 return NoCompImage()
+    const comp = l.Comp()
+    const cw = r.CanvasWidth(comp, s)
+    const ch = r.CanvasHeight(comp, s)
+    const lt = l.LayerTime(t)
+    const mg = l.Root().Group("model")
+    const msc = (mg.Vec("model-scale", lt).At(0) if !mg.IsNull() else 100.0) / 100.0 * UnitsPerMeter()
+    const tint = mg.Vec("tint", lt) if !mg.IsNull() else samples.DoublesOf([1.0, 1.0, 1.0, 1.0])
+    const flat = !mg.IsNull() && mg.Choice("shading", lt) == 1
+    const world = l.WorldMatrix(t, 0).Multiply(Mat4Scaling(msc, msc, msc))
+    const viewProj = r.CanvasProjective(s).Multiply(r.Projection(comp, cam)).Multiply(cam.View())
+    const mvp = viewProj.Multiply(world)
+    const mat = l.Root().Group("material")
+    const lit = !flat && lights.Size() > 0 && (mat.IsNull() || mat.Toggle("accepts-lights", lt))
+    const ambK = mat.Num("ambient", lt) / 100.0 if !mat.IsNull() else 1.0
+    const difK = mat.Num("diffuse", lt) / 100.0 if !mat.IsNull() else 0.5
+    const specK = mat.Num("specular", lt) / 100.0 if !mat.IsNull() else 0.5
+    const shin = 1.0 + mat.Num("shininess", lt) * 2.0 if !mat.IsNull() else 11.0
+    const color = rasters.NewFloatImage(cw, ch)
+    const depth = samples.NewSingles(values.IntOfU64(values.MulU64(values.UlongOfI32(cw), values.UlongOfI32(ch))))
+    var i u64 = 0
+    while i < values.UlongOfI32(depth.Size()) {
+        depth.Set(values.IntOfU64(i), values.Single(3.4028234663852886e38))
+        i = values.AddU64(i, 1)
+    }
+    var x0 = cw
+    var y0 = ch
+    var x1 = -1
+    var y1 = -1
+    for mesh in model.Meshes().Items() {
+        const nv = mesh.Pos().Size() / 3
+        const sx = samples.NewDoubles(nv)
+        const sy = samples.NewDoubles(nv)
+        const sw = samples.NewDoubles(nv)
+        const wx = samples.NewDoubles(nv)
+        const wy = samples.NewDoubles(nv)
+        const wz = samples.NewDoubles(nv)
+        const nx = samples.NewDoubles(nv)
+        const ny = samples.NewDoubles(nv)
+        const nz = samples.NewDoubles(nv)
+        for i2 in range(0, nv, 1) {
+            const lp = NewVec3(mesh.Pos().At(i2 * 3), mesh.Pos().At(i2 * 3 + 1), mesh.Pos().At(i2 * 3 + 2))
+            const x = mvp.M().At(0) * lp.X + mvp.M().At(1) * lp.Y + mvp.M().At(2) * lp.Z + mvp.M().At(3)
+            const y = mvp.M().At(4) * lp.X + mvp.M().At(5) * lp.Y + mvp.M().At(6) * lp.Z + mvp.M().At(7)
+            const w = mvp.M().At(12) * lp.X + mvp.M().At(13) * lp.Y + mvp.M().At(14) * lp.Z + mvp.M().At(15)
+            sw.Set(i2, w)
+            sx.Set(i2, x / w if w > 1e-6 else 0.0)
+            sy.Set(i2, y / w if w > 1e-6 else 0.0)
+            const wp = world.TransformPoint(lp)
+            wx.Set(i2, wp.X)
+            wy.Set(i2, wp.Y)
+            wz.Set(i2, wp.Z)
+            const wn = world.TransformVector(NewVec3(mesh.Nrm().At(i2 * 3), mesh.Nrm().At(i2 * 3 + 1), mesh.Nrm().At(i2 * 3 + 2))).Normalized()
+            nx.Set(i2, wn.X)
+            ny.Set(i2, wn.Y)
+            nz.Set(i2, wn.Z)
+        }
+        var k = 0
+        while k + 2 < mesh.Idx().Size() {
+            const a = mesh.Idx().At(k)
+            const b = mesh.Idx().At(k + 1)
+            const c = mesh.Idx().At(k + 2)
+            if a >= nv || b >= nv || c >= nv {
+                k += 3
+                continue
+            }
+            if sw.At(a) <= 1.0 || sw.At(b) <= 1.0 || sw.At(c) <= 1.0 {
+                k += 3
+                continue
+            }
+            const area = (sx.At(b) - sx.At(a)) * (sy.At(c) - sy.At(a)) - (sx.At(c) - sx.At(a)) * (sy.At(b) - sy.At(a))
+            if numeric.Abs(area) < 1e-9 {
+                k += 3
+                continue
+            }
+            if !mesh.DoubleSided() && area > 0.0 {
+                k += 3
+                continue
+            }
+            const bx0 = numeric.MaxInt(0, values.IntOfF64(numeric.Floor(numeric.Min(sx.At(a), numeric.Min(sx.At(b), sx.At(c))))))
+            const bx1 = numeric.MinInt(cw - 1, values.IntOfF64(numeric.Ceil(numeric.Max(sx.At(a), numeric.Max(sx.At(b), sx.At(c))))))
+            const by0 = numeric.MaxInt(0, values.IntOfF64(numeric.Floor(numeric.Min(sy.At(a), numeric.Min(sy.At(b), sy.At(c))))))
+            const by1 = numeric.MinInt(ch - 1, values.IntOfF64(numeric.Ceil(numeric.Max(sy.At(a), numeric.Max(sy.At(b), sy.At(c))))))
+            for y in range(by0, by1 + 1, 1) {
+                for x in range(bx0, bx1 + 1, 1) {
+                    const px = f64.From(x) + 0.5
+                    const py = f64.From(y) + 0.5
+                    const l0 = ((sx.At(b) - px) * (sy.At(c) - py) - (sx.At(c) - px) * (sy.At(b) - py)) / area
+                    const l1 = ((sx.At(c) - px) * (sy.At(a) - py) - (sx.At(a) - px) * (sy.At(c) - py)) / area
+                    const l2 = 1.0 - l0 - l1
+                    if l0 < -1e-9 || l1 < -1e-9 || l2 < -1e-9 continue
+                    const ia = l0 / sw.At(a)
+                    const ib = l1 / sw.At(b)
+                    const ic = l2 / sw.At(c)
+                    const inv = ia + ib + ic
+                    const ka = ia / inv
+                    const kb = ib / inv
+                    const kc = ic / inv
+                    const z = values.Single(1.0 / inv)
+                    const di = values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(cw)), values.UlongOfI32(x))
+                    if z >= depth.At(values.IntOfU64(di)) continue
+                    var r0 = mesh.Color().At(0)
+                    var g0 = mesh.Color().At(1)
+                    var b0 = mesh.Color().At(2)
+                    var al = mesh.Color().At(3)
+                    if !mesh.Texture().IsNull() && mesh.Uv().Size() >= nv * 2 {
+                        var u = ka * mesh.Uv().At(a * 2) + kb * mesh.Uv().At(b * 2) + kc * mesh.Uv().At(c * 2)
+                        var v = ka * mesh.Uv().At(a * 2 + 1) + kb * mesh.Uv().At(b * 2 + 1) + kc * mesh.Uv().At(c * 2 + 1)
+                        u = u - numeric.Floor(u)
+                        v = v - numeric.Floor(v)
+                        var tr = 0.0
+                        var tg = 0.0
+                        var tb = 0.0
+                        var ta = 0.0
+                        SamplePremul(mesh.Texture(), u * f64.From(mesh.Texture().Width()), v * f64.From(mesh.Texture().Height()), &tr, &tg, &tb, &ta)
+                        if ta > 9.999999974752427e-07 {
+                            r0 *= values.Single(tr / ta)
+                            g0 *= values.Single(tg / ta)
+                            b0 *= values.Single(tb / ta)
+                        }
+                        al *= ta
+                    }
+                    r0 *= tint.At(0)
+                    g0 *= tint.At(1)
+                    b0 *= tint.At(2)
+                    if !flat {
+                        const n = NewVec3(ka * nx.At(a) + kb * nx.At(b) + kc * nx.At(c), ka * ny.At(a) + kb * ny.At(b) + kc * ny.At(c), ka * nz.At(a) + kb * nz.At(b) + kc * nz.At(c)).Normalized()
+                        const wp = NewVec3(ka * wx.At(a) + kb * wx.At(b) + kc * wx.At(c), ka * wy.At(a) + kb * wy.At(b) + kc * wy.At(c), ka * wz.At(a) + kb * wz.At(b) + kc * wz.At(c))
+                        if lit {
+                            var srr = 0.0
+                            var sgg = 0.0
+                            var sbb = 0.0
+                            var spr = 0.0
+                            var spg = 0.0
+                            var spb = 0.0
+                            r.Shade(wp, n, cam.Position(), lights, ambK, difK, specK, shin, &srr, &sgg, &sbb, &spr, &spg, &spb)
+                            r0 = r0 * srr + spr
+                            g0 = g0 * sgg + spg
+                            b0 = b0 * sbb + spb
+                        } else {
+                            const toCam = cam.Position().Sub(wp).Normalized()
+                            const k2 = 0.35 + 0.65 * numeric.Abs(n.Dot(toCam))
+                            r0 *= k2
+                            g0 *= k2
+                            b0 *= k2
+                        }
+                    }
+                    depth.Set(values.IntOfU64(di), z)
+                    const o = color.Offset(x, y)
+                    color.Data().Set(values.IntOfU64(o), values.Single(r0 * al))
+                    color.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g0 * al))
+                    color.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b0 * al))
+                    color.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(al))
+                    x0 = numeric.MinInt(x0, x)
+                    y0 = numeric.MinInt(y0, y)
+                    x1 = numeric.MaxInt(x1, x)
+                    y1 = numeric.MaxInt(y1, y)
+                }
+            }
+            k += 3
+        }
+    }
+    if x1 < 0 return NoCompImage()
+    return NewCompImage(color.Cropped(x0, y0, x1 - x0 + 1, y1 - y0 + 1), x0, y0)
+}

@@ -1,0 +1,101 @@
+package keyframe
+
+import sinty.cells
+
+struct hostRefData {
+    path PathBox
+    prop Property
+    group PropGroup
+    layer KeyframeLayer
+    item KeyframeItem
+}
+
+struct HostRef implements cells.Handle<HostRef> {
+    cell cells.Cell<hostRefData>
+
+    fn Clone(self) HostRef { HostRef { cell = self.cell.Clone() } }
+
+    fn Same(self, other HostRef) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) PathBox { cells.Read(self.cell, fn(data hostRefData) PathBox { data.path.Clone() }) }
+
+    fn SetPath(self, value PathBox) void { self.cell.Edit(fn(&data hostRefData) void capture(value) { data.path = value.Clone() }) }
+
+    fn Prop(self) Property { cells.Read(self.cell, fn(data hostRefData) Property { data.prop.Clone() }) }
+
+    fn SetProp(self, value Property) void { self.cell.Edit(fn(&data hostRefData) void capture(value) { data.prop = value.Clone() }) }
+
+    fn Group(self) PropGroup { cells.Read(self.cell, fn(data hostRefData) PropGroup { data.group.Clone() }) }
+
+    fn SetGroup(self, value PropGroup) void { self.cell.Edit(fn(&data hostRefData) void capture(value) { data.group = value.Clone() }) }
+
+    fn Layer(self) KeyframeLayer { cells.Read(self.cell, fn(data hostRefData) KeyframeLayer { data.layer.Clone() }) }
+
+    fn SetLayer(self, value KeyframeLayer) void { self.cell.Edit(fn(&data hostRefData) void capture(value) { data.layer = value.Clone() }) }
+
+    fn Item(self) KeyframeItem { cells.Read(self.cell, fn(data hostRefData) KeyframeItem { data.item.Clone() }) }
+
+    fn SetItem(self, value KeyframeItem) void { self.cell.Edit(fn(&data hostRefData) void capture(value) { data.item = value.Clone() }) }
+
+    fn SameValue(self, other HostRef) bool {
+        if other.IsNull() return false
+        return self.Path().Same(other.Path()) && self.Prop().Same(other.Prop()) && self.Group().Same(other.Group()) && self.Layer().Same(other.Layer()) && self.Item().Same(other.Item())
+    }
+}
+
+fn NoHostRef() HostRef { HostRef { cell = cells.NullCell<hostRefData>() } }
+
+fn hostRefFields() hostRefData {
+
+    hostRefData {
+        path = NoPathBox()
+        prop = NoProperty()
+        group = NoPropGroup()
+        layer = NoKeyframeLayer()
+        item = NoKeyframeItem()
+    }
+}
+
+fn freshHostRef() HostRef {
+
+    HostRef { cell = cells.NewCell(hostRefFields()) }
+}
+
+fn NewHostRefOfPath(v PathBox) HostRef {
+    const made = freshHostRef()
+    made.SetPath(v.Clone())
+    made
+}
+
+fn NewHostRefOfProp(v Property) HostRef {
+    const made = freshHostRef()
+    made.SetProp(v.Clone())
+    made
+}
+
+fn NewHostRefOfGroup(v PropGroup) HostRef {
+    const made = freshHostRef()
+    made.SetGroup(v.Clone())
+    made
+}
+
+fn NewHostRefOfLayer(v KeyframeLayer) HostRef {
+    const made = freshHostRef()
+    made.SetLayer(v.Clone())
+    made
+}
+
+fn NewHostRefOfItem(v KeyframeItem) HostRef {
+    const made = freshHostRef()
+    made.SetItem(v.Clone())
+    made
+}
+
+fn NewHostRef() HostRef {
+    const made = freshHostRef()
+    made
+}

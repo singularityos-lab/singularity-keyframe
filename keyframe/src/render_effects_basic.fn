@@ -1,0 +1,616 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+
+fn EffectsBasicRegister() void {
+    EffectRegistryAdd(NewEffectDef("gaussian-blur", i18n.Tr("Gaussian Blur"), i18n.Tr("Blur & Sharpen"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("blurriness", i18n.Tr("Blurriness"), 10.0).Range(0.0, 3000.0).UiRange(0.0, 200.0))
+        discard g.AddProp(Choice("dimensions", i18n.Tr("Blur Dimensions"), cells.TextsOf([i18n.Tr("Horizontal and Vertical"), i18n.Tr("Horizontal"), i18n.Tr("Vertical")]), 0))
+        discard g.AddProp(Toggle("repeat-edges", i18n.Tr("Repeat Edge Pixels"), false))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const b = ctx.Px(fx.Num("blurriness", t)) / 2.0
+        const dim = fx.Choice("dimensions", t)
+        if fx.Toggle("repeat-edges", t) {
+            RepeatEdgesBlur(ctx.Buf().Img(), 0.0 if dim == 2 else b, 0.0 if dim == 1 else b)
+        } else {
+            Gaussian(ctx.Buf().Img(), 0.0 if dim == 2 else b, 0.0 if dim == 1 else b)
+        }
+    }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
+        0.0 if fx.Toggle("repeat-edges", t) else fx.Num("blurriness", t) * 1.6
+    })))
+    EffectRegistryAdd(NewEffectDef("directional-blur", i18n.Tr("Directional Blur"), i18n.Tr("Blur & Sharpen"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Angle("direction", i18n.Tr("Direction"), 0.0))
+        discard g.AddProp(Scalar("length", i18n.Tr("Blur Length"), 10.0).Range(0.0, 1000.0).UiRange(0.0, 200.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        Directional(ctx.Buf().Img(), fx.Num("direction", t), ctx.Px(fx.Num("length", t)))
+    }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
+        fx.Num("length", t)
+    })))
+    EffectRegistryAdd(NewEffectDef("radial-blur", i18n.Tr("Radial Blur"), i18n.Tr("Blur & Sharpen"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("amount", i18n.Tr("Amount"), 10.0).Range(0.0, 360.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Point("center", i18n.Tr("Center"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Choice("type", i18n.Tr("Type"), cells.TextsOf([i18n.Tr("Spin"), i18n.Tr("Zoom")]), 0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const c = PointInPixels(ctx, fx, "center")
+        Radial(ctx.Buf().Img(), c.At(0), c.At(1), fx.Num("amount", t), fx.Choice("type", t) == 1)
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("sharpen", i18n.Tr("Sharpen"), i18n.Tr("Blur & Sharpen"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("amount", i18n.Tr("Sharpen Amount"), 20.0).Range(0.0, 500.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Scalar("radius", i18n.Tr("Radius"), 1.5).Range(0.1, 50.0).UiRange(0.1, 10.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const blurred = img.Copy()
+        Gaussian(blurred, ctx.Px(fx.Num("radius", t)), ctx.Px(fx.Num("radius", t)))
+        const k = values.Single(fx.Num("amount", t) / 100.0)
+        const n = img.PixelCount()
+        var i u64 = 0
+        while i < n {
+            for c in range(0, 3, 1) {
+                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(numeric.Max(0.0, values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) + values.Single(values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) - blurred.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))))) * k)))))
+            }
+            i = values.AddU64(i, 1)
+        }
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("glow", i18n.Tr("Glow"), i18n.Tr("Stylize"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Percent("threshold", i18n.Tr("Glow Threshold"), 60.0).Range(0.0, 100.0))
+        discard g.AddProp(Scalar("radius", i18n.Tr("Glow Radius"), 10.0).Range(0.0, 1000.0).UiRange(0.0, 200.0))
+        discard g.AddProp(Scalar("intensity", i18n.Tr("Glow Intensity"), 1.0).Range(0.0, 255.0).UiRange(0.0, 4.0))
+        discard g.AddProp(Choice("colors", i18n.Tr("Glow Colors"), cells.TextsOf([i18n.Tr("Original Colors"), i18n.Tr("A & B Colors")]), 0))
+        discard g.AddProp(Color("color-a", i18n.Tr("Color A"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard g.AddProp(Color("color-b", i18n.Tr("Color B"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
+        discard g.AddProp(Choice("operation", i18n.Tr("Glow Operation"), cells.TextsOf([i18n.Tr("Add"), i18n.Tr("Screen")]), 0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const th = values.Single(fx.Num("threshold", t) / 100.0)
+        const bright = rasters.NewFloatImage(img.Width(), img.Height())
+        const ab = fx.Choice("colors", t) == 1
+        const ca = fx.Vec("color-a", t)
+        const cb = fx.Vec("color-b", t)
+        const n = img.PixelCount()
+        var i u64 = 0
+        while i < n {
+            const a = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+            if a <= 0.0 {
+                i = values.AddU64(i, 1)
+                continue
+            }
+            var r = values.Single(img.Data().At(values.IntOfU64(values.MulU64(i, 4))) / a)
+            var g = values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) / a)
+            var b = values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) / a)
+            const l = rasters.LinearToSrgb(numeric.Clamp(Luma(r, g, b), 0.0, 1.0))
+            const k = 0.0 if th >= 1.0 else numeric.Clamp(values.Single(values.Single(l - th) / values.Single(1.0 - th)), 0.0, 1.0)
+            if k <= 0.0 {
+                i = values.AddU64(i, 1)
+                continue
+            }
+            if ab {
+                r = values.Single(cb.At(0) + (ca.At(0) - cb.At(0)) * l)
+                g = values.Single(cb.At(1) + (ca.At(1) - cb.At(1)) * l)
+                b = values.Single(cb.At(2) + (ca.At(2) - cb.At(2)) * l)
+            }
+            bright.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(values.Single(r * k) * a))
+            bright.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(values.Single(g * k) * a))
+            bright.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(values.Single(b * k) * a))
+            bright.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(k * a))
+            i = values.AddU64(i, 1)
+        }
+        const s = ctx.Px(fx.Num("radius", t)) / 2.0
+        Gaussian(bright, s, s)
+        const inten = values.Single(fx.Num("intensity", t))
+        const screen = fx.Choice("operation", t) == 1
+        var i2 u64 = 0
+        while i2 < n {
+            for c in range(0, 3, 1) {
+                const add = values.Single(bright.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c)))) * inten)
+                const baseV = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c))))
+                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c))), values.Single(values.Single(baseV + add) - values.Single(baseV * numeric.Clamp(add, 0.0, 1.0))) if screen else values.Single(baseV + add))
+            }
+            const ga = numeric.Clamp(values.Single(bright.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3))) * inten), 0.0, 1.0)
+            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3)), values.Single(values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3))) + ga) - values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3))) * ga)))
+            i2 = values.AddU64(i2, 1)
+        }
+    }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
+        fx.Num("radius", t) * 1.6
+    })))
+    EffectRegistryAdd(NewEffectDef("drop-shadow", i18n.Tr("Drop Shadow"), i18n.Tr("Perspective"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("color", i18n.Tr("Shadow Color"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
+        discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 50.0).Range(0.0, 100.0))
+        discard g.AddProp(Angle("direction", i18n.Tr("Direction"), 135.0))
+        discard g.AddProp(Scalar("distance", i18n.Tr("Distance"), 5.0).Range(0.0, 32000.0).UiRange(0.0, 200.0))
+        discard g.AddProp(Scalar("softness", i18n.Tr("Softness"), 0.0).Range(0.0, 1000.0).UiRange(0.0, 200.0))
+        discard g.AddProp(Toggle("shadow-only", i18n.Tr("Shadow Only"), false))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const colValue = fx.Vec("color", t)
+        const op = values.Single(fx.Num("opacity", t) / 100.0)
+        const ang = (fx.Num("direction", t) - 90.0) * numeric.Pi() / 180.0
+        const dist = ctx.Px(fx.Num("distance", t))
+        const dx = values.IntOfF64(numeric.Round(numeric.Cos(ang) * dist))
+        const dy = values.IntOfF64(numeric.Round(numeric.Sin(ang) * dist))
+        const shadow = rasters.NewFloatImage(img.Width(), img.Height())
+        var y = 0
+        while y < img.Height() {
+            var x = 0
+            while x < img.Width() {
+                const sx = x - dx
+                const sy = y - dy
+                if sx < 0 || sy < 0 || sx >= img.Width() || sy >= img.Height() {
+                    x += 1
+                    continue
+                }
+                const a = values.Single(img.Data().At(values.IntOfU64(values.AddU64(img.Offset(sx, sy), 3))) * op)
+                const o = shadow.Offset(x, y)
+                shadow.Data().Set(values.IntOfU64(o), values.Single(values.Single(colValue.At(0)) * a))
+                shadow.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(values.Single(colValue.At(1)) * a))
+                shadow.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(values.Single(colValue.At(2)) * a))
+                shadow.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                x += 1
+            }
+            y += 1
+        }
+        const soft = ctx.Px(fx.Num("softness", t)) / 2.0
+        if soft > 0.0 {
+            Gaussian(shadow, soft, soft)
+        }
+        if !fx.Toggle("shadow-only", t) {
+            Blend(shadow, NewCompImage(img, 0, 0), rasters.BlendMode.Normal, true, false)
+        }
+        ctx.Buf().SetImg(shadow.Clone())
+    }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
+        fx.Num("distance", t) + fx.Num("softness", t) * 1.6
+    })))
+    EffectRegistryAdd(NewEffectDef("fill", i18n.Tr("Fill"), i18n.Tr("Generate"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("color", i18n.Tr("Color"), samples.DoublesOf([1.0, 0.0, 0.0, 1.0])))
+        discard g.AddProp(Toggle("invert", i18n.Tr("Invert"), false))
+        discard g.AddProp(Scalar("feather", i18n.Tr("Horizontal Feather"), 0.0).Range(0.0, 1000.0))
+        discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const colValue = fx.Vec("color", t)
+        const op = values.Single(fx.Num("opacity", t) / 100.0)
+        const inv = fx.Toggle("invert", t)
+        const n = img.PixelCount()
+        var i u64 = 0
+        while i < n {
+            const a = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+            const cover = values.Single(1.0 - a) if inv else a
+            const r = values.Single(values.Single(colValue.At(0)) * cover)
+            const g = values.Single(values.Single(colValue.At(1)) * cover)
+            const b = values.Single(values.Single(colValue.At(2)) * cover)
+            img.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(img.Data().At(values.IntOfU64(values.MulU64(i, 4))) + values.Single(values.Single(r - img.Data().At(values.IntOfU64(values.MulU64(i, 4)))) * op)))
+            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) + values.Single(values.Single(g - img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)))) * op)))
+            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) + values.Single(values.Single(b - img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))) * op)))
+            if inv {
+                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(a + values.Single(values.Single(cover - a) * op)))
+            }
+            i = values.AddU64(i, 1)
+        }
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("gradient-ramp", i18n.Tr("Gradient Ramp"), i18n.Tr("Generate"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("start", i18n.Tr("Start of Ramp"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Color("start-color", i18n.Tr("Start Color"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
+        discard g.AddProp(Point("end", i18n.Tr("End of Ramp"), samples.DoublesOf([0.0, 500.0])))
+        discard g.AddProp(Color("end-color", i18n.Tr("End Color"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard g.AddProp(Choice("shape", i18n.Tr("Ramp Shape"), cells.TextsOf([i18n.Tr("Linear Ramp"), i18n.Tr("Radial Ramp")]), 0))
+        discard g.AddProp(Scalar("scatter", i18n.Tr("Ramp Scatter"), 0.0).Range(0.0, 1000.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const orig = img.Copy()
+        const gs = NewGradientSpec()
+        gs.SetRadial(fx.Choice("shape", t) == 1)
+        const sp = PointInPixels(ctx, fx, "start")
+        const ep = PointInPixels(ctx, fx, "end")
+        gs.SetSx(sp.At(0))
+        gs.SetSy(sp.At(1))
+        gs.SetEx(ep.At(0))
+        gs.SetEy(ep.At(1))
+        const c0 = fx.Vec("start-color", t)
+        const c1 = fx.Vec("end-color", t)
+        gs.SetStops(samples.DoublesOf([0.0, c0.At(0), c0.At(1), c0.At(2), 1.0, 1.0, c1.At(0), c1.At(1), c1.At(2), 1.0]))
+        const scatter = fx.Num("scatter", t) / 1000.0
+        const img2 = img.Clone()
+        const gs2 = gs.Clone()
+        rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, $gs2, scatter) {
+            for y in range(s, e, 1) {
+                var x = 0
+                while x < img2.Width() {
+                    const o = img2.Offset(x, y)
+                    const a = img2.Data().At(values.IntOfU64(values.AddU64(o, 3)))
+                    var p = gs2.ParamAt(f64.From(x) + 0.5, f64.From(y) + 0.5)
+                    if scatter > 0.0 {
+                        p += (Hash01(x, y, 3) - 0.5) * scatter
+                    }
+                    var r = 0.0
+                    var g = 0.0
+                    var b = 0.0
+                    var ga = 0.0
+                    gs2.ColorAt(p, &r, &g, &b, &ga)
+                    img2.Data().Set(values.IntOfU64(o), values.Single(r * a))
+                    img2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g * a))
+                    img2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b * a))
+                    x += 1
+                }
+            }
+        }), 8)
+        MixOriginal(img, orig, 1.0 - fx.Num("blend", t) / 100.0)
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("invert", i18n.Tr("Invert"), i18n.Tr("Channel"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Choice("channel", i18n.Tr("Channel"), cells.TextsOf([i18n.Tr("RGB"), i18n.Tr("Red"), i18n.Tr("Green"), i18n.Tr("Blue"), i18n.Tr("Alpha"), i18n.Tr("Luminance")]), 0))
+        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const orig = img.Copy()
+        const ch = fx.Choice("channel", t)
+        if ch == 4 {
+            const n = img.PixelCount()
+            var i u64 = 0
+            while i < n {
+                const a = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+                const na = values.Single(1.0 - a)
+                const k = values.Single(na / a) if a > 9.999999974752427e-07 else 0.0
+                for c in range(0, 3, 1) {
+                    img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * k))
+                }
+                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), na)
+                i = values.AddU64(i, 1)
+            }
+        } else {
+            PerPixel(img, NewPixelFunc(fn(&r f64, &g f64, &b f64, &a f64) void capture(ch) {
+                var er = rasters.LinearToSrgb(numeric.Clamp(r, 0.0, 1.0))
+                var eg = rasters.LinearToSrgb(numeric.Clamp(g, 0.0, 1.0))
+                var eb = rasters.LinearToSrgb(numeric.Clamp(b, 0.0, 1.0))
+                if ch == 1 {
+                    er = values.Single(1.0 - er)
+                }
+                if ch == 2 {
+                    eg = values.Single(1.0 - eg)
+                }
+                if ch == 3 {
+                    eb = values.Single(1.0 - eb)
+                }
+                if ch == 5 {
+                    const l = values.Single(values.Single(values.Single(0.29899999499320984 * er) + values.Single(0.5870000123977661 * eg)) + values.Single(0.11400000005960464 * eb))
+                    const d = values.Single(values.Single(1.0 - l) - l)
+                    er = values.Single(er + d)
+                    eg = values.Single(eg + d)
+                    eb = values.Single(eb + d)
+                }
+                if ch != 1 && ch != 2 && ch != 3 && ch != 5 {
+                    er = values.Single(1.0 - er)
+                    eg = values.Single(1.0 - eg)
+                    eb = values.Single(1.0 - eb)
+                }
+                r = rasters.SrgbToLinear(numeric.Clamp(er, 0.0, 1.0))
+                g = rasters.SrgbToLinear(numeric.Clamp(eg, 0.0, 1.0))
+                b = rasters.SrgbToLinear(numeric.Clamp(eb, 0.0, 1.0))
+            }))
+        }
+        MixOriginal(img, orig, 1.0 - fx.Num("blend", t) / 100.0)
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("mosaic", i18n.Tr("Mosaic"), i18n.Tr("Stylize"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("horizontal", i18n.Tr("Horizontal Blocks"), 10.0).Range(1.0, 4000.0).UiRange(1.0, 200.0))
+        discard g.AddProp(Scalar("vertical", i18n.Tr("Vertical Blocks"), 10.0).Range(1.0, 4000.0).UiRange(1.0, 200.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const bx = numeric.MaxInt(1, values.IntOfF64(fx.Num("horizontal", t)))
+        const by = numeric.MaxInt(1, values.IntOfF64(fx.Num("vertical", t)))
+        const cw = f64.From(img.Width()) / f64.From(bx)
+        const ch = f64.From(img.Height()) / f64.From(by)
+        for j in range(0, by, 1) {
+            for i in range(0, bx, 1) {
+                const x0 = values.IntOfF64(f64.From(i) * cw)
+                const x1 = numeric.MinInt(img.Width(), values.IntOfF64(f64.From(i + 1) * cw))
+                const y0 = values.IntOfF64(f64.From(j) * ch)
+                const y1 = numeric.MinInt(img.Height(), values.IntOfF64(f64.From(j + 1) * ch))
+                var r = 0.0
+                var g = 0.0
+                var b = 0.0
+                var a = 0.0
+                var cnt = 0
+                for y in range(y0, y1, 1) {
+                    for x in range(x0, x1, 1) {
+                        const o = img.Offset(x, y)
+                        r = values.Single(r + img.Data().At(values.IntOfU64(o)))
+                        g = values.Single(g + img.Data().At(values.IntOfU64(values.AddU64(o, 1))))
+                        b = values.Single(b + img.Data().At(values.IntOfU64(values.AddU64(o, 2))))
+                        a = values.Single(a + img.Data().At(values.IntOfU64(values.AddU64(o, 3))))
+                        cnt += 1
+                    }
+                }
+                if cnt == 0 continue
+                for y in range(y0, y1, 1) {
+                    for x in range(x0, x1, 1) {
+                        const o = img.Offset(x, y)
+                        img.Data().Set(values.IntOfU64(o), values.Single(r / f64.From(cnt)))
+                        img.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g / f64.From(cnt)))
+                        img.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b / f64.From(cnt)))
+                        img.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(a / f64.From(cnt)))
+                    }
+                }
+            }
+        }
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("posterize", i18n.Tr("Posterize"), i18n.Tr("Stylize"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("level", i18n.Tr("Level"), 6.0).Range(2.0, 255.0).UiRange(2.0, 32.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const lv = values.Single(values.Single(fx.Num("level", t)) - 1.0)
+        PerPixel(ctx.Buf().Img(), NewPixelFunc(fn(&r f64, &g f64, &b f64, &a f64) void capture(lv) {
+            r = rasters.SrgbToLinear(values.Single(values.Single(numeric.Round(values.Single(rasters.LinearToSrgb(numeric.Clamp(r, 0.0, 1.0)) * lv))) / lv))
+            g = rasters.SrgbToLinear(values.Single(values.Single(numeric.Round(values.Single(rasters.LinearToSrgb(numeric.Clamp(g, 0.0, 1.0)) * lv))) / lv))
+            b = rasters.SrgbToLinear(values.Single(values.Single(numeric.Round(values.Single(rasters.LinearToSrgb(numeric.Clamp(b, 0.0, 1.0)) * lv))) / lv))
+        }))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("find-edges", i18n.Tr("Find Edges"), i18n.Tr("Stylize"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Toggle("invert", i18n.Tr("Invert"), false))
+        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const orig = img.Copy()
+        const lum = samples.NewSingles(values.IntOfU64(img.PixelCount()))
+        var i u64 = 0
+        while i < values.UlongOfI32(lum.Size()) {
+            lum.Set(values.IntOfU64(i), rasters.LinearToSrgb(numeric.Clamp(Luma(orig.Data().At(values.IntOfU64(values.MulU64(i, 4))), orig.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))), orig.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))), 0.0, 1.0)))
+            i = values.AddU64(i, 1)
+        }
+        const inv = fx.Toggle("invert", t)
+        var y = 0
+        while y < img.Height() {
+            var x = 0
+            while x < img.Width() {
+                const gx = values.Single(lum.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(img.Width())), values.UlongOfI32(numeric.MinInt(x + 1, img.Width() - 1))))) - lum.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(img.Width())), values.UlongOfI32(numeric.MaxInt(x - 1, 0))))))
+                const gy = values.Single(lum.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(numeric.MinInt(y + 1, img.Height() - 1)), values.UlongOfI32(img.Width())), values.UlongOfI32(x)))) - lum.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(numeric.MaxInt(y - 1, 0)), values.UlongOfI32(img.Width())), values.UlongOfI32(x)))))
+                const e = values.Single(numeric.Min(1.0, values.Single(values.Single(numeric.Sqrt(values.Single(values.Single(gx * gx) + values.Single(gy * gy)))) * 2.0)))
+                const v = e if inv else values.Single(1.0 - e)
+                const lin = rasters.SrgbToLinear(v)
+                const o = img.Offset(x, y)
+                const a = orig.Data().At(values.IntOfU64(values.AddU64(o, 3)))
+                img.Data().Set(values.IntOfU64(o), values.Single(lin * a))
+                img.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(lin * a))
+                img.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(lin * a))
+                x += 1
+            }
+            y += 1
+        }
+        MixOriginal(img, orig, 1.0 - fx.Num("blend", t) / 100.0)
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("noise", i18n.Tr("Noise"), i18n.Tr("Noise & Grain"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Percent("amount", i18n.Tr("Amount of Noise"), 10.0).Range(0.0, 100.0))
+        discard g.AddProp(Toggle("color", i18n.Tr("Use Color Noise"), true))
+        discard g.AddProp(Toggle("animated", i18n.Tr("Animated"), true))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const amt = values.Single(fx.Num("amount", t) / 100.0)
+        const colour = fx.Toggle("color", t)
+        const frame = values.IntOfF64(ctx.CompTime() * ctx.Comp().Fps()) if fx.Toggle("animated", t) else 0
+        const img2 = img.Clone()
+        rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, colour, frame, amt) {
+            for y in range(s, e, 1) {
+                var x = 0
+                while x < img2.Width() {
+                    const o = img2.Offset(x, y)
+                    const a = img2.Data().At(values.IntOfU64(values.AddU64(o, 3)))
+                    if a <= 0.0 {
+                        x += 1
+                        continue
+                    }
+                    for c in range(0, 3, 1) {
+                        const n = values.Single(values.Single(Hash01(x, y * 3 + (c if colour else 0), frame * 7 + 1) - 0.5) * amt)
+                        const v = values.Single(rasters.LinearToSrgb(numeric.Clamp(values.Single(img2.Data().At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c)))) / a), 0.0, 1.0)) + n)
+                        img2.Data().Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))), values.Single(rasters.SrgbToLinear(numeric.Clamp(v, 0.0, 1.0)) * a))
+                    }
+                    x += 1
+                }
+            }
+        }), 8)
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("transform", i18n.Tr("Transform"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("anchor", i18n.Tr("Anchor Point"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Point("position", i18n.Tr("Position"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Vec("scale", i18n.Tr("Scale"), samples.DoublesOf([100.0, 100.0])))
+        discard g.AddProp(Scalar("skew", i18n.Tr("Skew"), 0.0).Range(-85.0, 85.0))
+        discard g.AddProp(Angle("skew-axis", i18n.Tr("Skew Axis"), 0.0))
+        discard g.AddProp(Angle("rotation", i18n.Tr("Rotation"), 0.0))
+        discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const m = ShapeRendererGroupMatrix(fx, t)
+        const toPx = Mat4Scaling(ctx.Buf().Scale(), ctx.Buf().Scale(), 1.0).Multiply(Mat4Translation(-ctx.Buf().X0(), -ctx.Buf().Y0(), 0.0))
+        const full = toPx.Multiply(m).Multiply(ctx.Buf().PixelToLayer())
+        const inv = full.Inverted()
+        if inv.IsNull() return
+        const src = ctx.Buf().Img()
+        const dst = rasters.NewFloatImage(src.Width(), src.Height())
+        const op = values.Single(fx.Num("opacity", t) / 100.0)
+        const dst2 = dst.Clone()
+        const inv2 = inv.Clone()
+        const src2 = src.Clone()
+        rasters.Range(dst.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($dst2, $inv2, $src2, op) {
+            for y in range(s, e, 1) {
+                var x = 0
+                while x < dst2.Width() {
+                    const p = inv2.TransformPoint(NewVec3(f64.From(x) + 0.5, f64.From(y) + 0.5, 0.0))
+                    var r = 0.0
+                    var g = 0.0
+                    var b = 0.0
+                    var a = 0.0
+                    SamplePremul(src2, p.X, p.Y, &r, &g, &b, &a)
+                    const o = dst2.Offset(x, y)
+                    dst2.Data().Set(values.IntOfU64(o), values.Single(r * op))
+                    dst2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g * op))
+                    dst2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b * op))
+                    dst2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(a * op))
+                    x += 1
+                }
+            }
+        }), 8)
+        ctx.Buf().SetImg(dst.Clone())
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("corner-pin", i18n.Tr("Corner Pin"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("upper-left", i18n.Tr("Upper Left"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Point("upper-right", i18n.Tr("Upper Right"), samples.DoublesOf([1920.0, 0.0])))
+        discard g.AddProp(Point("lower-left", i18n.Tr("Lower Left"), samples.DoublesOf([0.0, 1080.0])))
+        discard g.AddProp(Point("lower-right", i18n.Tr("Lower Right"), samples.DoublesOf([1920.0, 1080.0])))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const src = ctx.Buf().Img()
+        const w = ctx.Buf().WidthUnits()
+        const h = ctx.Buf().HeightUnits()
+        const from = samples.DoublesOf([ctx.Buf().X0(), ctx.Buf().Y0(), ctx.Buf().X0() + w, ctx.Buf().Y0(), ctx.Buf().X0(), ctx.Buf().Y0() + h, ctx.Buf().X0() + w, ctx.Buf().Y0() + h])
+        const ul = fx.Vec("upper-left", t)
+        const ur = fx.Vec("upper-right", t)
+        const ll = fx.Vec("lower-left", t)
+        const lr = fx.Vec("lower-right", t)
+        const to = samples.DoublesOf([ul.At(0), ul.At(1), ur.At(0), ur.At(1), ll.At(0), ll.At(1), lr.At(0), lr.At(1)])
+        const srcQ = samples.DoublesOf([from.At(0), from.At(1), from.At(2), from.At(3), from.At(6), from.At(7), from.At(4), from.At(5)])
+        const dstQ = samples.DoublesOf([to.At(0), to.At(1), to.At(2), to.At(3), to.At(6), to.At(7), to.At(4), to.At(5)])
+        const hm = HomographyFromQuads(dstQ, srcQ)
+        if hm.IsNull() return
+        const minx = values.NewRealVar(numeric.MaxReal())
+        const miny = values.NewRealVar(numeric.MaxReal())
+        var maxx = -numeric.MaxReal()
+        var maxy = -numeric.MaxReal()
+        for i in range(0, 4, 1) {
+            minx.Set(numeric.Min(minx.Get(), to.At(i * 2)))
+            maxx = numeric.Max(maxx, to.At(i * 2))
+            miny.Set(numeric.Min(miny.Get(), to.At(i * 2 + 1)))
+            maxy = numeric.Max(maxy, to.At(i * 2 + 1))
+        }
+        minx.Set(numeric.Min(minx.Get(), ctx.Buf().X0()))
+        miny.Set(numeric.Min(miny.Get(), ctx.Buf().Y0()))
+        maxx = numeric.Max(maxx, ctx.Buf().X0() + w)
+        maxy = numeric.Max(maxy, ctx.Buf().Y0() + h)
+        const sc = ctx.Buf().Scale()
+        const nw = numeric.MinInt(8192, values.IntOfF64(numeric.Ceil((maxx - minx.Get()) * sc)))
+        const nh = numeric.MinInt(8192, values.IntOfF64(numeric.Ceil((maxy - miny.Get()) * sc)))
+        const dst = rasters.NewFloatImage(nw, nh)
+        const minx2 = minx.Clone()
+        const miny2 = miny.Clone()
+        const hm2 = hm.Clone()
+        const src2 = src.Clone()
+        const ctx2 = ctx.Clone()
+        const dst2 = dst.Clone()
+        rasters.Range(nh, rasters.NewRangeFunc(fn(s i32, e i32) void capture(nw, $minx2, sc, $miny2, $hm2, $src2, $ctx2, $dst2) {
+            for y in range(s, e, 1) {
+                for x in range(0, nw, 1) {
+                    const lx = minx2.Get() + (f64.From(x) + 0.5) / sc
+                    const ly = miny2.Get() + (f64.From(y) + 0.5) / sc
+                    var ux = 0.0
+                    var uy = 0.0
+                    hm2.Apply(lx, ly, &ux, &uy)
+                    var r = 0.0
+                    var g = 0.0
+                    var b = 0.0
+                    var a = 0.0
+                    SamplePremul(src2, (ux - ctx2.Buf().X0()) * sc, (uy - ctx2.Buf().Y0()) * sc, &r, &g, &b, &a)
+                    const o = dst2.Offset(x, y)
+                    dst2.Data().Set(values.IntOfU64(o), r)
+                    dst2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                    dst2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                    dst2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                }
+            }
+        }), 8)
+        ctx.SetBuf(NewLayerBuffer(dst, minx.Get(), miny.Get(), sc))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("set-matte", i18n.Tr("Set Matte"), i18n.Tr("Channel"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(LayerRef("layer", i18n.Tr("Take Matte From Layer")))
+        discard g.AddProp(Choice("channel", i18n.Tr("Use For Matte"), cells.TextsOf([i18n.Tr("Alpha Channel"), i18n.Tr("Luminance"), i18n.Tr("Red"), i18n.Tr("Green"), i18n.Tr("Blue")]), 0))
+        discard g.AddProp(Toggle("invert", i18n.Tr("Invert Matte"), false))
+        discard g.AddProp(Toggle("premultiply", i18n.Tr("Premultiply Matte Layer"), true))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const other = ctx.LayerParam(fx, "layer")
+        if other.IsNull() return
+        const m = ctx.OtherLayerInBuffer(other, true)
+        const ch = fx.Choice("channel", t)
+        const inv = fx.Toggle("invert", t)
+        const img = ctx.Buf().Img()
+        const n = img.PixelCount()
+        var i u64 = 0
+        while i < n {
+            const a = m.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+            var v = 0.0
+            if ch == 1 {
+                v = numeric.Clamp(Luma(m.Data().At(values.IntOfU64(values.MulU64(i, 4))), m.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))), m.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))), 0.0, 1.0) if a > 0.0 else 0.0
+            }
+            if ch == 2 {
+                v = m.Data().At(values.IntOfU64(values.MulU64(i, 4)))
+            }
+            if ch == 3 {
+                v = m.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)))
+            }
+            if ch == 4 {
+                v = m.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))
+            }
+            if ch != 1 && ch != 2 && ch != 3 && ch != 4 {
+                v = a
+            }
+            if inv {
+                v = values.Single(1.0 - v)
+            }
+            for c in range(0, 4, 1) {
+                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * numeric.Clamp(v, 0.0, 1.0)))
+            }
+            i = values.AddU64(i, 1)
+        }
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("simple-choker", i18n.Tr("Simple Choker"), i18n.Tr("Matte"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("choke", i18n.Tr("Choke Matte"), 0.0).Range(-100.0, 100.0).UiRange(-20.0, 20.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const choke = ctx.Px(fx.Num("choke", t))
+        if numeric.Abs(choke) < 0.01 return
+        const mask = samples.NewSingles(values.IntOfU64(img.PixelCount()))
+        var i u64 = 0
+        while i < values.UlongOfI32(mask.Size()) {
+            mask.Set(values.IntOfU64(i), img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))))
+            i = values.AddU64(i, 1)
+        }
+        const sd = SignedDistance(mask, img.Width(), img.Height())
+        var i2 u64 = 0
+        while i2 < values.UlongOfI32(mask.Size()) {
+            const a = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3)))
+            var na = numeric.Clamp(values.Single(values.Single(sd.At(values.IntOfU64(i2)) - choke) + 0.5), 0.0, 1.0)
+            if choke < 0.0 {
+                na = values.Single(numeric.Max(a, na))
+            } else {
+                na = values.Single(numeric.Min(a, na))
+            }
+            const k = values.Single(na / a) if a > 9.999999974752427e-07 else 0.0
+            for c in range(0, 3, 1) {
+                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c))), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c)))) * k))
+            }
+            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3)), na)
+            i2 = values.AddU64(i2, 1)
+        }
+    }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
+        numeric.Max(0.0, -fx.Num("choke", t))
+    })))
+}
+
+fn RepeatEdgesBlur(img rasters.FloatImage, sx f64, sy f64) void {
+    const pad = values.IntOfF64(numeric.Ceil(numeric.Max(sx, sy) * 3.0)) + 1
+    const big = rasters.NewFloatImage(img.Width() + pad * 2, img.Height() + pad * 2)
+    var y = 0
+    while y < big.Height() {
+        var x = 0
+        while x < big.Width() {
+            const s = img.Offset(numeric.ClampInt(x - pad, 0, img.Width() - 1), numeric.ClampInt(y - pad, 0, img.Height() - 1))
+            const d = big.Offset(x, y)
+            for c in range(0, 4, 1) {
+                big.Data().Set(values.IntOfU64(values.AddU64(d, values.UlongOfI32(c))), img.Data().At(values.IntOfU64(values.AddU64(s, values.UlongOfI32(c)))))
+            }
+            x += 1
+        }
+        y += 1
+    }
+    Gaussian(big, sx, sy)
+    var y2 = 0
+    while y2 < img.Height() {
+        img.Data().Set(values.IntOfU64(img.Offset(0, y2)), big.Data().At(values.IntOfU64(big.Offset(pad, y2 + pad))))
+        y2 += 1
+    }
+}

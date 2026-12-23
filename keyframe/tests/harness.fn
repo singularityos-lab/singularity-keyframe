@@ -1,0 +1,67 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+@threadlocal
+var failuresKept i32 = 0
+
+fn Failures() i32 { failuresKept.With(fn(value i32) i32 { value }) }
+
+fn SetFailures(fresh i32) void {
+    failuresKept.Edit(fn(&value i32) void capture(fresh) { value = fresh })
+}
+
+fn Check(cond bool, what String) void {
+    if !cond {
+        values.PrintError("FAIL: " + what + "\n")
+        SetFailures(Failures() + 1)
+        return
+    }
+    values.Print("ok " + what + "\n")
+}
+
+fn Near(a f64, b f64, eps f64) bool {
+    return numeric.Abs(a - b) <= eps
+}
+
+fn Fixtures() String {
+    return cells.Or(values.EnvironmentText("KEYFRAME_FIXTURES"), "../legacy/tests/data")
+}
+
+fn TmpDir() String {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.MakeTemporaryFolder("keyframe-test-XXXXXX") else fault {
+            failure = .Some(fault)
+            break
+        }
+        return strings.Copy(got)
+    }
+    match failure {
+        Some(e): {
+            return values.TemporaryDirectory()
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn OutDir() String {
+    const d = values.EnvironmentText("KEYFRAME_TEST_OUT")
+    return cells.OrEmpty(cells.CopyOption(d) if !d.IsNone() && !cells.IsText(d, "") else .Some(TmpDir()))
+}
+
+/// Runs a media description to its end; false when it fails.
+fn RunGraph(description String) bool {
+    const graph = MediaGraphParse(description)
+    if graph.IsNull() { return false }
+    discard graph.Play()
+    const ended = graph.Finish(60)
+    graph.Stop()
+    ended && graph.Error() == ""
+}

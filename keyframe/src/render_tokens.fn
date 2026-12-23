@@ -1,0 +1,288 @@
+package keyframe
+
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.jsondoc
+import sinty.numeric
+import sinty.samples
+import sinty.values
+import std.format
+import std.text as strings
+
+struct tokenCurveData {
+    name String
+    x1 f64
+    y1 f64
+    x2 f64
+    y2 f64
+    durationMs u32
+    curveToken String
+    durationToken String
+}
+
+struct TokenCurve implements cells.Handle<TokenCurve> {
+    cell cells.Cell<tokenCurveData>
+
+    fn Clone(self) TokenCurve { TokenCurve { cell = self.cell.Clone() } }
+
+    fn Same(self, other TokenCurve) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data tokenCurveData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data tokenCurveData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn X1(self) f64 { cells.Read(self.cell, fn(data tokenCurveData) f64 { data.x1 }) }
+
+    fn SetX1(self, value f64) void { self.cell.Edit(fn(&data tokenCurveData) void capture(value) { data.x1 = value }) }
+
+    fn Y1(self) f64 { cells.Read(self.cell, fn(data tokenCurveData) f64 { data.y1 }) }
+
+    fn SetY1(self, value f64) void { self.cell.Edit(fn(&data tokenCurveData) void capture(value) { data.y1 = value }) }
+
+    fn X2(self) f64 { cells.Read(self.cell, fn(data tokenCurveData) f64 { data.x2 }) }
+
+    fn SetX2(self, value f64) void { self.cell.Edit(fn(&data tokenCurveData) void capture(value) { data.x2 = value }) }
+
+    fn Y2(self) f64 { cells.Read(self.cell, fn(data tokenCurveData) f64 { data.y2 }) }
+
+    fn SetY2(self, value f64) void { self.cell.Edit(fn(&data tokenCurveData) void capture(value) { data.y2 = value }) }
+
+    fn DurationMs(self) u32 { cells.Read(self.cell, fn(data tokenCurveData) u32 { data.durationMs }) }
+
+    fn SetDurationMs(self, value u32) void { self.cell.Edit(fn(&data tokenCurveData) void capture(value) { data.durationMs = value }) }
+
+    fn CurveToken(self) String { cells.Read(self.cell, fn(data tokenCurveData) String { strings.Copy(data.curveToken) }) }
+
+    fn SetCurveToken(self, value String) void { self.cell.Edit(fn(&data tokenCurveData) void capture(value) { data.curveToken = strings.Copy(value) }) }
+
+    fn DurationToken(self) String { cells.Read(self.cell, fn(data tokenCurveData) String { strings.Copy(data.durationToken) }) }
+
+    fn SetDurationToken(self, value String) void { self.cell.Edit(fn(&data tokenCurveData) void capture(value) { data.durationToken = strings.Copy(value) }) }
+
+    fn IsLinear(self) bool {
+        return numeric.Abs(self.X1() - self.Y1()) < 1e-6 && numeric.Abs(self.X2() - self.Y2()) < 1e-6
+    }
+
+    fn Css(self) String {
+        if self.IsLinear() return "linear"
+        return "cubic-bezier(" + Fmt(self.X1()) + ", " + Fmt(self.Y1()) + ", " + Fmt(self.X2()) + ", " + Fmt(self.Y2()) + ")"
+    }
+}
+
+fn NoTokenCurve() TokenCurve { TokenCurve { cell = cells.NullCell<tokenCurveData>() } }
+
+fn tokenCurveFields() tokenCurveData {
+
+    tokenCurveData {
+        name = ""
+        x1 = 0.0
+        y1 = 0.0
+        x2 = 0.0
+        y2 = 0.0
+        durationMs = 0
+        curveToken = ""
+        durationToken = ""
+    }
+}
+
+fn freshTokenCurve() TokenCurve {
+
+    TokenCurve { cell = cells.NewCell(tokenCurveFields()) }
+}
+
+fn NewTokenCurve(name String, x1 f64, y1 f64, x2 f64, y2 f64, durationMs u32) TokenCurve {
+    const made = freshTokenCurve()
+    made.SetName(strings.Copy(name))
+    made.SetX1(x1)
+    made.SetY1(y1)
+    made.SetX2(x2)
+    made.SetY2(y2)
+    made.SetDurationMs(durationMs)
+    made
+}
+
+fn Fmt(d f64) String {
+    var s = values.Fixed(d, 3)
+    while strings.Contains(s, ".") && (strings.EndsWith(s, "0") || strings.EndsWith(s, ".")) {
+        s = cells.Substring(s, 0, cells.Length(s) - 1)
+    }
+    return "0" if s == "-0" else strings.Copy(s)
+}
+
+fn MatchCurve(x1 f64, y1 f64, x2 f64, y2 f64, tolerance f64) String {
+    for c in [sinty.Curve.Linear, sinty.Curve.Standard, sinty.Curve.Enter, sinty.Curve.Exit, sinty.Curve.Emphasized] {
+        var a = 0.0
+        var b = 0.0
+        var cc = 0.0
+        var d = 0.0
+        const found = sinty.CurvePoints(c)
+        a = found.X1
+        b = found.Y1
+        cc = found.X2
+        d = found.Y2
+        if numeric.Abs(a - x1) <= tolerance && numeric.Abs(b - y1) <= tolerance && numeric.Abs(cc - x2) <= tolerance && numeric.Abs(d - y2) <= tolerance return sinty.CurveCssName(c)
+    }
+    return ""
+}
+
+fn MatchDuration(ms u32) String {
+    for d in [sinty.Duration.Instant, sinty.Duration.Micro, sinty.Duration.Small, sinty.Duration.Medium, sinty.Duration.Large, sinty.Duration.Page, sinty.Duration.Scene] {
+        const v = sinty.DurationMs(d)
+        if v == 0 {
+            if ms == 0 return sinty.DurationCssName(d)
+            continue
+        }
+        if f64.From(values.SubU32(ms, v) if ms > v else values.SubU32(v, ms)) <= f64.From(v) * 0.1 return sinty.DurationCssName(d)
+    }
+    return ""
+}
+
+fn ExportProperty(p Property, baseName String) cells.List<TokenCurve> {
+    const r = cells.Handles<TokenCurve>()
+    if p.Keys().Size() < 2 return r
+    const times = p.EffectiveTimes()
+    var s = 0
+    while s < p.Keys().Size() - 1 {
+        var x1 = 0.0
+        var y1 = 0.0
+        var x2 = 0.0
+        var y2 = 0.0
+        if p.Keys().At(s).OutInterp() == Interp.Hold {
+            s += 1
+            continue
+        }
+        p.SegmentEase(s, times, &x1, &y1, &x2, &y2)
+        const ms = values.UintOfF64(numeric.Round((times.At(s + 1) - times.At(s)) * 1000.0))
+        const tc = NewTokenCurve(baseName + "-" + format.I32(s + 1) if p.Keys().Size() > 2 else strings.Copy(baseName), x1, y1, x2, y2, ms)
+        tc.SetCurveToken(MatchCurve(x1, y1, x2, y2, 0.02))
+        tc.SetDurationToken(MatchDuration(ms))
+        r.Add(tc.Clone())
+        s += 1
+    }
+    return r
+}
+
+fn ToJson(list cells.List<TokenCurve>) String {
+    const b = jsondoc.NewBuilder()
+    b.BeginObject()
+    b.SetMemberName("format")
+    b.AddStringValue("singularity-motion-tokens")
+    b.SetMemberName("version")
+    b.AddIntValue(1)
+    b.SetMemberName("tokens")
+    b.BeginArray()
+    for t in list.Items() {
+        b.BeginObject()
+        b.SetMemberName("name")
+        b.AddStringValue(t.Name())
+        b.SetMemberName("bezier")
+        AddArray(b, samples.DoublesOf([t.X1(), t.Y1(), t.X2(), t.Y2()]))
+        b.SetMemberName("durationMs")
+        b.AddIntValue(i64.From(t.DurationMs()))
+        if t.CurveToken() != "" {
+            b.SetMemberName("curve")
+            b.AddStringValue(t.CurveToken())
+        }
+        if t.DurationToken() != "" {
+            b.SetMemberName("duration")
+            b.AddStringValue(t.DurationToken())
+        }
+        b.SetMemberName("css")
+        b.AddStringValue(t.Css())
+        b.EndObject()
+    }
+    b.EndArray()
+    b.EndObject()
+    return ToString(b.GetRoot(), true)
+}
+
+fn ToCss(list cells.List<TokenCurve>) String {
+    const sb = cells.NewWriterWith(":root {\n")
+    for t in list.Items() {
+        const easing = "var(--motion-curve-" + t.CurveToken() + ", " + t.Css() + ")" if t.CurveToken() != "" else t.Css()
+        const dur = "var(--motion-duration-" + t.DurationToken() + ", " + format.U32(t.DurationMs()) + "ms)" if t.DurationToken() != "" else format.U32(t.DurationMs()) + "ms"
+        sb.Append("  --keyframe-" + t.Name() + "-easing: " + easing + ";\n")
+        sb.Append("  --keyframe-" + t.Name() + "-duration: " + dur + ";\n")
+    }
+    sb.Append("}\n")
+    return sb.Text()
+}
+
+fn EnumName(cssName String) String {
+    return values.Replaced(values.Up(cssName), "-", "_")
+}
+
+fn ToVala(list cells.List<TokenCurve>) String {
+    const sb = cells.NewWriter()
+    for t in list.Items() {
+        const varName = values.Replaced(t.Name(), "-", "_")
+        const dur = "Singularity.Motion.Duration." + EnumName(t.DurationToken()) + ".ms ()" if t.DurationToken() != "" else format.U32(t.DurationMs())
+        if t.CurveToken() != "" {
+            sb.Append("var " + varName + " = new Singularity.Animation.TimedAnimation.with_curve (widget, from, to, " + dur + ", Singularity.Motion.Curve." + EnumName(t.CurveToken()) + ");\n")
+        } else {
+            sb.Append("var " + varName + " = new Singularity.Animation.TimedAnimation (widget, from, to, " + dur + ");\n")
+            sb.Append(varName + ".set_bezier (" + Fmt(t.X1()) + ", " + Fmt(t.Y1()) + ", " + Fmt(t.X2()) + ", " + Fmt(t.Y2()) + ");\n")
+        }
+    }
+    return sb.Text()
+}
+
+fn Presets() cells.List<TokenCurve> {
+    const r = cells.Handles<TokenCurve>()
+    for c in [sinty.Curve.Linear, sinty.Curve.Standard, sinty.Curve.Enter, sinty.Curve.Exit, sinty.Curve.Emphasized] {
+        var a = 0.0
+        var b = 0.0
+        var cc = 0.0
+        var d = 0.0
+        const found = sinty.CurvePoints(c)
+        a = found.X1
+        b = found.Y1
+        cc = found.X2
+        d = found.Y2
+        const t = NewTokenCurve(sinty.CurveCssName(c), a, b, cc, d, sinty.DurationMs(sinty.Duration.Medium))
+        t.SetCurveToken(sinty.CurveCssName(c))
+        t.SetDurationToken("medium")
+        r.Add(t.Clone())
+    }
+    return r
+}
+
+fn ApplyPreset(from Keyframe, to Keyframe, c TokenCurve) void {
+    if c.IsLinear() {
+        from.SetOutInterp(Interp.Linear)
+        to.SetInInterp(Interp.Linear)
+        return
+    }
+    from.SetOutInterp(Interp.Bezier)
+    from.SetEaseOutX(c.X1())
+    from.SetEaseOutY(c.Y1())
+    from.SetAutoBezier(false)
+    to.SetInInterp(Interp.Bezier)
+    to.SetEaseInX(c.X2())
+    to.SetEaseInY(c.Y2())
+    to.SetAutoBezier(false)
+}
+
+fn ParseJson(text String) Result<cells.List<TokenCurve>, values.Fault> {
+    const r = cells.Handles<TokenCurve>()
+    const got = JsonUtilParse(text) else fault { return .Err(fault) }
+    const root = got.GetObject()
+    if JsonUtilStr(root, "format", "") != "singularity-motion-tokens" {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", i18n.Tr("Not a motion tokens file")))
+    }
+    for e in root.GetArrayMember("tokens").GetElements().Items() {
+        const o = e.GetObject()
+        const bz = Array(o, "bezier", samples.DoublesOf([0.0, 0.0, 1.0, 1.0]))
+        if bz.Size() < 4 continue
+        const t = NewTokenCurve(JsonUtilStr(o, "name", "token"), bz.At(0), bz.At(1), bz.At(2), bz.At(3), values.UintOfF64(JsonUtilNum(o, "durationMs", 0.0)))
+        t.SetCurveToken(JsonUtilStr(o, "curve", ""))
+        t.SetDurationToken(JsonUtilStr(o, "duration", ""))
+        r.Add(t.Clone())
+    }
+    return .Ok(r)
+}

@@ -1,0 +1,1329 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.shapes
+import sinty.values
+import std.format
+
+struct renderSettingsData {
+    downsample i32
+    roi bool
+    roiX f64
+    roiY f64
+    roiW f64
+    roiH f64
+    motionBlur bool
+    useCache bool
+    includeGuides bool
+    lights bool
+}
+
+struct RenderSettings implements cells.Handle<RenderSettings> {
+    cell cells.Cell<renderSettingsData>
+
+    fn Clone(self) RenderSettings { RenderSettings { cell = self.cell.Clone() } }
+
+    fn Same(self, other RenderSettings) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Downsample(self) i32 { cells.Read(self.cell, fn(data renderSettingsData) i32 { data.downsample }) }
+
+    fn SetDownsample(self, value i32) void { self.cell.Edit(fn(&data renderSettingsData) void capture(value) { data.downsample = value }) }
+
+    fn Roi(self) bool { cells.Read(self.cell, fn(data renderSettingsData) bool { data.roi }) }
+
+    fn SetRoi(self, value bool) void { self.cell.Edit(fn(&data renderSettingsData) void capture(value) { data.roi = value }) }
+
+    fn RoiX(self) f64 { cells.Read(self.cell, fn(data renderSettingsData) f64 { data.roiX }) }
+
+    fn SetRoiX(self, value f64) void { self.cell.Edit(fn(&data renderSettingsData) void capture(value) { data.roiX = value }) }
+
+    fn RoiY(self) f64 { cells.Read(self.cell, fn(data renderSettingsData) f64 { data.roiY }) }
+
+    fn SetRoiY(self, value f64) void { self.cell.Edit(fn(&data renderSettingsData) void capture(value) { data.roiY = value }) }
+
+    fn RoiW(self) f64 { cells.Read(self.cell, fn(data renderSettingsData) f64 { data.roiW }) }
+
+    fn SetRoiW(self, value f64) void { self.cell.Edit(fn(&data renderSettingsData) void capture(value) { data.roiW = value }) }
+
+    fn RoiH(self) f64 { cells.Read(self.cell, fn(data renderSettingsData) f64 { data.roiH }) }
+
+    fn SetRoiH(self, value f64) void { self.cell.Edit(fn(&data renderSettingsData) void capture(value) { data.roiH = value }) }
+
+    fn MotionBlur(self) bool { cells.Read(self.cell, fn(data renderSettingsData) bool { data.motionBlur }) }
+
+    fn SetMotionBlur(self, value bool) void { self.cell.Edit(fn(&data renderSettingsData) void capture(value) { data.motionBlur = value }) }
+
+    fn UseCache(self) bool { cells.Read(self.cell, fn(data renderSettingsData) bool { data.useCache }) }
+
+    fn SetUseCache(self, value bool) void { self.cell.Edit(fn(&data renderSettingsData) void capture(value) { data.useCache = value }) }
+
+    fn IncludeGuides(self) bool { cells.Read(self.cell, fn(data renderSettingsData) bool { data.includeGuides }) }
+
+    fn SetIncludeGuides(self, value bool) void { self.cell.Edit(fn(&data renderSettingsData) void capture(value) { data.includeGuides = value }) }
+
+    fn Lights(self) bool { cells.Read(self.cell, fn(data renderSettingsData) bool { data.lights }) }
+
+    fn SetLights(self, value bool) void { self.cell.Edit(fn(&data renderSettingsData) void capture(value) { data.lights = value }) }
+
+    fn Copy(self) RenderSettings {
+        const r = NewRenderSettings()
+        r.SetDownsample(self.Downsample())
+        r.SetRoi(self.Roi())
+        r.SetRoiX(self.RoiX())
+        r.SetRoiY(self.RoiY())
+        r.SetRoiW(self.RoiW())
+        r.SetRoiH(self.RoiH())
+        r.SetMotionBlur(self.MotionBlur())
+        r.SetUseCache(self.UseCache())
+        r.SetIncludeGuides(self.IncludeGuides())
+        r.SetLights(self.Lights())
+        return r
+    }
+
+    fn Key(self) String {
+        if !self.Roi() {
+            return format.I32(self.Downsample()) + "|" + format.I32(1 if self.MotionBlur() else 0) + "|" + format.I32(1 if self.IncludeGuides() else 0)
+        }
+        return format.I32(self.Downsample()) + "|" + format.I32(1 if self.MotionBlur() else 0) + "|" + format.I32(1 if self.IncludeGuides() else 0) + "|" + values.Fixed(self.RoiX(), 1) + "," + values.Fixed(self.RoiY(), 1) + "," + values.Fixed(self.RoiW(), 1) + "," + values.Fixed(self.RoiH(), 1)
+    }
+}
+
+fn NoRenderSettings() RenderSettings { RenderSettings { cell = cells.NullCell<renderSettingsData>() } }
+
+fn renderSettingsFields() renderSettingsData {
+
+    renderSettingsData {
+        downsample = 1
+        roi = false
+        roiX = 0.0
+        roiY = 0.0
+        roiW = 0.0
+        roiH = 0.0
+        motionBlur = true
+        useCache = true
+        includeGuides = false
+        lights = true
+    }
+}
+
+fn freshRenderSettings() RenderSettings {
+
+    RenderSettings { cell = cells.NewCell(renderSettingsFields()) }
+}
+
+fn NewRenderSettings() RenderSettings {
+    const made = freshRenderSettings()
+    made
+}
+
+struct cameraInfoData {
+    viewValue Mat4
+    zoom f64
+    position Vec3
+    dof bool
+    focus f64
+    aperture f64
+    blurLevel f64
+}
+
+struct CameraInfo implements cells.Handle<CameraInfo> {
+    cell cells.Cell<cameraInfoData>
+
+    fn Clone(self) CameraInfo { CameraInfo { cell = self.cell.Clone() } }
+
+    fn Same(self, other CameraInfo) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn View(self) Mat4 { cells.Read(self.cell, fn(data cameraInfoData) Mat4 { data.viewValue.Clone() }) }
+
+    fn SetView(self, value Mat4) void { self.cell.Edit(fn(&data cameraInfoData) void capture(value) { data.viewValue = value.Clone() }) }
+
+    fn Zoom(self) f64 { cells.Read(self.cell, fn(data cameraInfoData) f64 { data.zoom }) }
+
+    fn SetZoom(self, value f64) void { self.cell.Edit(fn(&data cameraInfoData) void capture(value) { data.zoom = value }) }
+
+    fn Position(self) Vec3 { cells.Read(self.cell, fn(data cameraInfoData) Vec3 { data.position }) }
+
+    fn SetPosition(self, value Vec3) void { self.cell.Edit(fn(&data cameraInfoData) void capture(value) { data.position = value }) }
+
+    fn Dof(self) bool { cells.Read(self.cell, fn(data cameraInfoData) bool { data.dof }) }
+
+    fn SetDof(self, value bool) void { self.cell.Edit(fn(&data cameraInfoData) void capture(value) { data.dof = value }) }
+
+    fn Focus(self) f64 { cells.Read(self.cell, fn(data cameraInfoData) f64 { data.focus }) }
+
+    fn SetFocus(self, value f64) void { self.cell.Edit(fn(&data cameraInfoData) void capture(value) { data.focus = value }) }
+
+    fn Aperture(self) f64 { cells.Read(self.cell, fn(data cameraInfoData) f64 { data.aperture }) }
+
+    fn SetAperture(self, value f64) void { self.cell.Edit(fn(&data cameraInfoData) void capture(value) { data.aperture = value }) }
+
+    fn BlurLevel(self) f64 { cells.Read(self.cell, fn(data cameraInfoData) f64 { data.blurLevel }) }
+
+    fn SetBlurLevel(self, value f64) void { self.cell.Edit(fn(&data cameraInfoData) void capture(value) { data.blurLevel = value }) }
+}
+
+fn NoCameraInfo() CameraInfo { CameraInfo { cell = cells.NullCell<cameraInfoData>() } }
+
+fn cameraInfoFields() cameraInfoData {
+
+    cameraInfoData {
+        viewValue = NoMat4()
+        zoom = 0.0
+        position = ZeroVec3()
+        dof = false
+        focus = 0.0
+        aperture = 0.0
+        blurLevel = 1.0
+    }
+}
+
+fn freshCameraInfo() CameraInfo {
+
+    CameraInfo { cell = cells.NewCell(cameraInfoFields()) }
+}
+
+fn NewCameraInfo() CameraInfo {
+    const made = freshCameraInfo()
+    made
+}
+
+struct lightInfoData {
+    typeValue LightType
+    position Vec3
+    direction Vec3
+    r f64
+    g f64
+    b f64
+    cone f64
+    feather f64
+    falloff i32
+    radius f64
+    falloffDistance f64
+}
+
+struct LightInfo implements cells.Handle<LightInfo> {
+    cell cells.Cell<lightInfoData>
+
+    fn Clone(self) LightInfo { LightInfo { cell = self.cell.Clone() } }
+
+    fn Same(self, other LightInfo) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Type(self) LightType { cells.Read(self.cell, fn(data lightInfoData) LightType { data.typeValue }) }
+
+    fn SetType(self, value LightType) void { self.cell.Edit(fn(&data lightInfoData) void capture(value) { data.typeValue = value }) }
+
+    fn Position(self) Vec3 { cells.Read(self.cell, fn(data lightInfoData) Vec3 { data.position }) }
+
+    fn SetPosition(self, value Vec3) void { self.cell.Edit(fn(&data lightInfoData) void capture(value) { data.position = value }) }
+
+    fn Direction(self) Vec3 { cells.Read(self.cell, fn(data lightInfoData) Vec3 { data.direction }) }
+
+    fn SetDirection(self, value Vec3) void { self.cell.Edit(fn(&data lightInfoData) void capture(value) { data.direction = value }) }
+
+    fn R(self) f64 { cells.Read(self.cell, fn(data lightInfoData) f64 { data.r }) }
+
+    fn SetR(self, value f64) void { self.cell.Edit(fn(&data lightInfoData) void capture(value) { data.r = value }) }
+
+    fn G(self) f64 { cells.Read(self.cell, fn(data lightInfoData) f64 { data.g }) }
+
+    fn SetG(self, value f64) void { self.cell.Edit(fn(&data lightInfoData) void capture(value) { data.g = value }) }
+
+    fn B(self) f64 { cells.Read(self.cell, fn(data lightInfoData) f64 { data.b }) }
+
+    fn SetB(self, value f64) void { self.cell.Edit(fn(&data lightInfoData) void capture(value) { data.b = value }) }
+
+    fn Cone(self) f64 { cells.Read(self.cell, fn(data lightInfoData) f64 { data.cone }) }
+
+    fn SetCone(self, value f64) void { self.cell.Edit(fn(&data lightInfoData) void capture(value) { data.cone = value }) }
+
+    fn Feather(self) f64 { cells.Read(self.cell, fn(data lightInfoData) f64 { data.feather }) }
+
+    fn SetFeather(self, value f64) void { self.cell.Edit(fn(&data lightInfoData) void capture(value) { data.feather = value }) }
+
+    fn Falloff(self) i32 { cells.Read(self.cell, fn(data lightInfoData) i32 { data.falloff }) }
+
+    fn SetFalloff(self, value i32) void { self.cell.Edit(fn(&data lightInfoData) void capture(value) { data.falloff = value }) }
+
+    fn Radius(self) f64 { cells.Read(self.cell, fn(data lightInfoData) f64 { data.radius }) }
+
+    fn SetRadius(self, value f64) void { self.cell.Edit(fn(&data lightInfoData) void capture(value) { data.radius = value }) }
+
+    fn FalloffDistance(self) f64 { cells.Read(self.cell, fn(data lightInfoData) f64 { data.falloffDistance }) }
+
+    fn SetFalloffDistance(self, value f64) void { self.cell.Edit(fn(&data lightInfoData) void capture(value) { data.falloffDistance = value }) }
+}
+
+fn NoLightInfo() LightInfo { LightInfo { cell = cells.NullCell<lightInfoData>() } }
+
+fn lightInfoFields() lightInfoData {
+
+    lightInfoData {
+        typeValue = LightType.Parallel
+        position = ZeroVec3()
+        direction = ZeroVec3()
+        r = 0.0
+        g = 0.0
+        b = 0.0
+        cone = 0.0
+        feather = 0.0
+        falloff = 0
+        radius = 0.0
+        falloffDistance = 0.0
+    }
+}
+
+fn freshLightInfo() LightInfo {
+
+    LightInfo { cell = cells.NewCell(lightInfoFields()) }
+}
+
+fn NewLightInfo() LightInfo {
+    const made = freshLightInfo()
+    made
+}
+
+struct vectorDrawData {
+    run fn(LayerBuffer) void
+}
+
+struct VectorDraw implements cells.Handle<VectorDraw> {
+    cell cells.Cell<vectorDrawData>
+
+    fn Clone(self) VectorDraw { VectorDraw { cell = self.cell.Clone() } }
+
+    fn Same(self, other VectorDraw) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, buf LayerBuffer) void { self.cell.With(fn(data vectorDrawData) void capture(buf) { runVectorDraw(data.run, buf) }) }
+}
+
+fn NoVectorDraw() VectorDraw { VectorDraw { cell = cells.NullCell<vectorDrawData>() } }
+
+fn NewVectorDraw($run fn(LayerBuffer) void) VectorDraw { VectorDraw { cell = cells.NewCell<vectorDrawData>(vectorDrawData { run = run }) } }
+
+fn runVectorDraw(call fn(LayerBuffer) void, buf LayerBuffer) void { call(buf) }
+
+struct keyframeRendererData {
+    project Project
+    media MediaPool
+    cache FrameCache
+    depthLimit i32
+}
+
+struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
+    cell cells.Cell<keyframeRendererData>
+
+    fn Clone(self) KeyframeRenderer { KeyframeRenderer { cell = self.cell.Clone() } }
+
+    fn Same(self, other KeyframeRenderer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Project(self) Project { cells.Read(self.cell, fn(data keyframeRendererData) Project { data.project.Clone() }) }
+
+    fn SetProject(self, value Project) void { self.cell.Edit(fn(&data keyframeRendererData) void capture(value) { data.project = value.Clone() }) }
+
+    fn Media(self) MediaPool { cells.Read(self.cell, fn(data keyframeRendererData) MediaPool { data.media.Clone() }) }
+
+    fn SetMedia(self, value MediaPool) void { self.cell.Edit(fn(&data keyframeRendererData) void capture(value) { data.media = value.Clone() }) }
+
+    fn Cache(self) FrameCache { cells.Read(self.cell, fn(data keyframeRendererData) FrameCache { data.cache.Clone() }) }
+
+    fn SetCache(self, value FrameCache) void { self.cell.Edit(fn(&data keyframeRendererData) void capture(value) { data.cache = value.Clone() }) }
+
+    fn DepthLimit(self) i32 { cells.Read(self.cell, fn(data keyframeRendererData) i32 { data.depthLimit }) }
+
+    fn SetDepthLimit(self, value i32) void { self.cell.Edit(fn(&data keyframeRendererData) void capture(value) { data.depthLimit = value }) }
+
+    fn CanvasWidth(self, comp Composition, s RenderSettings) i32 {
+        const w = s.RoiW() if s.Roi() else f64.From(comp.Width())
+        return numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(w / f64.From(numeric.MaxInt(1, s.Downsample())))))
+    }
+
+    fn CanvasHeight(self, comp Composition, s RenderSettings) i32 {
+        const h = s.RoiH() if s.Roi() else f64.From(comp.Height())
+        return numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(h / f64.From(numeric.MaxInt(1, s.Downsample())))))
+    }
+
+    fn CanvasMatrix(self, s RenderSettings) Mat4 {
+        const ds = f64.From(numeric.MaxInt(1, s.Downsample()))
+        var m = Mat4Scaling(1.0 / ds, 1.0 / ds, 1.0)
+        if s.Roi() {
+            m = m.Multiply(Mat4Translation(-s.RoiX(), -s.RoiY(), 0.0))
+        }
+        return m
+    }
+
+    fn Render(self, comp Composition, t f64, s RenderSettings) rasters.FloatImage {
+        const r = self.RenderComp(comp, t, s, 0)
+        return r
+    }
+
+    fn RenderComp(self, comp Composition, t f64, s RenderSettings, depth i32) rasters.FloatImage {
+        const w = self.CanvasWidth(comp, s)
+        const h = self.CanvasHeight(comp, s)
+        if depth > self.DepthLimit() return rasters.NewFloatImage(w, h)
+        const onFrame = numeric.Abs(t * comp.Fps() - numeric.Round(t * comp.Fps())) < 1e-4
+        if s.UseCache() && onFrame {
+            const hit = self.Cache().Lookup(comp.base.IdValue(), values.IntOfF64(numeric.Round(t * comp.Fps())), s.Key())
+            if !hit.IsNull() return hit
+        }
+        const canvas = rasters.NewFloatImage(w, h)
+        const cam = self.CameraInfo(comp, t, s)
+        const lights = self.LightInfos(comp, t) if s.Lights() else cells.Handles<LightInfo>()
+        const order = cells.Handles<KeyframeLayer>()
+        for i in range(comp.Layers().Size() - 1, 0 - 1, -1) {
+            const l = comp.Layers().At(i)
+            if !self.RendersInComp(comp, l, t, s) continue
+            order.Add(l.Clone())
+        }
+        var idx = 0
+        while idx < order.Size() {
+            const l = order.At(idx)
+            if l.IsThreeD() && !l.Adjustment() {
+                const run = cells.Handles<KeyframeLayer>()
+                while idx < order.Size() && order.At(idx).IsThreeD() && !order.At(idx).Adjustment() {
+                    run.Add(order.At(idx))
+                    idx += 1
+                }
+                const depths = cells.NewMap<KeyframeLayer, f64>(fn(value KeyframeLayer) KeyframeLayer { value.Clone() }, fn(left KeyframeLayer, right KeyframeLayer) bool { left.Same(right) }, fn(value KeyframeLayer) u64 { value.Id() }, fn(value f64) f64 { value })
+                for rl in run.Items() {
+                    depths.Set(rl.Clone(), self.CameraDepth(rl, t, cam))
+                }
+                run.Sort(fn(a KeyframeLayer, b KeyframeLayer) i32 capture(depths) {
+                    const da = values.ValueOr<f64>(depths.Get(a), values.Gap())
+                    const db = values.ValueOr<f64>(depths.Get(b), values.Gap())
+                    return -1 if da > db else (1 if da < db else 0)
+                })
+                for rl2 in run.Items() {
+                    self.CompositeLayer(canvas, rl2, t, s, depth, cam, lights)
+                }
+            } else {
+                self.CompositeLayer(canvas, l, t, s, depth, cam, lights)
+                idx += 1
+            }
+        }
+        if self.Project().BitDepth() < 32 {
+            Quantize(canvas, self.Project().BitDepth())
+        }
+        if s.UseCache() && onFrame {
+            self.Cache().Store(comp.base.IdValue(), values.IntOfF64(numeric.Round(t * comp.Fps())), s.Key(), canvas, t)
+        }
+        return canvas
+    }
+
+    fn RendersInComp(self, comp Composition, l KeyframeLayer, t f64, s RenderSettings) bool {
+        if l.Kind() == LayerKind.Camera || l.Kind() == LayerKind.Light || l.Kind() == LayerKind.Audio || l.Kind() == LayerKind.Null return false
+        if !l.Video() || !l.ActiveAt(t) return false
+        if l.Guide() && !s.IncludeGuides() return false
+        if comp.AnySolo() && !l.Solo() return false
+        const i = comp.Layers().IndexOf(l)
+        if i >= 0 && i + 1 < comp.Layers().Size() {
+            const below = comp.Layers().At(i + 1)
+            if !below.Same(l) && below.MatteMode() != MatteMode.None && below.MatteId() == "" return false
+        }
+        return true
+    }
+
+    fn MatteSource(self, l KeyframeLayer) KeyframeLayer {
+        if l.MatteMode() == MatteMode.None || l.Comp().IsNull() return NoKeyframeLayer()
+        if l.MatteId() != "" return l.Comp().LayerById(l.MatteId())
+        const i = l.Comp().Layers().IndexOf(l)
+        return l.Comp().Layers().At(i - 1) if i > 0 else NoKeyframeLayer()
+    }
+
+    fn CompositeLayer(self, canvas rasters.FloatImage, l KeyframeLayer, t f64, s RenderSettings, depth i32, cam CameraInfo, lights cells.List<LightInfo>) void {
+        if l.Adjustment() {
+            self.ApplyAdjustment(canvas, l, t, s, depth)
+            return
+        }
+        const ci = self.LayerCompImage(l, t, s, depth, false, cam, lights)
+        if ci.IsNull() return
+        const matte = self.MatteSource(l)
+        if !matte.IsNull() && !matte.Same(l) {
+            const mi = self.LayerCompImage(matte, t, s, depth + 1, false, cam, lights)
+            self.ApplyMatte(ci, mi, l.MatteMode())
+        }
+        Blend(canvas, ci, l.Blend(), self.Project().LinearBlending(), l.PreserveTransparency())
+    }
+
+    fn ApplyMatte(self, ci CompImage, mi CompImage, mode MatteMode) void {
+        const inv = mode == MatteMode.AlphaInverted || mode == MatteMode.LumaInverted
+        const luma = mode == MatteMode.Luma || mode == MatteMode.LumaInverted
+        const img = ci.Img()
+        var y = 0
+        while y < img.Height() {
+            var x = 0
+            while x < img.Width() {
+                var r = 0.0
+                var g = 0.0
+                var b = 0.0
+                var a = 0.0
+                if !mi.IsNull() {
+                    mi.GetPixelAt(x + ci.X(), y + ci.Y(), &r, &g, &b, &a)
+                }
+                var v = (numeric.Clamp(Luma(r, g, b), 0.0, 1.0) if a > 0.0 else 0.0) if luma else a
+                if luma {
+                    v = rasters.LinearToSrgb(v)
+                }
+                if inv {
+                    v = values.Single(1.0 - v)
+                }
+                const o = img.Offset(x, y)
+                img.Data().Set(values.IntOfU64(o), values.Single(img.Data().At(values.IntOfU64(o)) * v))
+                img.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(img.Data().At(values.IntOfU64(values.AddU64(o, 1))) * v))
+                img.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(img.Data().At(values.IntOfU64(values.AddU64(o, 2))) * v))
+                img.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(img.Data().At(values.IntOfU64(values.AddU64(o, 3))) * v))
+                x += 1
+            }
+            y += 1
+        }
+    }
+
+    fn ApplyAdjustment(self, canvas rasters.FloatImage, l KeyframeLayer, t f64, s RenderSettings, depth i32) void {
+        const fx = l.Effects()
+        if fx.IsNull() || fx.Children().Size() == 0 return
+        const ds = f64.From(numeric.MaxInt(1, s.Downsample()))
+        var buf = NewLayerBuffer(canvas.Copy(), s.RoiX() if s.Roi() else 0.0, s.RoiY() if s.Roi() else 0.0, 1.0 / ds)
+        self.ApplyEffects(l, t, s, depth, &buf, 2147483647, true)
+        const coverLayer = NewKeyframeLayer(LayerKind.Solid, "")
+        coverLayer.CopyFrom(l)
+        coverLayer.SetComp(l.Comp())
+        coverLayer.SetAdjustment(false)
+        coverLayer.SetSolidColor(samples.DoublesOf([1.0, 1.0, 1.0, 1.0]))
+        const coverFx = coverLayer.Effects()
+        if !coverFx.IsNull() {
+            coverFx.Children().Clear()
+        }
+        const cover = self.LayerCompImage(coverLayer, t, s, depth + 1, false, self.CameraInfo(l.Comp(), t, s), cells.Handles<LightInfo>())
+        if cover.IsNull() return
+        const w = canvas.Width()
+        const h = canvas.Height()
+        var adjusted = buf.Img()
+        if adjusted.Width() != w || adjusted.Height() != h || buf.X0() != (s.RoiX() if s.Roi() else 0.0) {
+            const aligned = rasters.NewFloatImage(w, h)
+            for y in range(0, h, 1) {
+                for x in range(0, w, 1) {
+                    const lx = (s.RoiX() if s.Roi() else 0.0) + (f64.From(x) + 0.5) * ds
+                    const ly = (s.RoiY() if s.Roi() else 0.0) + (f64.From(y) + 0.5) * ds
+                    var px = 0.0
+                    var py = 0.0
+                    buf.ToPixel(lx, ly, &px, &py)
+                    var r = 0.0
+                    var g = 0.0
+                    var b = 0.0
+                    var a = 0.0
+                    SamplePremul(adjusted, px, py, &r, &g, &b, &a)
+                    const o = aligned.Offset(x, y)
+                    aligned.Data().Set(values.IntOfU64(o), r)
+                    aligned.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                    aligned.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                    aligned.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                }
+            }
+            adjusted = aligned.Clone()
+        }
+        for y in range(0, h, 1) {
+            for x in range(0, w, 1) {
+                var cr = 0.0
+                var cg = 0.0
+                var cb = 0.0
+                var ca = 0.0
+                cover.GetPixelAt(x, y, &cr, &cg, &cb, &ca)
+                if ca <= 0.0 continue
+                const o = canvas.Offset(x, y)
+                for c in range(0, 4, 1) {
+                    canvas.Data().Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))), values.Single(canvas.Data().At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c)))) + values.Single(values.Single(adjusted.Data().At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c)))) - canvas.Data().At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))))) * ca)))
+                }
+            }
+        }
+    }
+
+    fn LayerAnimates(self, l KeyframeLayer) bool {
+        if l.Kind() == LayerKind.Precomp || l.Kind() == LayerKind.Footage return true
+        for p in l.AllProps().Items() {
+            if p.Varies() return true
+        }
+        const parent = l.ParentLayer()
+        if !parent.IsNull() && !parent.Same(l) return self.LayerAnimates(parent)
+        return false
+    }
+
+    fn LayerCompImage(self, l KeyframeLayer, t f64, s RenderSettings, depth i32, raw bool, cam CameraInfo, lights cells.List<LightInfo>) CompImage {
+        if depth > self.DepthLimit() return NoCompImage()
+        const comp = l.Comp()
+        if comp.IsNull() return NoCompImage()
+        var c = NoCameraInfo()
+        if !cam.IsNull() {
+            c = cam.Clone()
+        } else {
+            c = self.CameraInfo(comp, t, s)
+        }
+        var li = cells.NullList<LightInfo>()
+        if !lights.IsNull() {
+            li = lights.Clone()
+        } else {
+            if s.Lights() {
+                li = self.LightInfos(comp, t)
+            } else {
+                li = cells.Handles<LightInfo>()
+            }
+        }
+        const mb = !raw && s.MotionBlur() && comp.MotionBlurEnabled() && l.MotionBlur() && comp.ShutterAngle() > 0.0 && self.LayerAnimates(l)
+        if !mb return self.LayerCompImageAt(l, t, s, depth, raw, c, li)
+        const n = numeric.ClampInt(comp.MotionBlurSamples(), 2, 64)
+        const open = t + comp.ShutterPhase() / 360.0 / comp.Fps()
+        const span = comp.ShutterAngle() / 360.0 / comp.Fps()
+        const w = self.CanvasWidth(comp, s)
+        const h = self.CanvasHeight(comp, s)
+        const acc = rasters.NewFloatImage(w, h)
+        const wgt = values.Single(1.0 / f64.From(n))
+        for k in range(0, n, 1) {
+            const tk = open + span * (f64.From(k) + 0.5) / f64.From(n)
+            const ck = self.CameraInfo(comp, tk, s)
+            const ci = self.LayerCompImageAt(l, tk, s, depth, raw, ck, li)
+            if ci.IsNull() continue
+            var y = 0
+            while y < ci.Img().Height() {
+                const cy = y + ci.Y()
+                if cy < 0 || cy >= h {
+                    y += 1
+                    continue
+                }
+                var x = 0
+                while x < ci.Img().Width() {
+                    const cx = x + ci.X()
+                    if cx < 0 || cx >= w {
+                        x += 1
+                        continue
+                    }
+                    const so = ci.Img().Offset(x, y)
+                    const d = acc.Offset(cx, cy)
+                    for ch in range(0, 4, 1) {
+                        acc.Data().Set(values.IntOfU64(values.AddU64(d, values.UlongOfI32(ch))), values.Single(acc.Data().At(values.IntOfU64(values.AddU64(d, values.UlongOfI32(ch)))) + values.Single(ci.Img().Data().At(values.IntOfU64(values.AddU64(so, values.UlongOfI32(ch)))) * wgt)))
+                    }
+                    x += 1
+                }
+                y += 1
+            }
+        }
+        return self.CropToContent(acc)
+    }
+
+    fn CropToContent(self, img rasters.FloatImage) CompImage {
+        var x0 = img.Width()
+        var y0 = img.Height()
+        var x1 = -1
+        var y1 = -1
+        var y = 0
+        while y < img.Height() {
+            var x = 0
+            while x < img.Width() {
+                if img.Data().At(values.IntOfU64(values.AddU64(img.Offset(x, y), 3))) > 0.0 {
+                    if x < x0 {
+                        x0 = x
+                    }
+                    if y < y0 {
+                        y0 = y
+                    }
+                    if x > x1 {
+                        x1 = x
+                    }
+                    if y > y1 {
+                        y1 = y
+                    }
+                }
+                x += 1
+            }
+            y += 1
+        }
+        if x1 < 0 return NewCompImage(rasters.NewFloatImage(1, 1), 0, 0)
+        return NewCompImage(img.Cropped(x0, y0, x1 - x0 + 1, y1 - y0 + 1), x0, y0)
+    }
+
+    fn DesiredScale(self, l KeyframeLayer, t f64, s RenderSettings, cam CameraInfo) f64 {
+        const ds = f64.From(numeric.MaxInt(1, s.Downsample()))
+        const world = l.WorldMatrix(t, 0)
+        var sc = 0.0
+        if l.IsThreeD() {
+            const center = world.TransformPoint(NewVec3(0.0, 0.0, 0.0))
+            const ex = world.TransformVector(NewVec3(1.0, 0.0, 0.0))
+            const ey = world.TransformVector(NewVec3(0.0, 1.0, 0.0))
+            const cc = cam.View().TransformPoint(center)
+            const z = numeric.Max(1.0, cc.Z)
+            sc = numeric.Max(ex.Length(), ey.Length()) * cam.Zoom() / z
+        } else {
+            sc = world.MaxScale2d()
+        }
+        return numeric.Clamp(sc / ds, 0.01, 8.0)
+    }
+
+    fn LayerCompImageAt(self, l KeyframeLayer, t f64, s RenderSettings, depth i32, raw bool, cam CameraInfo, lights cells.List<LightInfo>) CompImage {
+        if !l.Kind().IsVisual() && l.Kind() != LayerKind.Solid return NoCompImage()
+        if l.Kind() == LayerKind.Model return ModelRenderRender(self, l, t, s, cam, lights)
+        const scale = self.DesiredScale(l, t, s, cam)
+        const buf = self.LayerBufferUntil(l, t, s, depth, 0 if raw else 2147483647, scale, raw)
+        if buf.IsNull() return NoCompImage()
+        const opacity = l.OpacityAt(t)
+        if opacity <= 0.0 return NoCompImage()
+        var ci = NoCompImage()
+        if l.IsThreeD() {
+            ci = self.Project3d(l, buf, t, s, cam, lights)
+        } else {
+            ci = self.Transform2d(l, buf, t, s)
+        }
+        if ci.IsNull() return NoCompImage()
+        if opacity < 0.9999 {
+            ScaleAlpha(ci.Img(), values.Single(opacity))
+        }
+        return ci
+    }
+
+    fn LayerBufferUntil(self, l KeyframeLayer, t f64, s RenderSettings, depth i32, effectLimit i32, scale f64, raw bool) LayerBuffer {
+        var buf = self.SourceBuffer(l, t, s, depth, scale)
+        if buf.IsNull() return NoLayerBuffer()
+        if !raw && Active(l) {
+            const m = Combined(l, l.LayerTime(t), buf)
+            if !m.IsNull() {
+                MultiplyMask(buf.Img(), m)
+            }
+        }
+        if !raw {
+            self.ApplyEffects(l, t, s, depth, &buf, effectLimit, false)
+        }
+        return buf
+    }
+
+    fn ApplyEffects(self, l KeyframeLayer, t f64, s RenderSettings, depth i32, &buf LayerBuffer, limit i32, adjustment bool) void {
+        const fx = l.Effects()
+        if fx.IsNull() || fx.Children().Size() == 0 || limit <= 0 return
+        const lt = l.LayerTime(t)
+        var margin = 0.0
+        var count = 0
+        for c in fx.Children().Items() {
+            const before = count
+            count += 1
+            if before >= limit break
+            const g = c.AsPropGroup()
+            if g.IsNull() || !g.Enabled() continue
+            const def = EffectRegistryGet(EffectRegistryIdOf(g))
+            if !def.IsNull() && !def.Margin().IsNull() {
+                margin = margin + def.Margin().Call(g, lt)
+            }
+        }
+        if margin > 0.0 && !adjustment {
+            buf = buf.Padded(margin)
+        }
+        const ctx = NewEffectContext()
+        ctx.SetRenderer(self.Clone())
+        ctx.SetComp(l.Comp())
+        ctx.SetLayer(l.Clone())
+        ctx.SetCompTime(t)
+        ctx.SetBuf(buf.Clone())
+        ctx.SetSettings(s.Clone())
+        ctx.SetDepth(depth)
+        ctx.SetAdjustment(adjustment)
+        var index = 0
+        for c2 in fx.Children().Items() {
+            if index >= limit break
+            const g = c2.AsPropGroup()
+            index += 1
+            if g.IsNull() || !g.Enabled() continue
+            const def = EffectRegistryGet(EffectRegistryIdOf(g))
+            if def.IsNull() || def.Apply().IsNull() continue
+            ctx.SetEffectIndex(index - 1)
+            def.Apply().Call(ctx, g, lt)
+        }
+        buf = ctx.Buf()
+    }
+
+    fn SourceBuffer(self, l KeyframeLayer, t f64, s RenderSettings, depth i32, scale f64) LayerBuffer {
+        const lt = l.LayerTime(t)
+        const subject = l.Kind()
+        match subject {
+            Solid: {
+                const sc = numeric.Clamp(scale, 0.02, 4.0)
+                const w = numeric.MinInt(8192, numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(f64.From(l.SolidWidth()) * sc))))
+                const h = numeric.MinInt(8192, numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(f64.From(l.SolidHeight()) * sc))))
+                const c = l.SolidColor().Copy()
+                const a = values.Single(c.At(3) if c.Size() > 3 else 1.0)
+                const img = rasters.NewFloatImageFilled(w, h, values.Single(values.Single(c.At(0)) * a), values.Single(values.Single(c.At(1)) * a), values.Single(values.Single(c.At(2)) * a), a)
+                return NewLayerBuffer(img, 0.0, 0.0, f64.From(w) / f64.From(l.SolidWidth()))
+            }
+            Shape: {
+                const contents = l.Contents()
+                if contents.IsNull() return NoLayerBuffer()
+                const sr = NewShapeRenderer(lt)
+                const scene = sr.Build(contents, NewMat4())
+                const b = scene.Bounds()
+                if b.IsEmpty() return NoLayerBuffer()
+                const sr2 = sr.Clone()
+                const scene2 = scene.Clone()
+                return self.DrawVectorBuffer(b, scale, NewVectorDraw(fn(buf LayerBuffer) void capture($sr2, $scene2) {
+                    sr2.Draw(scene2, buf, 1.0)
+                }))
+            }
+            Text: {
+                return self.TextBuffer(l, lt, scale)
+            }
+            Footage: {
+                const f = self.Project().FootageById(l.SourceId())
+                if f.IsNull() return NoLayerBuffer()
+                const st = l.SourceTime(t)
+                var frame = rasters.NoFloatImage()
+                if l.FrameBlend() && f.Kind() == FootageKind.Video {
+                    frame = self.Media().BlendedFrame(f, st, l.Comp().Fps())
+                } else {
+                    frame = self.Media().Frame(f, st)
+                }
+                if frame.IsNull() return NoLayerBuffer()
+                var fsc = 1.0
+                const factor = values.IntOfF64(numeric.Floor(1.0 / scale)) if scale < 0.5 else 1
+                if factor > 1 {
+                    frame = BoxDownsample(frame, factor)
+                    fsc = 1.0 / f64.From(factor)
+                }
+                return NewLayerBuffer(frame.Clone() if factor > 1 else frame.Copy(), 0.0, 0.0, fsc)
+            }
+            Precomp: {
+                const nested = self.Project().CompById(l.SourceId())
+                if nested.IsNull() || nested.Same(l.Comp()) return NoLayerBuffer()
+                const nds = numeric.MaxInt(1, values.IntOfF64(numeric.Floor(1.0 / numeric.Min(1.0, scale))))
+                const ns = NewRenderSettings()
+                ns.SetDownsample(nds)
+                ns.SetMotionBlur(s.MotionBlur())
+                ns.SetUseCache(s.UseCache())
+                ns.SetIncludeGuides(false)
+                ns.SetLights(s.Lights())
+                const nt = l.SourceTime(t)
+                if nt < 0.0 || nt > nested.Duration() + 1e-9 return NoLayerBuffer()
+                const img = self.RenderComp(nested, nt, ns, depth + 1)
+                return NewLayerBuffer(img.Copy(), 0.0, 0.0, 1.0 / f64.From(nds))
+            }
+            _: {
+                return NoLayerBuffer()
+            }
+        }
+    }
+
+    fn DrawVectorBuffer(self, b shapes.Rect, scale f64, draw VectorDraw) LayerBuffer {
+        var sc = numeric.Clamp(scale, 0.02, 8.0)
+        const maxSide = numeric.Max(b.W, b.H) * sc
+        if maxSide > 8192.0 {
+            sc = 8192.0 / numeric.Max(b.W, b.H)
+        }
+        const x0 = numeric.Floor(b.X * sc) / sc
+        const y0 = numeric.Floor(b.Y * sc) / sc
+        const w = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil((b.X2() - x0) * sc)) + 1)
+        const h = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil((b.Y2() - y0) * sc)) + 1)
+        const buf = NewLayerBuffer(rasters.NewFloatImage(w, h), x0, y0, sc)
+        draw.Call(buf)
+        return buf
+    }
+
+    fn TextBuffer(self, l KeyframeLayer, lt f64, scale f64) LayerBuffer {
+        const tg = l.TextGroup()
+        if tg.IsNull() return NoLayerBuffer()
+        const sp = tg.Prop("source-text")
+        if sp.IsNull() return NoLayerBuffer()
+        const doc = values.NewVar<TextDocument>(sp.TextAt(lt), fn(value TextDocument) TextDocument { value.Clone() })
+        doc.Set(TextOffsetsApply(tg, doc.Get(), lt))
+        const tl = TextRendererLayoutGlyphs(doc.Get())
+        TextRendererApplyAnimators(tg, tl, lt, l, doc.Get())
+        const path = values.NewVar<BezPath>(NoBezPath(), fn(value BezPath) BezPath { value.Clone() })
+        const po = tg.Group("path-options")
+        if !po.IsNull() && po.Attr("mask", "") != "" && !l.Masks().IsNull() {
+            const mg = l.Masks().Child(po.Attr("mask", "")).AsPropGroup()
+            if !mg.IsNull() && !mg.Prop("path").IsNull() {
+                path.Set(mg.Prop("path").PathAt(lt))
+            }
+        }
+        const b = TextRendererBounds(tl, tg, path.Get(), lt, doc.Get())
+        if b.IsEmpty() return NoLayerBuffer()
+        const tl2 = tl.Clone()
+        const tg2 = tg.Clone()
+        const path2 = path.Clone()
+        const doc2 = doc.Clone()
+        return self.DrawVectorBuffer(b, scale, NewVectorDraw(fn(buf LayerBuffer) void capture($tl2, $tg2, $path2, lt, $doc2) {
+            TextRendererDraw(tl2, tg2, path2.Get(), lt, doc2.Get(), buf)
+        }))
+    }
+
+    fn Transform2d(self, l KeyframeLayer, buf LayerBuffer, t f64, s RenderSettings) CompImage {
+        const comp = l.Comp()
+        const cw = self.CanvasWidth(comp, s)
+        const ch = self.CanvasHeight(comp, s)
+        var m = self.CanvasMatrix(s).Multiply(l.WorldMatrix(t, 0)).Multiply(buf.PixelToLayer())
+        const src = values.NewVar<rasters.FloatImage>(buf.Img(), fn(value rasters.FloatImage) rasters.FloatImage { value.Clone() })
+        const msc = m.MaxScale2d()
+        if msc < 0.5 && msc > 0.0 {
+            const factor = values.IntOfF64(numeric.Floor(1.0 / msc))
+            if factor > 1 {
+                src.Set(BoxDownsample(src.Get(), factor))
+                m = m.Multiply(Mat4Scaling(f64.From(buf.Img().Width()) / f64.From(src.Get().Width()), f64.From(buf.Img().Height()) / f64.From(src.Get().Height()), 1.0))
+            }
+        }
+        const inv = m.Inverted()
+        if inv.IsNull() return NoCompImage()
+        var minx = numeric.MaxReal()
+        var miny = numeric.MaxReal()
+        var maxx = -numeric.MaxReal()
+        var maxy = -numeric.MaxReal()
+        const cx = samples.DoublesOf([0.0, f64.From(src.Get().Width()), 0.0, f64.From(src.Get().Width())])
+        const cy = samples.DoublesOf([0.0, 0.0, f64.From(src.Get().Height()), f64.From(src.Get().Height())])
+        for i in range(0, 4, 1) {
+            const p = m.TransformPoint(NewVec3(cx.At(i), cy.At(i), 0.0))
+            minx = numeric.Min(minx, p.X)
+            miny = numeric.Min(miny, p.Y)
+            maxx = numeric.Max(maxx, p.X)
+            maxy = numeric.Max(maxy, p.Y)
+        }
+        const x0 = numeric.MaxInt(0, values.IntOfF64(numeric.Floor(minx)))
+        const y0 = numeric.MaxInt(0, values.IntOfF64(numeric.Floor(miny)))
+        const x1 = numeric.MinInt(cw, values.IntOfF64(numeric.Ceil(maxx)))
+        const y1 = numeric.MinInt(ch, values.IntOfF64(numeric.Ceil(maxy)))
+        if x1 <= x0 || y1 <= y0 return NoCompImage()
+        const outImg = rasters.NewFloatImage(x1 - x0, y1 - y0)
+        const integerShift = numeric.Abs(m.M().At(0) - 1.0) < 1e-9 && numeric.Abs(m.M().At(5) - 1.0) < 1e-9 && numeric.Abs(m.M().At(1)) < 1e-9 && numeric.Abs(m.M().At(4)) < 1e-9 && numeric.Abs(m.M().At(3) - numeric.Round(m.M().At(3))) < 1e-6 && numeric.Abs(m.M().At(7) - numeric.Round(m.M().At(7))) < 1e-6
+        const sxOff = values.IntOfF64(numeric.Round(m.M().At(3)))
+        const syOff = values.IntOfF64(numeric.Round(m.M().At(7)))
+        const outImg2 = outImg.Clone()
+        const src2 = src.Clone()
+        const inv2 = inv.Clone()
+        rasters.Range(outImg.Height(), rasters.NewRangeFunc(fn(st i32, en i32) void capture($outImg2, integerShift, x0, sxOff, y0, syOff, $src2, $inv2) {
+            for y in range(st, en, 1) {
+                var x = 0
+                while x < outImg2.Width() {
+                    const o = outImg2.Offset(x, y)
+                    if integerShift {
+                        const sx = x + x0 - sxOff
+                        const sy = y + y0 - syOff
+                        if sx < 0 || sy < 0 || sx >= src2.Get().Width() || sy >= src2.Get().Height() {
+                            x += 1
+                            continue
+                        }
+                        const so = src2.Get().Offset(sx, sy)
+                        outImg2.Data().Set(values.IntOfU64(o), src2.Get().Data().At(values.IntOfU64(so)))
+                        outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), src2.Get().Data().At(values.IntOfU64(values.AddU64(so, 1))))
+                        outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), src2.Get().Data().At(values.IntOfU64(values.AddU64(so, 2))))
+                        outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), src2.Get().Data().At(values.IntOfU64(values.AddU64(so, 3))))
+                        x += 1
+                        continue
+                    }
+                    const p = inv2.TransformPoint(NewVec3(f64.From(x + x0) + 0.5, f64.From(y + y0) + 0.5, 0.0))
+                    var r = 0.0
+                    var g = 0.0
+                    var b = 0.0
+                    var a = 0.0
+                    SamplePremul(src2.Get(), p.X, p.Y, &r, &g, &b, &a)
+                    outImg2.Data().Set(values.IntOfU64(o), r)
+                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                    x += 1
+                }
+            }
+        }), 8)
+        return NewCompImage(outImg, x0, y0)
+    }
+
+    fn Projection(self, comp Composition, cam CameraInfo) Mat4 {
+        const p = NewMat4()
+        p.M().Set(0, cam.Zoom())
+        p.M().Set(1, 0.0)
+        p.M().Set(2, f64.From(comp.Width()) / 2.0)
+        p.M().Set(3, 0.0)
+        p.M().Set(4, 0.0)
+        p.M().Set(5, cam.Zoom())
+        p.M().Set(6, f64.From(comp.Height()) / 2.0)
+        p.M().Set(7, 0.0)
+        p.M().Set(8, 0.0)
+        p.M().Set(9, 0.0)
+        p.M().Set(10, 1.0)
+        p.M().Set(11, 0.0)
+        p.M().Set(12, 0.0)
+        p.M().Set(13, 0.0)
+        p.M().Set(14, 1.0)
+        p.M().Set(15, 0.0)
+        return p
+    }
+
+    fn CanvasProjective(self, s RenderSettings) Mat4 {
+        const ds = f64.From(numeric.MaxInt(1, s.Downsample()))
+        const m = NewMat4()
+        m.M().Set(0, 1.0 / ds)
+        m.M().Set(5, 1.0 / ds)
+        if s.Roi() {
+            m.M().Set(3, -s.RoiX() / ds)
+            m.M().Set(7, -s.RoiY() / ds)
+        }
+        return m
+    }
+
+    fn CameraDepth(self, l KeyframeLayer, t f64, cam CameraInfo) f64 {
+        const w = l.WorldMatrix(t, 0)
+        var cx = 0.0
+        var cy = 0.0
+        if l.Kind() == LayerKind.Solid || l.Kind() == LayerKind.Precomp || l.Kind() == LayerKind.Footage {
+            cx = f64.From(l.SolidWidth()) / 2.0
+            cy = f64.From(l.SolidHeight()) / 2.0
+        }
+        const p = cam.View().TransformPoint(w.TransformPoint(NewVec3(cx, cy, 0.0)))
+        return p.Z
+    }
+
+    fn ModelViewProjection(self, l KeyframeLayer, t f64, s RenderSettings, cam CameraInfo) Mat4 {
+        return self.CanvasProjective(s).Multiply(self.Projection(l.Comp(), cam)).Multiply(cam.View()).Multiply(l.WorldMatrix(t, 0))
+    }
+
+    fn Project3d(self, l KeyframeLayer, buf LayerBuffer, t f64, s RenderSettings, cam CameraInfo, lights cells.List<LightInfo>) CompImage {
+        const comp = l.Comp()
+        const cw = self.CanvasWidth(comp, s)
+        const ch = self.CanvasHeight(comp, s)
+        const world = l.WorldMatrix(t, 0)
+        const mvp = self.CanvasProjective(s).Multiply(self.Projection(comp, cam)).Multiply(cam.View()).Multiply(world).Multiply(buf.PixelToLayer())
+        const hm = HomographyFromMat4Plane(mvp)
+        const inv = hm.Inverted()
+        if inv.IsNull() return NoCompImage()
+        var minx = numeric.MaxReal()
+        var miny = numeric.MaxReal()
+        var maxx = -numeric.MaxReal()
+        var maxy = -numeric.MaxReal()
+        var behind = false
+        const cxs = samples.DoublesOf([0.0, f64.From(buf.Img().Width()), 0.0, f64.From(buf.Img().Width())])
+        const cys = samples.DoublesOf([0.0, 0.0, f64.From(buf.Img().Height()), f64.From(buf.Img().Height())])
+        for i in range(0, 4, 1) {
+            const wv = hm.H().At(6) * cxs.At(i) + hm.H().At(7) * cys.At(i) + hm.H().At(8)
+            if wv <= 1e-6 {
+                behind = true
+                continue
+            }
+            var px = 0.0
+            var py = 0.0
+            hm.Apply(cxs.At(i), cys.At(i), &px, &py)
+            minx = numeric.Min(minx, px)
+            miny = numeric.Min(miny, py)
+            maxx = numeric.Max(maxx, px)
+            maxy = numeric.Max(maxy, py)
+        }
+        if behind {
+            minx = 0.0
+            miny = 0.0
+            maxx = f64.From(cw)
+            maxy = f64.From(ch)
+        }
+        const x0 = numeric.MaxInt(0, values.IntOfF64(numeric.Floor(minx)))
+        const y0 = numeric.MaxInt(0, values.IntOfF64(numeric.Floor(miny)))
+        const x1 = numeric.MinInt(cw, values.IntOfF64(numeric.Ceil(maxx)))
+        const y1 = numeric.MinInt(ch, values.IntOfF64(numeric.Ceil(maxy)))
+        if x1 <= x0 || y1 <= y0 return NoCompImage()
+        const mat = l.Root().Group("material")
+        const lit = lights.Size() > 0 && (mat.IsNull() || mat.Toggle("accepts-lights", l.LayerTime(t)))
+        const lt = l.LayerTime(t)
+        const ambK = mat.Num("ambient", lt) / 100.0 if !mat.IsNull() else 1.0
+        const difK = mat.Num("diffuse", lt) / 100.0 if !mat.IsNull() else 0.5
+        const specK = mat.Num("specular", lt) / 100.0 if !mat.IsNull() else 0.5
+        const shin = 1.0 + mat.Num("shininess", lt) * 2.0 if !mat.IsNull() else 11.0
+        const normal = world.TransformVector(NewVec3(0.0, 0.0, -1.0)).Normalized()
+        const b2l = buf.PixelToLayer()
+        const src = buf.Img()
+        const outImg = rasters.NewFloatImage(x1 - x0, y1 - y0)
+        const outImg2 = outImg.Clone()
+        const inv2 = inv.Clone()
+        const hm2 = hm.Clone()
+        const src2 = src.Clone()
+        const b2l2 = b2l.Clone()
+        const world2 = world.Clone()
+        const owner = self.Clone()
+        const cam2 = cam.Clone()
+        const lights2 = lights.Clone()
+        rasters.Range(outImg.Height(), rasters.NewRangeFunc(fn(st i32, en i32) void capture($outImg2, $inv2, x0, y0, $hm2, $src2, lit, $b2l2, $world2, $owner, normal, $cam2, $lights2, ambK, difK, specK, shin) {
+            for y in range(st, en, 1) {
+                var x = 0
+                while x < outImg2.Width() {
+                    var u = 0.0
+                    var v = 0.0
+                    inv2.Apply(f64.From(x + x0) + 0.5, f64.From(y + y0) + 0.5, &u, &v)
+                    const wv = hm2.H().At(6) * u + hm2.H().At(7) * v + hm2.H().At(8)
+                    if wv <= 1e-6 {
+                        x += 1
+                        continue
+                    }
+                    if u < -1.0 || v < -1.0 || u > f64.From(src2.Width() + 1) || v > f64.From(src2.Height() + 1) {
+                        x += 1
+                        continue
+                    }
+                    var r = 0.0
+                    var g = 0.0
+                    var b = 0.0
+                    var a = 0.0
+                    SamplePremul(src2, u, v, &r, &g, &b, &a)
+                    if a <= 0.0 {
+                        x += 1
+                        continue
+                    }
+                    if lit {
+                        const lp = b2l2.TransformPoint(NewVec3(u, v, 0.0))
+                        const wp = world2.TransformPoint(lp)
+                        var sr = 0.0
+                        var sg = 0.0
+                        var sb = 0.0
+                        var spr = 0.0
+                        var spg = 0.0
+                        var spb = 0.0
+                        owner.Shade(wp, normal, cam2.Position(), lights2, ambK, difK, specK, shin, &sr, &sg, &sb, &spr, &spg, &spb)
+                        r = values.Single(r * sr + spr * a)
+                        g = values.Single(g * sg + spg * a)
+                        b = values.Single(b * sb + spb * a)
+                    }
+                    const o = outImg2.Offset(x, y)
+                    outImg2.Data().Set(values.IntOfU64(o), r)
+                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                    x += 1
+                }
+            }
+        }), 8)
+        var ci = NewCompImage(outImg, x0, y0)
+        if cam.Dof() {
+            const z = numeric.Max(1.0, self.CameraDepth(l, t, cam))
+            const coc = cam.Aperture() * cam.BlurLevel() * numeric.Abs(z - cam.Focus()) / z / f64.From(numeric.MaxInt(1, s.Downsample()))
+            if coc > 0.5 {
+                const pad = values.IntOfF64(numeric.Ceil(coc * 1.5))
+                const big = rasters.NewFloatImage(outImg.Width() + pad * 2, outImg.Height() + pad * 2)
+                big.Paste(outImg, pad, pad)
+                Gaussian(big, coc / 2.0, coc / 2.0)
+                ci = NewCompImage(big, x0 - pad, y0 - pad)
+            }
+        }
+        return ci
+    }
+
+    fn Shade(self, wp Vec3, normalIn Vec3, camPos Vec3, lights cells.List<LightInfo>, ambK f64, difK f64, specK f64, shin f64, &sr f64, &sg f64, &sb f64, &spr f64, &spg f64, &spb f64) void {
+        var n = normalIn
+        const toCam = camPos.Sub(wp).Normalized()
+        if n.Dot(toCam) < 0.0 {
+            n = n.Scale(-1.0)
+        }
+        var ar = 0.0
+        var ag = 0.0
+        var ab = 0.0
+        var dr = 0.0
+        var dg = 0.0
+        var db = 0.0
+        spb = 0.0
+        spg = (spb * 1.0)
+        spr = (spg * 1.0)
+        for li in lights.Items() {
+            if li.Type() == LightType.Ambient {
+                ar += li.R()
+                ag += li.G()
+                ab += li.B()
+                continue
+            }
+            var ldir = ZeroVec3()
+            var atten = 1.0
+            if li.Type() == LightType.Parallel {
+                ldir = li.Direction().Scale(-1.0).Normalized()
+            } else {
+                const d = li.Position().Sub(wp)
+                const dist = d.Length()
+                ldir = d.Normalized()
+                if li.Falloff() == 1 {
+                    atten = 1.0 - numeric.Clamp((dist - li.Radius()) / numeric.Max(1.0, li.FalloffDistance()), 0.0, 1.0)
+                } else {
+                    if li.Falloff() == 2 {
+                        atten = numeric.Min(1.0, numeric.Pow(li.Radius() / numeric.Max(1.0, dist), 2.0))
+                    }
+                }
+                if li.Type() == LightType.Spot {
+                    const cosang = ldir.Scale(-1.0).Dot(li.Direction().Normalized())
+                    const ang = numeric.Acos(numeric.Clamp(cosang, -1.0, 1.0)) * 180.0 / numeric.Pi()
+                    const half = li.Cone() / 2.0
+                    const inner = half * (1.0 - li.Feather())
+                    if ang > half {
+                        atten = 0.0
+                    } else {
+                        if ang > inner {
+                            atten *= 1.0 - (ang - inner) / numeric.Max(1e-6, half - inner)
+                        }
+                    }
+                }
+            }
+            const ndl = numeric.Max(0.0, n.Dot(ldir))
+            dr += li.R() * ndl * atten
+            dg += li.G() * ndl * atten
+            db += li.B() * ndl * atten
+            if specK > 0.0 && ndl > 0.0 {
+                const refl = n.Scale(2.0 * n.Dot(ldir)).Sub(ldir)
+                const sp = numeric.Pow(numeric.Max(0.0, refl.Dot(toCam)), shin) * specK * atten
+                spr += li.R() * sp
+                spg += li.G() * sp
+                spb += li.B() * sp
+            }
+        }
+        sr = ar * ambK + dr * difK
+        sg = ag * ambK + dg * difK
+        sb = ab * ambK + db * difK
+    }
+
+    fn CameraWorld(self, cam KeyframeLayer, t f64) Mat4 {
+        const lt = cam.LayerTime(t)
+        const tr = cam.Transform()
+        const p = tr.Vec("position", lt)
+        const pos = NewVec3(p.At(0), p.At(1), p.At(2) if p.Size() > 2 else 0.0)
+        var rot = NoMat4()
+        const found = cam.Root().Group("camera")
+        const cg = found.Clone() if !found.IsNull() else cam.Root().Group("light")
+        const oneNode = !cg.IsNull() && cg.Attr("one-node", "false") == "true"
+        const poiProp = tr.Prop("point-of-interest")
+        if !oneNode && !poiProp.IsNull() {
+            const q = poiProp.ValueAt(lt)
+            rot = KeyframeRendererLookAtRotation(pos, NewVec3(q.At(0), q.At(1), q.At(2) if q.Size() > 2 else 0.0))
+        } else {
+            rot = NewMat4()
+        }
+        const o = tr.Vec("orientation", lt)
+        rot = rot.Multiply(Mat4RotationX(o.At(0))).Multiply(Mat4RotationY(o.At(1))).Multiply(Mat4RotationZ(o.At(2)))
+        rot = rot.Multiply(Mat4RotationX(tr.Num("rotation-x", lt))).Multiply(Mat4RotationY(tr.Num("rotation-y", lt))).Multiply(Mat4RotationZ(tr.Num("rotation", lt)))
+        var m = Mat4Translation(pos.X, pos.Y, pos.Z).Multiply(rot)
+        const parent = cam.ParentLayer()
+        if !parent.IsNull() && !parent.Same(cam) {
+            m = parent.WorldMatrix(t, 0).Multiply(m)
+        }
+        return m
+    }
+
+    fn CameraInfo(self, comp Composition, t f64, s RenderSettings) CameraInfo {
+        const info = NewCameraInfo()
+        const cam = comp.ActiveCamera(t)
+        if cam.IsNull() {
+            info.SetZoom(f64.From(comp.Width()) * 50.0 / 36.0)
+            info.SetPosition(NewVec3(f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, -info.Zoom()))
+            info.SetView(Mat4Translation(-info.Position().X, -info.Position().Y, -info.Position().Z))
+            return info
+        }
+        const lt = cam.LayerTime(t)
+        const cg = cam.Root().Group("camera")
+        info.SetZoom(cg.Num("zoom", lt) if !cg.IsNull() else f64.From(comp.Width()) * 50.0 / 36.0)
+        const world = self.CameraWorld(cam, t)
+        info.SetPosition(world.TransformPoint(NewVec3(0.0, 0.0, 0.0)))
+        const found = world.Inverted()
+        info.SetView(found.Clone() if !found.IsNull() else NewMat4())
+        if !cg.IsNull() && cg.Toggle("dof", lt) {
+            info.SetDof(true)
+            info.SetFocus(cg.Num("focus-distance", lt))
+            info.SetAperture(cg.Num("aperture", lt) / 100.0)
+            info.SetBlurLevel(cg.Num("blur-level", lt) / 100.0 * 10.0)
+        }
+        return info
+    }
+
+    fn LightInfos(self, comp Composition, t f64) cells.List<LightInfo> {
+        const r = cells.Handles<LightInfo>()
+        for l in comp.Layers().Items() {
+            if l.Kind() != LayerKind.Light || !l.Video() || !l.ActiveAt(t) continue
+            const g = l.Root().Group("light")
+            if g.IsNull() continue
+            const lt = l.LayerTime(t)
+            const li = NewLightInfo()
+            li.SetType(LightTypeOf(numeric.ParseInt(g.Attr("type", "2"))))
+            const world = self.CameraWorld(l, t)
+            li.SetPosition(world.TransformPoint(NewVec3(0.0, 0.0, 0.0)))
+            li.SetDirection(world.TransformVector(NewVec3(0.0, 0.0, 1.0)).Normalized())
+            const inten = g.Num("intensity", lt) / 100.0
+            const colValue = g.Vec("color", lt)
+            li.SetR(colValue.At(0) * inten)
+            li.SetG(colValue.At(1) * inten)
+            li.SetB(colValue.At(2) * inten)
+            li.SetCone(g.Num("cone-angle", lt))
+            li.SetFeather(g.Num("cone-feather", lt) / 100.0)
+            li.SetFalloff(g.Choice("falloff", lt))
+            li.SetRadius(g.Num("radius", lt))
+            li.SetFalloffDistance(g.Num("falloff-distance", lt))
+            r.Add(li.Clone())
+        }
+        return r
+    }
+}
+
+fn NoKeyframeRenderer() KeyframeRenderer { KeyframeRenderer { cell = cells.NullCell<keyframeRendererData>() } }
+
+fn keyframeRendererFields() keyframeRendererData {
+
+    keyframeRendererData {
+        project = NoProject()
+        media = NoMediaPool()
+        cache = NoFrameCache()
+        depthLimit = 12
+    }
+}
+
+fn freshKeyframeRenderer() KeyframeRenderer {
+
+    KeyframeRenderer { cell = cells.NewCell(keyframeRendererFields()) }
+}
+
+fn NewKeyframeRenderer(project Project) KeyframeRenderer {
+    const made = freshKeyframeRenderer()
+    made.SetProject(project.Clone())
+    made.SetMedia(NewMediaPool(project))
+    SetKeyframeRendererCache(NewFrameCache(512))
+    const project2 = project.Clone()
+    discard project.OnChanged(fn(c Composition, l KeyframeLayer) void capture($project2) {
+        if !c.IsNull() {
+            self.Cache().Invalidate(project2, c, l)
+        }
+    })
+    discard project.OnStructureChanged(fn() void {
+        self.Cache().Clear()
+    })
+    EffectRegistryEnsure()
+    ExpressionsInstall()
+    made
+}
+
+fn KeyframeRendererLookAtRotation(eye Vec3, target Vec3) Mat4 {
+    var f = target.Sub(eye).Normalized()
+    if f.Length() < 1e-9 {
+        f = NewVec3(0.0, 0.0, 1.0)
+    }
+    const down = NewVec3(0.0, 1.0, 0.0)
+    var r = down.Cross(f).Normalized()
+    if r.Length() < 1e-9 {
+        r = NewVec3(1.0, 0.0, 0.0)
+    }
+    const d = f.Cross(r).Normalized()
+    const m = NewMat4()
+    m.M().Set(0, r.X)
+    m.M().Set(4, r.Y)
+    m.M().Set(8, r.Z)
+    m.M().Set(1, d.X)
+    m.M().Set(5, d.Y)
+    m.M().Set(9, d.Z)
+    m.M().Set(2, f.X)
+    m.M().Set(6, f.Y)
+    m.M().Set(10, f.Z)
+    return m
+}

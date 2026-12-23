@@ -1,0 +1,126 @@
+package keyframe
+
+import sinty.numeric
+import sinty.samples
+import sinty.values
+
+fn Rate() i32 { 48000 }
+
+fn CompHasAudio(p Project, comp Composition, depth i32) bool {
+    if depth > 12 return false
+    for l in comp.Layers().Items() {
+        if !l.Audio() continue
+        if l.Kind() == LayerKind.Precomp {
+            const nested = p.CompById(l.SourceId())
+            if !nested.IsNull() && CompHasAudio(p, nested, depth + 1) return true
+            continue
+        }
+        const f = p.FootageById(l.SourceId())
+        if !f.IsNull() && (f.HasAudio() || f.Kind() == FootageKind.Audio) return true
+    }
+    return false
+}
+
+fn DbToGain(db f64) f64 {
+    if db <= -96.0 return 0.0
+    return numeric.Pow(10.0, db / 20.0)
+}
+
+fn AudioMixMix(p Project, media MediaPool, comp Composition, start f64, end f64, depth i32) AudioClip {
+    const clip = NewAudioClip()
+    clip.SetRate(Rate())
+    clip.SetChannels(2)
+    const frames = numeric.MaxInt(0, values.IntOfF64(numeric.Round((end - start) * f64.From(Rate()))))
+    clip.SetSamples(samples.NewSingles(frames * 2))
+    if depth > 12 || frames == 0 return clip
+    var solo = false
+    for l in comp.Layers().Items() {
+        if l.Solo() && l.Audio() {
+            solo = true
+        }
+    }
+    for l2 in comp.Layers().Items() {
+        if !l2.Audio() || solo && !l2.Solo() continue
+        if l2.Kind() != LayerKind.Footage && l2.Kind() != LayerKind.Audio && l2.Kind() != LayerKind.Precomp continue
+        const a = numeric.Max(start, l2.InPoint())
+        const b = numeric.Min(end, l2.OutPoint())
+        if b <= a continue
+        var src = NoAudioClip()
+        var srcOffset = 0.0
+        if l2.Kind() == LayerKind.Precomp {
+            const nested = p.CompById(l2.SourceId())
+            if nested.IsNull() || nested.Same(comp) || !CompHasAudio(p, nested, 0) continue
+            const s0 = l2.SourceTime(a)
+            const s1 = l2.SourceTime(b)
+            var lo = numeric.Max(0.0, numeric.Min(s0, s1))
+            var hi = numeric.Min(nested.Duration(), numeric.Max(s0, s1))
+            if l2.TimeRemap() {
+                lo = 0.0
+                hi = nested.Duration()
+            }
+            if hi <= lo continue
+            src = AudioMixMix(p, media, nested, lo, hi, depth + 1)
+            srcOffset = lo
+        } else {
+            const f = p.FootageById(l2.SourceId())
+            if f.IsNull() || !(f.HasAudio() || f.Kind() == FootageKind.Audio) continue
+            src = media.AudioOf(f)
+        }
+        if src.IsNull() || src.Samples().Size() == 0 continue
+        const levels = l2.Root().Group("audio").Prop("levels") if !l2.Root().Group("audio").IsNull() else NoProperty()
+        const f0 = values.IntOfF64(numeric.Round((a - start) * f64.From(Rate())))
+        const f1 = values.IntOfF64(numeric.Round((b - start) * f64.From(Rate())))
+        const block = 256
+        var fb = f0
+        while fb < f1 {
+            const fe = numeric.MinInt(f1, fb + block)
+            const tb = start + f64.From(fb) / f64.From(Rate())
+            var gl = 1.0
+            var gr = 1.0
+            if !levels.IsNull() {
+                const v = levels.ValueAt(l2.LayerTime(tb))
+                gl = DbToGain(v.At(0))
+                gr = DbToGain(v.At(1) if v.Size() > 1 else v.At(0))
+            }
+            for fi in range(fb, fe, 1) {
+                const t = start + f64.From(fi) / f64.From(Rate())
+                const st = l2.SourceTime(t) - srcOffset
+                if st < 0.0 continue
+                const pos = st * f64.From(src.Rate())
+                const i0 = values.IntOfF64(numeric.Floor(pos))
+                const frac = values.Single(pos - f64.From(i0))
+                const nsrc = src.Samples().Size() / src.Channels()
+                if i0 >= nsrc continue
+                const i1 = numeric.MinInt(i0 + 1, nsrc - 1)
+                const l0 = src.Samples().At(i0 * src.Channels())
+                const l1 = src.Samples().At(i1 * src.Channels())
+                const r0 = src.Samples().At(i0 * src.Channels() + (1 if src.Channels() > 1 else 0))
+                const r1 = src.Samples().At(i1 * src.Channels() + (1 if src.Channels() > 1 else 0))
+                clip.Samples().Set(fi * 2, values.Single(clip.Samples().At(fi * 2) + values.Single(values.Single(l0 + values.Single(values.Single(l1 - l0) * frac)) * gl)))
+                clip.Samples().Set(fi * 2 + 1, values.Single(clip.Samples().At(fi * 2 + 1) + values.Single(values.Single(r0 + values.Single(values.Single(r1 - r0) * frac)) * gr)))
+            }
+            fb += block
+        }
+    }
+    return clip
+}
+
+fn Peak(clip AudioClip) f64 {
+    var m = 0.0
+    for s in clip.Samples().Items() {
+        m = numeric.Max(m, numeric.Abs(s))
+    }
+    return m
+}
+
+fn Rms(clip AudioClip, fromS f64, toS f64) f64 {
+    const a = values.IntOfF64(fromS * f64.From(clip.Rate())) * clip.Channels()
+    const b = numeric.MinInt(clip.Samples().Size(), values.IntOfF64(toS * f64.From(clip.Rate())) * clip.Channels())
+    var sum = 0.0
+    var n = 0
+    for i in range(numeric.MaxInt(0, a), b, 1) {
+        sum += values.Single(clip.Samples().At(i) * clip.Samples().At(i))
+        n += 1
+    }
+    return numeric.Sqrt(sum / f64.From(n)) if n > 0 else 0.0
+}

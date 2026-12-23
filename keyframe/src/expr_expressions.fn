@@ -1,0 +1,2081 @@
+package keyframe
+
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.samples
+import sinty.shapes
+import sinty.values
+import std.format
+import std.text as strings
+
+struct exprContextData {
+    prop Property
+    layer KeyframeLayer
+    comp Composition
+    project Project
+    compTime f64
+    pre samples.Doubles
+    prePath BezPath
+    seed u32
+    timeless bool
+    randomCounter i32
+    mutable bool
+    output cells.Writer
+}
+
+struct ExprContext implements cells.Handle<ExprContext> {
+    cell cells.Cell<exprContextData>
+
+    fn Clone(self) ExprContext { ExprContext { cell = self.cell.Clone() } }
+
+    fn Same(self, other ExprContext) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Prop(self) Property { cells.Read(self.cell, fn(data exprContextData) Property { data.prop.Clone() }) }
+
+    fn SetProp(self, value Property) void { self.cell.Edit(fn(&data exprContextData) void capture(value) { data.prop = value.Clone() }) }
+
+    fn Layer(self) KeyframeLayer { cells.Read(self.cell, fn(data exprContextData) KeyframeLayer { data.layer.Clone() }) }
+
+    fn SetLayer(self, value KeyframeLayer) void { self.cell.Edit(fn(&data exprContextData) void capture(value) { data.layer = value.Clone() }) }
+
+    fn Comp(self) Composition { cells.Read(self.cell, fn(data exprContextData) Composition { data.comp.Clone() }) }
+
+    fn SetComp(self, value Composition) void { self.cell.Edit(fn(&data exprContextData) void capture(value) { data.comp = value.Clone() }) }
+
+    fn Project(self) Project { cells.Read(self.cell, fn(data exprContextData) Project { data.project.Clone() }) }
+
+    fn SetProject(self, value Project) void { self.cell.Edit(fn(&data exprContextData) void capture(value) { data.project = value.Clone() }) }
+
+    fn CompTime(self) f64 { cells.Read(self.cell, fn(data exprContextData) f64 { data.compTime }) }
+
+    fn SetCompTime(self, value f64) void { self.cell.Edit(fn(&data exprContextData) void capture(value) { data.compTime = value }) }
+
+    fn Pre(self) samples.Doubles { cells.Read(self.cell, fn(data exprContextData) samples.Doubles { data.pre.Clone() }) }
+
+    fn SetPre(self, value samples.Doubles) void { self.cell.Edit(fn(&data exprContextData) void capture(value) { data.pre = value.Clone() }) }
+
+    fn PrePath(self) BezPath { cells.Read(self.cell, fn(data exprContextData) BezPath { data.prePath.Clone() }) }
+
+    fn SetPrePath(self, value BezPath) void { self.cell.Edit(fn(&data exprContextData) void capture(value) { data.prePath = value.Clone() }) }
+
+    fn Seed(self) u32 { cells.Read(self.cell, fn(data exprContextData) u32 { data.seed }) }
+
+    fn SetSeed(self, value u32) void { self.cell.Edit(fn(&data exprContextData) void capture(value) { data.seed = value }) }
+
+    fn Timeless(self) bool { cells.Read(self.cell, fn(data exprContextData) bool { data.timeless }) }
+
+    fn SetTimeless(self, value bool) void { self.cell.Edit(fn(&data exprContextData) void capture(value) { data.timeless = value }) }
+
+    fn RandomCounter(self) i32 { cells.Read(self.cell, fn(data exprContextData) i32 { data.randomCounter }) }
+
+    fn SetRandomCounter(self, value i32) void { self.cell.Edit(fn(&data exprContextData) void capture(value) { data.randomCounter = value }) }
+
+    fn Mutable(self) bool { cells.Read(self.cell, fn(data exprContextData) bool { data.mutable }) }
+
+    fn SetMutable(self, value bool) void { self.cell.Edit(fn(&data exprContextData) void capture(value) { data.mutable = value }) }
+
+    fn Output(self) cells.Writer { cells.Read(self.cell, fn(data exprContextData) cells.Writer { data.output.Clone() }) }
+
+    fn SetOutput(self, value cells.Writer) void { self.cell.Edit(fn(&data exprContextData) void capture(value) { data.output = value.Clone() }) }
+}
+
+fn NoExprContext() ExprContext { ExprContext { cell = cells.NullCell<exprContextData>() } }
+
+fn exprContextFields() exprContextData {
+
+    exprContextData {
+        prop = NoProperty()
+        layer = NoKeyframeLayer()
+        comp = NoComposition()
+        project = NoProject()
+        compTime = 0.0
+        pre = samples.NewDoubles(0)
+        prePath = NoBezPath()
+        seed = 0
+        timeless = false
+        randomCounter = 0
+        mutable = false
+        output = cells.NewWriter()
+    }
+}
+
+fn freshExprContext() ExprContext {
+
+    ExprContext { cell = cells.NewCell(exprContextFields()) }
+}
+
+fn NewExprContext() ExprContext {
+    const made = freshExprContext()
+    made
+}
+
+@threadlocal
+var sharedKept Interpreter = NoInterpreter()
+
+fn Shared() Interpreter { sharedKept.With(fn(value Interpreter) Interpreter { value.Clone() }) }
+
+fn SetShared(fresh Interpreter) void {
+    sharedKept.Edit(fn(&value Interpreter) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var stackKept cells.List<ExprContext> = cells.NullList<ExprContext>()
+
+fn Stack() cells.List<ExprContext> { stackKept.With(fn(value cells.List<ExprContext>) cells.List<ExprContext> { value.Clone() }) }
+
+fn SetStack(fresh cells.List<ExprContext>) void {
+    stackKept.Edit(fn(&value cells.List<ExprContext>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn ExpressionsInstall() void {
+    SetPropertyExpressionHook(NewExpressionHook(fn(value1 Property, value2 f64, value3 samples.Doubles) samples.Doubles { EvaluateValue(value1, value2, value3) }))
+    SetPropertyPathExpressionHook(NewPathExpressionHook(fn(value1 Property, value2 f64, value3 BezPath) BezPath { EvaluatePath(value1, value2, value3) }))
+    SetPropertyTextExpressionHook(NewTextExpressionHook(fn(value1 Property, value2 f64) Option<String> { EvaluateText(value1, value2) }))
+}
+
+fn Interpreter() Interpreter {
+    if Shared().IsNull() {
+        SetShared(NewInterpreter())
+        SetStack(cells.Handles<ExprContext>())
+        DefineGlobals(Shared())
+        Shared().SetFallback(NewJsFallback(fn(name String) Result<JsValue, values.Fault> {
+            const ctx = Current()
+            if !ctx.IsNull() && name == "time" return .Ok(JsValueNumber(ctx.CompTime()))
+            if !ctx.IsNull() && name == "value" && !ctx.Prop().IsNull() && ctx.Prop().Kind() != PropKind.Path && ctx.Prop().Kind() != PropKind.Text return .Ok(JsValueFromValue(ctx.Pre()))
+            if !ctx.IsNull() && !ctx.Prop().IsNull() && ctx.Prop().Dims() > 0 {
+                if name == "velocity" return .Ok(PropVelocity(ctx.Prop(), ctx.CompTime()))
+                if name == "speed" return .Ok(JsValueNumber(PropSpeed(ctx.Prop(), ctx.CompTime())))
+            }
+            if ctx.IsNull() || ctx.Layer().IsNull() return .Ok(NoJsValue())
+            const lo = LayerObject(ctx.Layer(), ctx)
+            const got = lo.Obj().Getter().Call(name) else fault { return .Err(fault) }
+            const v = got.Clone()
+            if !v.IsNull() && v.Kind() != JsKind.Undefined return .Ok(v)
+            return .Ok(NoJsValue())
+        }))
+    }
+    return Shared()
+}
+
+fn Current() ExprContext {
+    if Stack().IsNull() || Stack().Size() == 0 return NoExprContext()
+    return Stack().At(Stack().Size() - 1)
+}
+
+fn Push(c ExprContext) void {
+    discard Interpreter()
+    Stack().Add(c.Clone())
+}
+
+fn Pop() void {
+    if !Stack().IsNull() && Stack().Size() > 0 {
+        discard Stack().RemoveAt(Stack().Size() - 1)
+    }
+}
+
+fn HashString(s String) u32 {
+    var h u32 = 2166136261
+    for i in range(0, cells.Length(s), 1) {
+        h = h ^ values.UintOfI8(values.SmallOfU8(cells.ByteAt(s, i)))
+        h = values.MulU32(h, 16777619)
+    }
+    return h
+}
+
+fn ContextFor(prop Property, layerTime f64) ExprContext {
+    const c = NewExprContext()
+    c.SetProp(prop.Clone())
+    c.SetLayer(prop.base.OwnerLayer())
+    c.SetComp(c.Layer().Comp() if !c.Layer().IsNull() else NoComposition())
+    c.SetProject(c.Comp().Project() if !c.Comp().IsNull() else NoProject())
+    c.SetCompTime(c.Layer().CompTime(layerTime) if !c.Layer().IsNull() else layerTime)
+    c.SetSeed(HashString((c.Layer().IdValue() if !c.Layer().IsNull() else "") + "/" + prop.base.PathString()))
+    return c
+}
+
+fn ScopeFor(it Interpreter, c ExprContext) Env {
+    const env = NewEnv(it.Globals())
+    if !c.Prop().IsNull() {
+        env.Define("thisProperty", PropObject(c.Prop(), c))
+        if c.Prop().Kind() == PropKind.Path {
+            const found = c.PrePath()
+            env.Define("value", PathValue(found.Clone() if !found.IsNull() else c.Prop().RawPathAt(LayerTimeOf(c))))
+        } else {
+            if c.Prop().Kind() == PropKind.Text {
+                env.Define("value", JsValueStringValue(c.Prop().TextAt(LayerTimeOf(c)).Text()))
+            }
+        }
+        env.Define("numKeys", JsValueNumber(f64.From(c.Prop().Keys().Size())))
+    }
+    if !c.Layer().IsNull() {
+        env.Define("thisLayer", LayerObject(c.Layer(), c))
+        env.Define("index", JsValueNumber(f64.From(c.Comp().Layers().IndexOf(c.Layer()) + 1) if !c.Comp().IsNull() else 1.0))
+        env.Define("inPoint", JsValueNumber(c.Layer().InPoint()))
+        env.Define("outPoint", JsValueNumber(c.Layer().OutPoint()))
+        env.Define("startTime", JsValueNumber(c.Layer().StartTime()))
+    }
+    if !c.Comp().IsNull() {
+        env.Define("thisComp", CompObject(c.Comp(), c))
+    }
+    if TextExpressionVarsActive() {
+        env.Define("textIndex", JsValueNumber(f64.From(TextExpressionVarsIndex())))
+        env.Define("textTotal", JsValueNumber(f64.From(TextExpressionVarsTotal())))
+        env.Define("selectorValue", JsValueNumber(TextExpressionVarsSelectorValue()))
+    }
+    return env
+}
+
+fn LayerTimeOf(c ExprContext) f64 {
+    return c.Layer().LayerTime(c.CompTime()) if !c.Layer().IsNull() else c.CompTime()
+}
+
+fn RunExpression(prop Property, time f64, c ExprContext) JsValue {
+    const it = Interpreter()
+    Push(c)
+    var result = NoJsValue()
+    const savedSteps = it.Steps()
+    var failure Option<values.Fault> = .None
+    while true {
+        const env = ScopeFor(it, c)
+        const got = it.Compile(prop.Expression()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const prog = got.Clone()
+        const got2 = it.RunNode(prog, env) else fault {
+            failure = .Some(fault)
+            break
+        }
+        result = got2.Clone()
+        prop.SetExpressionError("")
+        break
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("Singularity.Apps.Keyframe.ExprError") {
+                const e = raised.Clone()
+                prop.SetExpressionError(strings.Copy(e.Message))
+                result = NoJsValue()
+            } else {
+            }
+        }
+        None: {}
+    }
+    it.SetSteps(savedSteps)
+    Pop()
+    return result
+}
+
+fn EvaluateValue(prop Property, time f64, pre samples.Doubles) samples.Doubles {
+    const c = ContextFor(prop, time)
+    c.SetPre(pre.Copy())
+    const r = RunExpression(prop, time, c)
+    if r.IsNull() return samples.NoDoubles()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = Interpreter().ToDoubles(r) else fault {
+            failure = .Some(fault)
+            break
+        }
+        var d = got.Clone()
+        if d.IsNull() {
+            prop.SetExpressionError(i18n.Tr("The expression result is not a number or an array"))
+            return samples.NoDoubles()
+        }
+        for x in d.Items() {
+            if numeric.IsNaN(x) || values.InfinitySign(x) != 0 {
+                prop.SetExpressionError(i18n.Tr("The expression result is not a finite number"))
+                return samples.NoDoubles()
+            }
+        }
+        if prop.Dims() > 0 && d.Size() > prop.Dims() && prop.Kind() != PropKind.Color {
+            d = d.Slice(0, prop.Dims())
+        }
+        return d.Copy()
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("Singularity.Apps.Keyframe.ExprError") {
+                const e = raised.Clone()
+                prop.SetExpressionError(strings.Copy(e.Message))
+                return samples.NoDoubles()
+            } else {
+            }
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn EvaluatePath(prop Property, time f64, pre BezPath) BezPath {
+    const c = ContextFor(prop, time)
+    c.SetPrePath(pre.Clone())
+    const r = RunExpression(prop, time, c)
+    if r.IsNull() return NoBezPath()
+    const p = ToPath(r)
+    if p.IsNull() {
+        prop.SetExpressionError(i18n.Tr("The expression result is not a path"))
+    }
+    return p
+}
+
+fn EvaluateText(prop Property, time f64) Option<String> {
+    if !prop.HasExpression() || prop.InExpression() return .None
+    const c = ContextFor(prop, time)
+    prop.SetInExpression(true)
+    const r = RunExpression(prop, time, c)
+    prop.SetInExpression(false)
+    if r.IsNull() return .None
+    return .Some(Interpreter().ToString(r))
+}
+
+fn ReferenceFor(from KeyframeLayer, target Property) String {
+    const tl = target.base.OwnerLayer()
+    const parts = cells.Texts()
+    var n = target.base.Clone()
+    while !n.IsNull() && !n.Parent().IsNull() {
+        parts.Insert(0, SegmentFor(n))
+        n = n.Parent().base.Clone()
+    }
+    var chain = cells.Join("", parts.Copy())
+    if strings.StartsWith(chain, ".") {
+        chain = cells.Substring(chain, 1, -1)
+    }
+    if tl.IsNull() || tl.Same(from) return chain
+    const layerRef = "layer(\"" + Escape(tl.Name()) + "\")"
+    const compRef = "comp(\"" + Escape(tl.Comp().base.Name()) + "\")." if !tl.Comp().IsNull() && !tl.Comp().Same(from.Comp()) else "thisComp."
+    return compRef + layerRef + "." + chain
+}
+
+fn Escape(s String) String {
+    return values.Replaced(values.Replaced(s, "\\", "\\\\"), "\"", "\\\"")
+}
+
+fn SegmentFor(n PropNode) String {
+    const parent = n.Parent()
+    const ptype = parent.Type() if !parent.IsNull() else ""
+    if n.IsProperty() {
+        if strings.StartsWith(ptype, "effect.") return "(\"" + Escape(n.Name()) + "\")"
+        return "." + AeName(n.Key())
+    }
+    const g = n.AsPropGroup()
+    const subject = g.Type()
+    if subject == "effects" || subject == "masks" || subject == "contents" || subject == "shape.contents" || subject == "text.animators" || subject == "text.selectors" || subject == "text.properties" {
+        return ""
+    }
+    if subject == "transform" || subject == "shape.transform" return ".transform"
+    if subject == "text" return ".text"
+    if subject == "material" return ".materialOption"
+    if subject == "camera" return ".cameraOption"
+    if subject == "light" return ".lightOption"
+    if subject == "audio" return ".audio"
+    if strings.StartsWith(g.Type(), "effect.") return ".effect(\"" + Escape(g.base.Name()) + "\")"
+    if g.Type() == "mask" return ".mask(\"" + Escape(g.base.Name()) + "\")"
+    if g.Type() == "text.animator" return ".animator(\"" + Escape(g.base.Name()) + "\")"
+    if ptype == "text.selectors" return ".selector(\"" + Escape(g.base.Name()) + "\")"
+    if strings.StartsWith(g.Type(), "shape.") || ptype == "contents" return ".content(\"" + Escape(g.base.Name()) + "\")"
+    return "." + AeName(g.base.Key())
+}
+
+fn VecOf(it Interpreter, v JsValue) Result<samples.Doubles, values.Fault> {
+    const got = it.ToDoubles(v) else fault { return .Err(fault) }
+    const d = got.Clone()
+    if d.IsNull() {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Expected a number or an array"))
+    }
+    return .Ok(d.Copy())
+}
+
+fn FromVec(v samples.Doubles, forceArray bool) JsValue {
+    if v.Size() == 1 && !forceArray return JsValueNumber(v.At(0))
+    return JsValueFromDoubles(v)
+}
+
+fn IsArrayArg(it Interpreter, v JsValue) Result<bool, values.Fault> {
+    const got = it.Prim(v) else fault { return .Err(fault) }
+    return .Ok(got.Kind() == JsKind.Array)
+}
+
+fn NumArg(it Interpreter, args cells.List<JsValue>, i i32, fallback f64) Result<f64, values.Fault> {
+    if i >= args.Size() || args.At(i).Kind() == JsKind.Undefined return .Ok(fallback)
+    const got = it.Prim(args.At(i)) else fault { return .Err(fault) }
+    return .Ok(it.ToNumber(got))
+}
+
+fn Interpolate(it Interpreter, args cells.List<JsValue>, k1x f64, k1y f64, k2x f64, k2y f64, linear bool) Result<JsValue, values.Fault> {
+    var t = 0.0
+    var t0 = 0.0
+    var t1 = 1.0
+    var va = NoJsValue()
+    var vb = NoJsValue()
+    if args.Size() >= 5 {
+        const got = NumArg(it, args, 0, 0.0) else fault { return .Err(fault) }
+        t = got
+        const got2 = NumArg(it, args, 1, 0.0) else fault { return .Err(fault) }
+        t0 = got2
+        const got3 = NumArg(it, args, 2, 1.0) else fault { return .Err(fault) }
+        t1 = got3
+        va = args.At(3)
+        vb = args.At(4)
+    } else {
+        if args.Size() >= 3 {
+            const got = NumArg(it, args, 0, 0.0) else fault { return .Err(fault) }
+            t = got
+            va = args.At(1)
+            vb = args.At(2)
+        } else {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Interpolation needs 3 or 5 arguments"))
+        }
+    }
+    const reversed = t1 < t0
+    if reversed {
+        const tmp = t0
+        t0 = t1
+        t1 = tmp
+        const tv = va.Clone()
+        va = vb.Clone()
+        vb = tv.Clone()
+    }
+    const u = numeric.Clamp((t - t0) / (t1 - t0), 0.0, 1.0) if t1 > t0 else f64.From(1 if t >= t1 else 0)
+    const k = u if linear else sinty.BezierSolve(k1x, k1y, k2x, k2y, u)
+    const got = VecOf(it, va) else fault { return .Err(fault) }
+    const a = got.Clone()
+    const got2 = VecOf(it, vb) else fault { return .Err(fault) }
+    const b = got2.Clone()
+    const n = numeric.MaxInt(a.Size(), b.Size())
+    const r = samples.NewDoubles(n)
+    for i in range(0, n, 1) {
+        const x = a.At(i) if i < a.Size() else 0.0
+        const y = b.At(i) if i < b.Size() else 0.0
+        r.Set(i, x + (y - x) * k)
+    }
+    const got3 = IsArrayArg(it, va) else fault { return .Err(fault) }
+    var holds = got3
+    if !holds {
+        const got4 = IsArrayArg(it, vb) else fault { return .Err(fault) }
+        holds = got4
+    }
+    return .Ok(FromVec(r, holds))
+}
+
+fn DefineGlobals(it Interpreter) void {
+    const g = it.Globals()
+    g.Define("linear", JsValueNative("linear", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = Interpolate(it2, args, 0.0, 0.0, 1.0, 1.0, true) else fault { return .Err(fault) }
+        .Ok(got.Clone())
+    })))
+    g.Define("ease", JsValueNative("ease", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = Interpolate(it2, args, 0.33, 0.0, 0.67, 1.0, false) else fault { return .Err(fault) }
+        .Ok(got.Clone())
+    })))
+    g.Define("easeIn", JsValueNative("easeIn", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = Interpolate(it2, args, 0.33, 0.0, 1.0, 1.0, false) else fault { return .Err(fault) }
+        .Ok(got.Clone())
+    })))
+    g.Define("easeOut", JsValueNative("easeOut", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = Interpolate(it2, args, 0.0, 0.0, 0.67, 1.0, false) else fault { return .Err(fault) }
+        .Ok(got.Clone())
+    })))
+    g.Define("add", JsValueNative("add", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = it2.Binary("+", args.At(0) if args.Size() > 0 else JsValueNumber(0.0), args.At(1) if args.Size() > 1 else JsValueNumber(0.0)) else fault { return .Err(fault) }
+        .Ok(got.Clone())
+    })))
+    g.Define("sub", JsValueNative("sub", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = it2.Binary("-", args.At(0) if args.Size() > 0 else JsValueNumber(0.0), args.At(1) if args.Size() > 1 else JsValueNumber(0.0)) else fault { return .Err(fault) }
+        .Ok(got.Clone())
+    })))
+    g.Define("mul", JsValueNative("mul", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = it2.Binary("*", args.At(0) if args.Size() > 0 else JsValueNumber(0.0), args.At(1) if args.Size() > 1 else JsValueNumber(1.0)) else fault { return .Err(fault) }
+        .Ok(got.Clone())
+    })))
+    g.Define("div", JsValueNative("div", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = it2.Binary("/", args.At(0) if args.Size() > 0 else JsValueNumber(0.0), args.At(1) if args.Size() > 1 else JsValueNumber(1.0)) else fault { return .Err(fault) }
+        .Ok(got.Clone())
+    })))
+    g.Define("clamp", JsValueNative("clamp", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        if args.Size() < 3 {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "clamp needs 3 arguments"))
+        }
+        const got = VecOf(it2, args.At(0)) else fault { return .Err(fault) }
+        const v = got.Clone()
+        const got2 = VecOf(it2, args.At(1)) else fault { return .Err(fault) }
+        const lo = got2.Clone()
+        const got3 = VecOf(it2, args.At(2)) else fault { return .Err(fault) }
+        const hi = got3.Clone()
+        const r = samples.NewDoubles(v.Size())
+        for i in range(0, v.Size(), 1) {
+            r.Set(i, numeric.Clamp(v.At(i), lo.At(numeric.MinInt(i, lo.Size() - 1)), hi.At(numeric.MinInt(i, hi.Size() - 1))))
+        }
+        const got4 = IsArrayArg(it2, args.At(0)) else fault { return .Err(fault) }
+        return .Ok(FromVec(r, got4))
+    })))
+    g.Define("dot", JsValueNative("dot", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = VecOf(it2, args.At(0)) else fault { return .Err(fault) }
+        const a = got.Clone()
+        const got2 = VecOf(it2, args.At(1)) else fault { return .Err(fault) }
+        const b = got2.Clone()
+        var s = 0.0
+        var i = 0
+        while i < numeric.MinInt(a.Size(), b.Size()) {
+            s += a.At(i) * b.At(i)
+            i += 1
+        }
+        return .Ok(JsValueNumber(s))
+    })))
+    g.Define("cross", JsValueNative("cross", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = VecOf(it2, args.At(0)) else fault { return .Err(fault) }
+        const a = got.Clone()
+        const got2 = VecOf(it2, args.At(1)) else fault { return .Err(fault) }
+        const b = got2.Clone()
+        const a3 = samples.DoublesOf([a.At(0), a.At(1) if a.Size() > 1 else 0.0, a.At(2) if a.Size() > 2 else 0.0])
+        const b3 = samples.DoublesOf([b.At(0), b.At(1) if b.Size() > 1 else 0.0, b.At(2) if b.Size() > 2 else 0.0])
+        return .Ok(JsValueFromDoubles(samples.DoublesOf([a3.At(1) * b3.At(2) - a3.At(2) * b3.At(1), a3.At(2) * b3.At(0) - a3.At(0) * b3.At(2), a3.At(0) * b3.At(1) - a3.At(1) * b3.At(0)])))
+    })))
+    g.Define("length", JsValueNative("length", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = VecOf(it2, args.At(0)) else fault { return .Err(fault) }
+        const a = got.Clone()
+        var s = 0.0
+        if args.Size() > 1 {
+            const got2 = VecOf(it2, args.At(1)) else fault { return .Err(fault) }
+            const b = got2.Clone()
+            var i = 0
+            while i < numeric.MaxInt(a.Size(), b.Size()) {
+                s += numeric.Pow((a.At(i) if i < a.Size() else 0.0) - (b.At(i) if i < b.Size() else 0.0), 2.0)
+                i += 1
+            }
+        } else {
+            for x in a.Items() {
+                s += x * x
+            }
+        }
+        return .Ok(JsValueNumber(numeric.Sqrt(s)))
+    })))
+    g.Define("normalize", JsValueNative("normalize", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = VecOf(it2, args.At(0)) else fault { return .Err(fault) }
+        const a = got.Clone()
+        var s = 0.0
+        for x in a.Items() {
+            s += x * x
+        }
+        s = numeric.Sqrt(s)
+        const r = samples.NewDoubles(a.Size())
+        for i in range(0, a.Size(), 1) {
+            r.Set(i, a.At(i) / s if s > 0.0 else 0.0)
+        }
+        return .Ok(JsValueFromDoubles(r))
+    })))
+    g.Define("lookAt", JsValueNative("lookAt", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = VecOf(it2, args.At(0)) else fault { return .Err(fault) }
+        const f = got.Clone()
+        const got2 = VecOf(it2, args.At(1)) else fault { return .Err(fault) }
+        const t = got2.Clone()
+        const dx = t.At(0) - f.At(0)
+        const dy = (t.At(1) if t.Size() > 1 else 0.0) - (f.At(1) if f.Size() > 1 else 0.0)
+        const dz = (t.At(2) if t.Size() > 2 else 0.0) - (f.At(2) if f.Size() > 2 else 0.0)
+        const pitch = -numeric.Atan2(dy, numeric.Sqrt(dx * dx + dz * dz)) * 180.0 / numeric.Pi()
+        const yaw = numeric.Atan2(dx, dz) * 180.0 / numeric.Pi()
+        return .Ok(JsValueFromDoubles(samples.DoublesOf([pitch, yaw, 0.0])))
+    })))
+    g.Define("degreesToRadians", JsValueNative("degreesToRadians", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = NumArg(it2, args, 0, 0.0) else fault { return .Err(fault) }
+        .Ok(JsValueNumber(got * numeric.Pi() / 180.0))
+    })))
+    g.Define("radiansToDegrees", JsValueNative("radiansToDegrees", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = NumArg(it2, args, 0, 0.0) else fault { return .Err(fault) }
+        .Ok(JsValueNumber(got * 180.0 / numeric.Pi()))
+    })))
+    g.Define("seedRandom", JsValueNative("seedRandom", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const c = Current()
+        if !c.IsNull() {
+            const got = NumArg(it2, args, 0, 0.0) else fault { return .Err(fault) }
+            c.SetSeed(values.AddU32(values.MulU32(values.UintOfI32(values.IntOfF64(got)), 2654435761), HashString(c.Layer().IdValue()) if !c.Layer().IsNull() else 0))
+            c.SetTimeless(args.Size() > 1 && it2.Truthy(args.At(1)))
+            c.SetRandomCounter(0)
+        }
+        return .Ok(JsValueUndefined())
+    })))
+    g.Define("random", JsValueNative("random", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = RandomValue(it2, args, false) else fault { return .Err(fault) }
+        .Ok(got.Clone())
+    })))
+    g.Define("gaussRandom", JsValueNative("gaussRandom", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = RandomValue(it2, args, true) else fault { return .Err(fault) }
+        .Ok(got.Clone())
+    })))
+    g.Define("noise", JsValueNative("noise", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const got = VecOf(it2, args.At(0) if args.Size() > 0 else JsValueNumber(0.0)) else fault { return .Err(fault) }
+        const v = got.Clone()
+        var r = 0.0
+        if v.Size() >= 3 {
+            r = Perlin3(v.At(0), v.At(1), v.At(2), 0)
+        } else {
+            if v.Size() == 2 {
+                r = Perlin2(v.At(0), v.At(1), 0)
+            } else {
+                r = Perlin1(v.At(0), 0)
+            }
+        }
+        return .Ok(JsValueNumber(numeric.Clamp(r, -1.0, 1.0)))
+    })))
+    g.Define("timeToFrames", JsValueNative("timeToFrames", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const c = Current()
+        const got = NumArg(it2, args, 1, c.Comp().Fps() if !c.IsNull() && !c.Comp().IsNull() else 30.0) else fault { return .Err(fault) }
+        const fps = got
+        const got2 = NumArg(it2, args, 0, c.CompTime() + (c.Comp().StartTimecode() if !c.Comp().IsNull() else 0.0) if !c.IsNull() else 0.0) else fault { return .Err(fault) }
+        const t = got2
+        return .Ok(JsValueNumber(numeric.Floor(t * fps + 1e-6)))
+    })))
+    g.Define("framesToTime", JsValueNative("framesToTime", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const c = Current()
+        const got = NumArg(it2, args, 1, c.Comp().Fps() if !c.IsNull() && !c.Comp().IsNull() else 30.0) else fault { return .Err(fault) }
+        const fps = got
+        const got2 = NumArg(it2, args, 0, 0.0) else fault { return .Err(fault) }
+        return .Ok(JsValueNumber(got2 / fps))
+    })))
+    g.Define("timeToTimecode", JsValueNative("timeToTimecode", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const c = Current()
+        const got = NumArg(it2, args, 0, c.CompTime() + (c.Comp().StartTimecode() if !c.Comp().IsNull() else 0.0) if !c.IsNull() else 0.0) else fault { return .Err(fault) }
+        const t = got
+        const got2 = NumArg(it2, args, 1, 30.0) else fault { return .Err(fault) }
+        const baseFps = values.IntOfF64(got2)
+        const neg = t < 0.0
+        const frames = values.LongOfF64(numeric.Floor(numeric.Abs(t) * f64.From(baseFps) + 1e-6))
+        const ff = values.IntOfI64(frames % i64.From(baseFps))
+        const secs = frames / i64.From(baseFps)
+        return .Ok(JsValueStringValue(("-" if neg else "") + format.I32(values.IntOfI64(secs / 3600)) + ":" + values.PadZero(format.I32(values.IntOfI64(secs / 60 % 60)), 2) + ":" + values.PadZero(format.I32(values.IntOfI64(secs % 60)), 2) + ":" + values.PadZero(format.I32(ff), 2)))
+    })))
+    g.Define("timeToCurrentFormat", values.ValueOr<JsValue>(g.Vars().Get("timeToTimecode"), NoJsValue()))
+    g.Define("posterizeTime", JsValueNative("posterizeTime", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const c = Current()
+        const got = NumArg(it2, args, 0, 0.0) else fault { return .Err(fault) }
+        const fps = got
+        if c.IsNull() return .Ok(JsValueUndefined())
+        const t = numeric.Floor(c.CompTime() * fps + 1e-6) / fps if fps > 0.0 else c.CompTime()
+        c.SetCompTime(t)
+        if !c.Prop().IsNull() && c.Prop().Dims() > 0 {
+            c.SetPre(c.Prop().RawValueAt(LayerTimeOf(c)))
+        }
+        return .Ok(JsValueNumber(t))
+    })))
+    g.Define("comp", JsValueNative("comp", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const c = Current()
+        if c.IsNull() || c.Project().IsNull() || args.Size() == 0 {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "No project available"))
+        }
+        const name = it2.ToString(args.At(0))
+        const cc = c.Project().CompByName(name)
+        if cc.IsNull() {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Composition \"" + name + "\" does not exist"))
+        }
+        return .Ok(CompObject(cc, c))
+    })))
+    g.Define("footage", JsValueNative("footage", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const c = Current()
+        if c.IsNull() || c.Project().IsNull() || args.Size() == 0 {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "No project available"))
+        }
+        const name = it2.ToString(args.At(0))
+        for item in c.Project().Items().Items() {
+            const f = item.AsFootage()
+            if !f.IsNull() && strings.Equal(f.base.Name(), name) {
+                const o = NewJsObject()
+                o.Put("name", JsValueStringValue(f.base.Name()))
+                o.Put("width", JsValueNumber(f64.From(f.Width())))
+                o.Put("height", JsValueNumber(f64.From(f.Height())))
+                o.Put("duration", JsValueNumber(f.Duration()))
+                o.Put("frameDuration", JsValueNumber(1.0 / f.FrameRate()))
+                return .Ok(JsValueObject(o))
+            }
+        }
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Footage \"" + name + "\" does not exist"))
+    })))
+    g.Define("createPath", JsValueNative("createPath", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const p = NewBezPath()
+        p.SetClosed(args.Size() < 4 || it2.Truthy(args.At(3)))
+        var chosen JsValue = NoJsValue()
+        if args.Size() > 0 {
+            const got = it2.Prim(args.At(0)) else fault { return .Err(fault) }
+            chosen = got.Clone()
+        } else {
+            chosen = JsValueNewArray()
+        }
+        const pts = chosen.Clone()
+        if pts.Kind() != JsKind.Array {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "createPath needs an array of points"))
+        }
+        var i = 0
+        while i < pts.Arr().Size() {
+            const got2 = VecOf(it2, pts.Arr().At(i)) else fault { return .Err(fault) }
+            const pt = got2.Clone()
+            var ix = 0.0
+            var iy = 0.0
+            var ox = 0.0
+            var oy = 0.0
+            if args.Size() > 1 {
+                const got3 = it2.Prim(args.At(1)) else fault { return .Err(fault) }
+                const ins = got3.Clone()
+                if ins.Kind() == JsKind.Array && i < ins.Arr().Size() {
+                    const got4 = VecOf(it2, ins.Arr().At(i)) else fault { return .Err(fault) }
+                    const v = got4.Clone()
+                    ix = v.At(0)
+                    iy = v.At(1) if v.Size() > 1 else 0.0
+                }
+            }
+            if args.Size() > 2 {
+                const got3 = it2.Prim(args.At(2)) else fault { return .Err(fault) }
+                const outs = got3.Clone()
+                if outs.Kind() == JsKind.Array && i < outs.Arr().Size() {
+                    const got4 = VecOf(it2, outs.Arr().At(i)) else fault { return .Err(fault) }
+                    const v = got4.Clone()
+                    ox = v.At(0)
+                    oy = v.At(1) if v.Size() > 1 else 0.0
+                }
+            }
+            p.Add(pt.At(0), pt.At(1) if pt.Size() > 1 else 0.0, ix, iy, ox, oy)
+            i += 1
+        }
+        return .Ok(PathValue(p))
+    })))
+    g.Define("valueAtTime", JsValueNative("valueAtTime", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const c = Current()
+        if c.IsNull() || c.Prop().IsNull() {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "valueAtTime needs a property"))
+        }
+        const got = NumArg(it2, args, 0, c.CompTime()) else fault { return .Err(fault) }
+        return .Ok(PropValueAt(c.Prop(), got))
+    })))
+    g.Define("velocityAtTime", JsValueNative("velocityAtTime", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const c = Current()
+        if c.IsNull() || c.Prop().IsNull() {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "velocityAtTime needs a property"))
+        }
+        const got = NumArg(it2, args, 0, c.CompTime()) else fault { return .Err(fault) }
+        return .Ok(PropVelocity(c.Prop(), got))
+    })))
+    g.Define("speedAtTime", JsValueNative("speedAtTime", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const c = Current()
+        if c.IsNull() || c.Prop().IsNull() {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "speedAtTime needs a property"))
+        }
+        const got = NumArg(it2, args, 0, c.CompTime()) else fault { return .Err(fault) }
+        return .Ok(JsValueNumber(PropSpeed(c.Prop(), got)))
+    })))
+    const propFns = cells.TextsOf(["wiggle", "loopOut", "loopIn", "loopOutDuration", "loopInDuration", "key", "nearestKey", "smooth", "temporalWiggle", "points", "inTangents", "outTangents", "isClosed", "pointOnPath", "tangentOnPath", "normalOnPath"])
+    for name in propFns.Items() {
+        const fname = strings.Copy(name)
+        const fname2 = strings.Copy(fname)
+        g.Define(fname, JsValueNative(fname, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($fname2) {
+            const c = Current()
+            if c.IsNull() || c.Prop().IsNull() {
+                return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", fname2 + " needs a property"))
+            }
+            const po = PropObject(c.Prop(), c)
+            const got = po.Obj().Getter().Call(fname2) else fault { return .Err(fault) }
+            const f = got.Clone()
+            const got2 = it2.Call(f, po, args) else fault { return .Err(fault) }
+            return .Ok(got2.Clone())
+        })))
+    }
+    const kit = NewJsObject()
+    kit.Put("LINEAR", JsValueNumber(6612.0))
+    kit.Put("BEZIER", JsValueNumber(6613.0))
+    kit.Put("HOLD", JsValueNumber(6614.0))
+    g.Define("KeyframeInterpolationType", JsValueObject(kit))
+    const lt = NewJsObject()
+    lt.Put("PARALLEL", JsValueNumber(4412.0))
+    lt.Put("SPOT", JsValueNumber(4413.0))
+    lt.Put("POINT", JsValueNumber(4414.0))
+    lt.Put("AMBIENT", JsValueNumber(4415.0))
+    g.Define("LightType", JsValueObject(lt))
+}
+
+fn RandomNext(seed u32, frame i32, &counter i32) f64 {
+    const u = Hash01(values.IntOfU32(seed & 0x7fffffff), values.AddI32(frame * 7919, values.MulI32(counter, 104729)), counter)
+    counter += 977
+    return u
+}
+
+fn RandomSample(seed u32, frame i32, &counter i32, gauss bool) f64 {
+    if !gauss return RandomNext(seed, frame, &counter)
+    const u1 = numeric.Max(1e-9, RandomNext(seed, frame, &counter))
+    const u2 = RandomNext(seed, frame, &counter)
+    const z = numeric.Sqrt(-2.0 * numeric.Log(u1)) * numeric.Cos(2.0 * numeric.Pi() * u2)
+    return numeric.Clamp(z / 6.0 + 0.5, 0.0, 1.0)
+}
+
+fn RandomValue(it Interpreter, args cells.List<JsValue>, gauss bool) Result<JsValue, values.Fault> {
+    const c = Current()
+    const seed u32 = c.Seed() if !c.IsNull() else 0
+    const frame = values.IntOfF64(numeric.Floor(c.CompTime() * c.Comp().Fps() + 1e-6)) if !c.IsNull() && !c.Timeless() && !c.Comp().IsNull() else 0
+    var counter = 0
+    if !c.IsNull() {
+        counter = c.RandomCounter()
+        c.SetRandomCounter(c.RandomCounter() + 31)
+    }
+    if args.Size() == 0 return .Ok(JsValueNumber(RandomSample(seed, frame, &counter, gauss)))
+    const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+    const a = got.Clone()
+    if args.Size() == 1 {
+        if a.Kind() == JsKind.Array {
+            const got2 = VecOf(it, a) else fault { return .Err(fault) }
+            const m = got2.Clone()
+            const r = samples.NewDoubles(m.Size())
+            for i in range(0, m.Size(), 1) {
+                r.Set(i, RandomSample(seed, frame, &counter, gauss) * m.At(i))
+            }
+            return .Ok(JsValueFromDoubles(r))
+        }
+        return .Ok(JsValueNumber(RandomSample(seed, frame, &counter, gauss) * it.ToNumber(a)))
+    }
+    const got2 = VecOf(it, args.At(0)) else fault { return .Err(fault) }
+    const lo = got2.Clone()
+    const got3 = VecOf(it, args.At(1)) else fault { return .Err(fault) }
+    const hi = got3.Clone()
+    const n = numeric.MaxInt(lo.Size(), hi.Size())
+    const r = samples.NewDoubles(n)
+    for i in range(0, n, 1) {
+        const l = lo.At(numeric.MinInt(i, lo.Size() - 1))
+        const h = hi.At(numeric.MinInt(i, hi.Size() - 1))
+        r.Set(i, l + RandomSample(seed, frame, &counter, gauss) * (h - l))
+    }
+    var holds = a.Kind() == JsKind.Array
+    if !holds {
+        const got4 = it.Prim(args.At(1)) else fault { return .Err(fault) }
+        holds = got4.Kind() == JsKind.Array
+    }
+    return .Ok(FromVec(r, holds))
+}
+
+struct pathBoxData {
+    path BezPath
+}
+
+struct PathBox implements cells.Handle<PathBox> {
+    cell cells.Cell<pathBoxData>
+
+    fn Clone(self) PathBox { PathBox { cell = self.cell.Clone() } }
+
+    fn Same(self, other PathBox) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) BezPath { cells.Read(self.cell, fn(data pathBoxData) BezPath { data.path.Clone() }) }
+
+    fn SetPath(self, value BezPath) void { self.cell.Edit(fn(&data pathBoxData) void capture(value) { data.path = value.Clone() }) }
+}
+
+fn NoPathBox() PathBox { PathBox { cell = cells.NullCell<pathBoxData>() } }
+
+fn pathBoxFields() pathBoxData {
+
+    pathBoxData {
+        path = NoBezPath()
+    }
+}
+
+fn freshPathBox() PathBox {
+
+    PathBox { cell = cells.NewCell(pathBoxFields()) }
+}
+
+fn NewPathBox(p BezPath) PathBox {
+    const made = freshPathBox()
+    made.SetPath(p.Clone())
+    made
+}
+
+fn AeName(key String) String {
+    if key == "anchor" return "anchorPoint"
+    if key == "rotation-x" return "xRotation"
+    if key == "rotation-y" return "yRotation"
+    if key == "point-of-interest" return "pointOfInterest"
+    if key == "source-text" return "sourceText"
+    if key == "path" return "path"
+    const sb = cells.NewWriter()
+    var up = false
+    for i in range(0, cells.Length(key), 1) {
+        const ch = cells.ByteAt(key, i)
+        if ch == 45 || ch == 95 || ch == 32 {
+            up = true
+            continue
+        }
+        sb.Append(values.ByteText(values.ByteOfU32(values.UpperChar(values.UintOfI8(values.SmallOfU8(ch))) if up else values.UintOfI8(values.SmallOfU8(ch)))))
+        up = false
+    }
+    return sb.Text()
+}
+
+fn Kebab(name String) String {
+    const sb = cells.NewWriter()
+    for i in range(0, cells.Length(name), 1) {
+        const ch = cells.ByteAt(name, i)
+        if values.IsUpper(values.UintOfI8(values.SmallOfU8(ch))) && i > 0 {
+            sb.AppendChar(45)
+            sb.Append(values.ByteText(values.ByteOfU32(values.LowerChar(values.UintOfI8(values.SmallOfU8(ch))))))
+        } else {
+            sb.Append(values.ByteText(values.ByteOfU32(values.LowerChar(values.UintOfI8(values.SmallOfU8(ch))))))
+        }
+    }
+    return sb.Text()
+}
+
+fn ResolveChild(g PropGroup, name String) PropNode {
+    for c in g.Children().Items() {
+        if c.Key() == name return c.Clone()
+    }
+    var alias = ""
+    if name == "anchorPoint" {
+        alias = "anchor"
+    }
+    if name == "xRotation" {
+        alias = "rotation-x"
+    }
+    if name == "yRotation" {
+        alias = "rotation-y"
+    }
+    if name == "zRotation" {
+        alias = "rotation"
+    }
+    if name == "pointOfInterest" {
+        alias = "point-of-interest"
+    }
+    if name == "maskPath" {
+        alias = "path"
+    }
+    if name == "maskFeather" {
+        alias = "feather"
+    }
+    if name == "maskOpacity" {
+        alias = "opacity"
+    }
+    if name == "maskExpansion" {
+        alias = "expansion"
+    }
+    if name == "sourceText" {
+        alias = "source-text"
+    }
+    if name == "materialOption" {
+        alias = "material"
+    }
+    if name == "cameraOption" {
+        alias = "camera"
+    }
+    if name == "lightOption" {
+        alias = "light"
+    }
+    if name == "audioLevels" {
+        alias = "levels"
+    }
+    if name == "timeRemap" {
+        alias = "time-remap"
+    }
+    if name == "pathOption" {
+        alias = "path-options"
+    }
+    if name == "moreOption" {
+        alias = "more-options"
+    }
+    if alias != "" {
+        for c2 in g.Children().Items() {
+            if c2.Key() == alias return c2.Clone()
+        }
+    }
+    const k = Kebab(name)
+    for c2 in g.Children().Items() {
+        if c2.Key() == k return c2.Clone()
+    }
+    const lower = values.Down(name)
+    for c3 in g.Children().Items() {
+        if values.Down(c3.Name()) == lower return c3.Clone()
+    }
+    return NoPropNode()
+}
+
+fn ChildByArg(it Interpreter, g PropGroup, arg JsValue) Result<PropNode, values.Fault> {
+    const got = it.Prim(arg) else fault { return .Err(fault) }
+    const a = got.Clone()
+    if a.Kind() == JsKind.Number {
+        const i = values.IntOfF64(a.Num()) - 1
+        return .Ok(g.Children().At(i) if i >= 0 && i < g.Children().Size() else NoPropNode())
+    }
+    return .Ok(ResolveChild(g, it.ToString(a)))
+}
+
+fn LayerTime(p Property, compT f64) f64 {
+    const l = p.base.OwnerLayer()
+    return l.LayerTime(compT) if !l.IsNull() else compT
+}
+
+fn CompTimeOf(p Property, lt f64) f64 {
+    const l = p.base.OwnerLayer()
+    return l.CompTime(lt) if !l.IsNull() else lt
+}
+
+fn PathValue(p BezPath) JsValue {
+    const o = NewJsObject()
+    o.SetClassName("Path")
+    o.SetHost(NewHostRefOfPath(NewPathBox(p)))
+    const p2 = p.Clone()
+    o.SetGetter(NewJsGetter(fn(name String) Result<JsValue, values.Fault> capture($p2) {
+        .Ok(PathMember(p2, name))
+    }))
+    return JsValueObject(o)
+}
+
+fn PathMember(p BezPath, name String) JsValue {
+    if name == "points" {
+        const p2 = p.Clone()
+        return JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p2) {
+            const l = cells.Handles<JsValue>()
+            for v in p2.V().Items() {
+                l.Add(JsValueFromDoubles(samples.DoublesOf([v.X, v.Y])))
+            }
+            return .Ok(JsValueArray(l))
+        }))
+    }
+    if name == "inTangents" {
+        const p2 = p.Clone()
+        return JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p2) {
+            const l = cells.Handles<JsValue>()
+            for v in p2.V().Items() {
+                l.Add(JsValueFromDoubles(samples.DoublesOf([v.InX, v.InY])))
+            }
+            return .Ok(JsValueArray(l))
+        }))
+    }
+    if name == "outTangents" {
+        const p2 = p.Clone()
+        return JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p2) {
+            const l = cells.Handles<JsValue>()
+            for v in p2.V().Items() {
+                l.Add(JsValueFromDoubles(samples.DoublesOf([v.OutX, v.OutY])))
+            }
+            return .Ok(JsValueArray(l))
+        }))
+    }
+    if name == "isClosed" {
+        const p2 = p.Clone()
+        return JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p2) {
+            .Ok(JsValueBoolean(p2.Closed()))
+        }))
+    }
+    if name == "pointOnPath" || name == "tangentOnPath" || name == "normalOnPath" {
+        const which = strings.Copy(name)
+        const p2 = p.Clone()
+        const which2 = strings.Copy(which)
+        return JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p2, $which2) {
+            var chosen f64 = 0.0
+            if args.Size() > 0 {
+                const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+                chosen = it.ToNumber(got)
+            } else {
+                chosen = 0.5
+            }
+            const pct = chosen
+            const len = p2.Length()
+            var ang = 0.0
+            const pt = p2.PointAtLength(numeric.Clamp(pct, 0.0, 1.0) * len, &ang)
+            if which2 == "pointOnPath" return .Ok(JsValueFromDoubles(samples.DoublesOf([pt.X, pt.Y])))
+            if which2 == "tangentOnPath" return .Ok(JsValueFromDoubles(samples.DoublesOf([numeric.Cos(ang), numeric.Sin(ang)])))
+            return .Ok(JsValueFromDoubles(samples.DoublesOf([-numeric.Sin(ang), numeric.Cos(ang)])))
+        }))
+    }
+    return NoJsValue()
+}
+
+fn ToPath(v JsValue) BezPath {
+    if v.Kind() != JsKind.Object return NoBezPath()
+    const box = v.Obj().Host().Path() if !v.Obj().Host().IsNull() else NoPathBox()
+    if !box.IsNull() return box.Path().Copy()
+    const pb = v.Obj().Host().Prop() if !v.Obj().Host().IsNull() else NoProperty()
+    if !pb.IsNull() && pb.Kind() == PropKind.Path {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = v.Obj().ValueOf().Call() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const pv = got.Clone()
+            return ToPath(pv)
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("Singularity.Apps.Keyframe.ExprError") {
+                    const e = raised.Clone()
+                    return NoBezPath()
+                } else {
+                }
+            }
+            None: {}
+        }
+    }
+    return NoBezPath()
+}
+
+fn ConvertValue(p Property, lt f64) JsValue {
+    const subject = p.Kind()
+    match subject {
+        Path: {
+            return PathValue(p.PathAt(lt))
+        }
+        Text: {
+            const t = EvaluateText(p, lt)
+            return JsValueStringValue(cells.Or(t, p.TextAt(lt).Text()))
+        }
+        _: {
+            return JsValueFromValue(p.ValueAt(lt))
+        }
+    }
+}
+
+fn PropValueAt(p Property, compT f64) JsValue {
+    return ConvertValue(p, LayerTime(p, compT))
+}
+
+fn PropVelocity(p Property, compT f64) JsValue {
+    const lt = LayerTime(p, compT)
+    const l = p.base.OwnerLayer()
+    const stretch = l.Stretch() if !l.IsNull() && numeric.Abs(l.Stretch()) > 1e-9 else 1.0
+    const v = p.VelocityAt(lt, 1e-3)
+    for i in range(0, v.Size(), 1) {
+        v.Set(i, v.At(i) / stretch)
+    }
+    return JsValueFromValue(v)
+}
+
+fn PropSpeed(p Property, compT f64) f64 {
+    const l = p.base.OwnerLayer()
+    const stretch = l.Stretch() if !l.IsNull() && numeric.Abs(l.Stretch()) > 1e-9 else 1.0
+    return p.SpeedAt(LayerTime(p, compT)) / numeric.Abs(stretch)
+}
+
+fn KeyObject(p Property, index i32) JsValue {
+    const k = p.Keys().At(index)
+    const o = NewJsObject()
+    o.SetClassName("Key")
+    o.Put("time", JsValueNumber(CompTimeOf(p, k.Time())))
+    o.Put("index", JsValueNumber(f64.From(index + 1)))
+    if p.Kind() == PropKind.Path {
+        const found = k.Path()
+        o.Put("value", PathValue(found.Clone() if !found.IsNull() else NewBezPath()))
+    } else {
+        if p.Kind() == PropKind.Text {
+            const found = k.Text()
+            o.Put("value", JsValueStringValue((found.Clone() if !found.IsNull() else NewTextDocument()).Text()))
+        } else {
+            o.Put("value", JsValueFromValue(k.Value()))
+        }
+    }
+    const vv = o.Own("value")
+    const vv2 = vv.Clone()
+    o.SetValueOf(NewJsValueOf(fn() Result<JsValue, values.Fault> capture($vv2) {
+        .Ok(vv2.Clone())
+    }))
+    return JsValueObject(o)
+}
+
+fn RawAt(p Property, lt f64) samples.Doubles {
+    return p.RawValueAt(lt)
+}
+
+fn Loop(it Interpreter, p Property, c ExprContext, args cells.List<JsValue>, outDir bool, byDuration bool) Result<JsValue, values.Fault> {
+    const ct = c.CompTime() if !c.IsNull() else 0.0
+    const lt = LayerTime(p, ct)
+    const n = p.Keys().Size()
+    const curV = ConvertValue(p, lt)
+    if n < 2 || p.Kind() == PropKind.Text {
+        return .Ok(JsValueFromValue(c.Pre()) if !c.IsNull() && c.Prop().Same(p) else curV.Clone())
+    }
+    const typeValue = it.ToString(args.At(0)) if args.Size() > 0 && args.At(0).Kind() != JsKind.Undefined else "cycle"
+    var chosen f64 = 0.0
+    if args.Size() > 1 {
+        const got = it.Prim(args.At(1)) else fault { return .Err(fault) }
+        chosen = it.ToNumber(got)
+    } else {
+        chosen = 0.0
+    }
+    const param = chosen
+    const times = p.EffectiveTimes()
+    const first = times.At(0)
+    const last = times.At(n - 1)
+    var a = 0.0
+    var b = 0.0
+    if outDir {
+        b = last
+        if byDuration {
+            a = numeric.Max(first, last - param) if param > 0.0 else first
+        } else {
+            a = times.At(numeric.MaxInt(0, n - 1 - values.IntOfF64(param))) if param > 0.0 else first
+        }
+        if lt <= b {
+            return .Ok(JsValueFromValue(c.Pre()) if !c.IsNull() && c.Prop().Same(p) else curV.Clone())
+        }
+    } else {
+        a = first
+        if byDuration {
+            b = numeric.Min(last, first + param) if param > 0.0 else last
+        } else {
+            b = times.At(numeric.MinInt(n - 1, values.IntOfF64(param))) if param > 0.0 else last
+        }
+        if lt >= a {
+            return .Ok(JsValueFromValue(c.Pre()) if !c.IsNull() && c.Prop().Same(p) else curV.Clone())
+        }
+    }
+    const span = b - a
+    if span <= 1e-9 return .Ok(curV)
+    if p.Kind() == PropKind.Path {
+        const tt = a + numeric.Mod(numeric.Mod(lt - a, span) + span, span)
+        return .Ok(PathValue(p.RawPathAt(tt)))
+    }
+    const va = RawAt(p, a)
+    const vb = RawAt(p, b)
+    var result = samples.NoDoubles()
+    if typeValue == "pingpong" {
+        const d = lt - b if outDir else a - lt
+        const cycles = values.IntOfF64(numeric.Floor(d / span))
+        const frac = numeric.Mod(d, span)
+        var tt = 0.0
+        if outDir {
+            tt = b - frac if cycles % 2 == 0 else a + frac
+        } else {
+            tt = a + frac if cycles % 2 == 0 else b - frac
+        }
+        result = RawAt(p, tt)
+    }
+    if typeValue == "offset" {
+        const rel = lt - a
+        const cyc = numeric.Floor(rel / span)
+        const tt2 = a + (rel - cyc * span)
+        const baseV = RawAt(p, tt2)
+        result = samples.NewDoubles(baseV.Size())
+        for i in range(0, baseV.Size(), 1) {
+            result.Set(i, baseV.At(i) + (vb.At(i) - va.At(i)) * cyc)
+        }
+    }
+    if typeValue == "continue" {
+        const edge = b if outDir else a
+        const ev = RawAt(p, edge)
+        const dt = 1e-3
+        const e2 = RawAt(p, edge - dt if outDir else edge + dt)
+        result = samples.NewDoubles(ev.Size())
+        for i in range(0, ev.Size(), 1) {
+            const vel = (ev.At(i) - e2.At(i)) / dt if outDir else (e2.At(i) - ev.At(i)) / dt
+            result.Set(i, ev.At(i) + vel * (lt - edge))
+        }
+    }
+    if typeValue != "pingpong" && typeValue != "offset" && typeValue != "continue" {
+        const tt3 = a + numeric.Mod(numeric.Mod(lt - a, span) + span, span)
+        result = RawAt(p, tt3)
+    }
+    return .Ok(JsValueFromValue(result))
+}
+
+fn ExprHostWiggle(it Interpreter, p Property, c ExprContext, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+    var chosen f64 = 0.0
+    if args.Size() > 0 {
+        const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+        chosen = it.ToNumber(got)
+    } else {
+        chosen = 1.0
+    }
+    const freq = chosen
+    var chosen2 JsValue = NoJsValue()
+    if args.Size() > 1 {
+        const got2 = it.Prim(args.At(1)) else fault { return .Err(fault) }
+        chosen2 = got2.Clone()
+    } else {
+        chosen2 = JsValueNumber(0.0)
+    }
+    const ampv = chosen2.Clone()
+    var chosen3 i32 = 0
+    if args.Size() > 2 && args.At(2).Kind() != JsKind.Undefined {
+        const got3 = it.Prim(args.At(2)) else fault { return .Err(fault) }
+        chosen3 = values.IntOfF64(it.ToNumber(got3))
+    } else {
+        chosen3 = 1
+    }
+    const octaves = chosen3
+    var chosen4 f64 = 0.0
+    if args.Size() > 3 && args.At(3).Kind() != JsKind.Undefined {
+        const got4 = it.Prim(args.At(3)) else fault { return .Err(fault) }
+        chosen4 = it.ToNumber(got4)
+    } else {
+        chosen4 = 0.5
+    }
+    const mult = chosen4
+    var chosen5 f64 = 0.0
+    if args.Size() > 4 && args.At(4).Kind() != JsKind.Undefined {
+        const got5 = it.Prim(args.At(4)) else fault { return .Err(fault) }
+        chosen5 = it.ToNumber(got5)
+    } else {
+        chosen5 = c.CompTime() if !c.IsNull() else 0.0
+    }
+    const ct = chosen5
+    var baseV = samples.NoDoubles()
+    if !c.IsNull() && c.Prop().Same(p) && args.Size() <= 4 {
+        baseV = c.Pre().Copy()
+    } else {
+        baseV = p.RawValueAt(LayerTime(p, ct))
+    }
+    var chosen6 samples.Doubles = samples.NoDoubles()
+    if ampv.Kind() == JsKind.Array {
+        const got6 = it.ToDoubles(ampv) else fault { return .Err(fault) }
+        chosen6 = got6.Clone()
+    } else {
+        chosen6 = samples.DoublesOf([it.ToNumber(ampv)])
+    }
+    const amp = chosen6.Clone()
+    var seed u32 = 0
+    const path = (p.base.OwnerLayer().IdValue() if !p.base.OwnerLayer().IsNull() else "") + "/" + p.base.PathString()
+    for i in range(0, cells.Length(path), 1) {
+        seed = values.AddU32(values.MulU32(seed, 31), values.UintOfI8(values.SmallOfU8(cells.ByteAt(path, i))))
+    }
+    const r = samples.NewDoubles(baseV.Size())
+    const dims = numeric.MinInt(3, baseV.Size()) if p.Kind() == PropKind.Color else baseV.Size()
+    for i in range(0, baseV.Size(), 1) {
+        if i >= dims {
+            r.Set(i, baseV.At(i))
+            continue
+        }
+        const a = amp.At(numeric.MinInt(i, amp.Size() - 1))
+        r.Set(i, baseV.At(i) + Fractal1(ct * freq, octaves, mult, values.IntOfU32(seed & 0xffff) + i * 1013) * a)
+    }
+    return .Ok(JsValueFromValue(r))
+}
+
+fn PropObject(p Property, ctx ExprContext) JsValue {
+    const o = NewJsObject()
+    o.SetClassName("Property")
+    o.SetHost(NewHostRefOfProp(p))
+    const ctx2 = ctx.Clone()
+    const p2 = p.Clone()
+    o.SetValueOf(NewJsValueOf(fn() Result<JsValue, values.Fault> capture($ctx2, $p2) {
+        const found = Current()
+        const c = found.Clone() if !found.IsNull() else ctx2.Clone()
+        if !c.IsNull() && c.Prop().Same(p2) {
+            if p2.Kind() == PropKind.Path {
+                const found2 = c.PrePath()
+                return .Ok(PathValue(found2.Clone() if !found2.IsNull() else p2.RawPathAt(LayerTime(p2, c.CompTime()))))
+            }
+            if p2.Kind() != PropKind.Text return .Ok(JsValueFromValue(c.Pre()))
+        }
+        return .Ok(PropValueAt(p2, c.CompTime() if !c.IsNull() else 0.0))
+    }))
+    const ctx4 = ctx.Clone()
+    const o2 = o.Clone()
+    const p4 = p.Clone()
+    o.SetGetter(NewJsGetter(fn(name String) Result<JsValue, values.Fault> capture($ctx4, $o2, $p4) {
+        const found = Current()
+        const c = found.Clone() if !found.IsNull() else ctx4.Clone()
+        const ct = c.CompTime() if !c.IsNull() else 0.0
+        if name == "value" {
+            const got = o2.ValueOf().Call() else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        if name == "name" return .Ok(JsValueStringValue(p4.base.Name()))
+        if name == "matchName" return .Ok(JsValueStringValue(p4.base.Key()))
+        if name == "numKeys" return .Ok(JsValueNumber(f64.From(p4.Keys().Size())))
+        if name == "velocity" return .Ok(PropVelocity(p4, ct))
+        if name == "speed" return .Ok(JsValueNumber(PropSpeed(p4, ct)))
+        if name == "propertyIndex" {
+            return .Ok(JsValueNumber(f64.From(p4.base.Parent().Children().IndexOf(p4.base) + 1) if !p4.base.Parent().IsNull() else 1.0))
+        }
+        if name == "expression" return .Ok(JsValueStringValue(p4.Expression()))
+        if name == "expressionEnabled" return .Ok(JsValueBoolean(p4.ExpressionEnabled()))
+        if name == "expressionError" return .Ok(JsValueStringValue(p4.ExpressionError()))
+        if name == "isTimeVarying" return .Ok(JsValueBoolean(p4.Varies()))
+        if name == "canVaryOverTime" return .Ok(JsValueBoolean(p4.Animatable()))
+        if name == "valueAtTime" {
+            const p3 = p4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p3, ct) {
+                var chosen f64 = 0.0
+                if args.Size() > 0 {
+                    const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+                    chosen = it.ToNumber(got)
+                } else {
+                    chosen = ct
+                }
+                .Ok(PropValueAt(p3, chosen))
+            })))
+        }
+        if name == "velocityAtTime" {
+            const p3 = p4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p3, ct) {
+                var chosen f64 = 0.0
+                if args.Size() > 0 {
+                    const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+                    chosen = it.ToNumber(got)
+                } else {
+                    chosen = ct
+                }
+                .Ok(PropVelocity(p3, chosen))
+            })))
+        }
+        if name == "speedAtTime" {
+            const p3 = p4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p3, ct) {
+                var chosen f64 = 0.0
+                if args.Size() > 0 {
+                    const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+                    chosen = it.ToNumber(got)
+                } else {
+                    chosen = ct
+                }
+                .Ok(JsValueNumber(PropSpeed(p3, chosen)))
+            })))
+        }
+        if name == "key" {
+            const p3 = p4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p3) {
+                var chosen i32 = 0
+                if args.Size() > 0 {
+                    const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+                    chosen = values.IntOfF64(it.ToNumber(got)) - 1
+                } else {
+                    chosen = -1
+                }
+                const i = chosen
+                if i < 0 || i >= p3.Keys().Size() {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Key index " + format.I32(i + 1) + " out of range"))
+                }
+                return .Ok(KeyObject(p3, i))
+            })))
+        }
+        if name == "nearestKey" {
+            const p3 = p4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p3, ct) {
+                if p3.Keys().Size() == 0 {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "The property has no keyframes"))
+                }
+                var chosen f64 = 0.0
+                if args.Size() > 0 {
+                    const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+                    chosen = it.ToNumber(got)
+                } else {
+                    chosen = ct
+                }
+                const t = chosen
+                const lt = LayerTime(p3, t)
+                var best = 0
+                for i in range(1, p3.Keys().Size(), 1) {
+                    if numeric.Abs(p3.Keys().At(i).Time() - lt) < numeric.Abs(p3.Keys().At(best).Time() - lt) {
+                        best = i
+                    }
+                }
+                return .Ok(KeyObject(p3, best))
+            })))
+        }
+        if name == "wiggle" {
+            const p3 = p4.Clone()
+            const ctx3 = ctx4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p3, $ctx3) {
+                const found2 = Current()
+                const got = ExprHostWiggle(it, p3, found2.Clone() if !found2.IsNull() else ctx3.Clone(), args) else fault { return .Err(fault) }
+                .Ok(got.Clone())
+            })))
+        }
+        if name == "temporalWiggle" {
+            const p3 = p4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture(ct, $p3) {
+                var chosen f64 = 0.0
+                if args.Size() > 0 {
+                    const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+                    chosen = it.ToNumber(got)
+                } else {
+                    chosen = 1.0
+                }
+                const freq = chosen
+                var chosen2 f64 = 0.0
+                if args.Size() > 1 {
+                    const got2 = it.Prim(args.At(1)) else fault { return .Err(fault) }
+                    chosen2 = it.ToNumber(got2)
+                } else {
+                    chosen2 = 0.0
+                }
+                const amp = chosen2
+                var chosen3 f64 = 0.0
+                if args.Size() > 4 {
+                    const got3 = it.Prim(args.At(4)) else fault { return .Err(fault) }
+                    chosen3 = it.ToNumber(got3)
+                } else {
+                    chosen3 = ct
+                }
+                const t = chosen3
+                const off = Fractal1(t * freq, 1, 0.5, 77) * amp
+                return .Ok(PropValueAt(p3, t + off))
+            })))
+        }
+        if name == "smooth" {
+            const p3 = p4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture(ct, $p3) {
+                var chosen f64 = 0.0
+                if args.Size() > 0 {
+                    const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+                    chosen = it.ToNumber(got)
+                } else {
+                    chosen = 0.2
+                }
+                const width = chosen
+                var chosen2 i32 = 0
+                if args.Size() > 1 {
+                    const got2 = it.Prim(args.At(1)) else fault { return .Err(fault) }
+                    chosen2 = values.IntOfF64(it.ToNumber(got2))
+                } else {
+                    chosen2 = 5
+                }
+                var samplesValue = chosen2
+                var chosen3 f64 = 0.0
+                if args.Size() > 2 {
+                    const got3 = it.Prim(args.At(2)) else fault { return .Err(fault) }
+                    chosen3 = it.ToNumber(got3)
+                } else {
+                    chosen3 = ct
+                }
+                const t = chosen3
+                samplesValue = numeric.ClampInt(samplesValue, 1, 100)
+                var acc = samples.NoDoubles()
+                for i in range(0, samplesValue, 1) {
+                    const tt = t if samplesValue == 1 else t - width / 2.0 + width * f64.From(i) / f64.From(samplesValue - 1)
+                    const v = p3.RawValueAt(LayerTime(p3, tt))
+                    if acc.IsNull() {
+                        acc = samples.NewDoubles(v.Size())
+                    }
+                    for k in range(0, v.Size(), 1) {
+                        acc.Set(k, acc.At(k) + v.At(k) / f64.From(samplesValue))
+                    }
+                }
+                return .Ok(JsValueFromValue(acc))
+            })))
+        }
+        if name == "loopOut" {
+            const p3 = p4.Clone()
+            const ctx3 = ctx4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p3, $ctx3) {
+                const found2 = Current()
+                const got = Loop(it, p3, found2.Clone() if !found2.IsNull() else ctx3.Clone(), args, true, false) else fault { return .Err(fault) }
+                .Ok(got.Clone())
+            })))
+        }
+        if name == "loopIn" {
+            const p3 = p4.Clone()
+            const ctx3 = ctx4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p3, $ctx3) {
+                const found2 = Current()
+                const got = Loop(it, p3, found2.Clone() if !found2.IsNull() else ctx3.Clone(), args, false, false) else fault { return .Err(fault) }
+                .Ok(got.Clone())
+            })))
+        }
+        if name == "loopOutDuration" {
+            const p3 = p4.Clone()
+            const ctx3 = ctx4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p3, $ctx3) {
+                const found2 = Current()
+                const got = Loop(it, p3, found2.Clone() if !found2.IsNull() else ctx3.Clone(), args, true, true) else fault { return .Err(fault) }
+                .Ok(got.Clone())
+            })))
+        }
+        if name == "loopInDuration" {
+            const p3 = p4.Clone()
+            const ctx3 = ctx4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p3, $ctx3) {
+                const found2 = Current()
+                const got = Loop(it, p3, found2.Clone() if !found2.IsNull() else ctx3.Clone(), args, false, true) else fault { return .Err(fault) }
+                .Ok(got.Clone())
+            })))
+        }
+        if name == "points" || name == "inTangents" || name == "outTangents" || name == "isClosed" || name == "pointOnPath" || name == "tangentOnPath" || name == "normalOnPath" {
+            const which = strings.Copy(name)
+            const which2 = strings.Copy(which)
+            const p3 = p4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture(ct, $which2, $p3) {
+                var t = ct
+                const rest = args.Copy()
+                if (which2 == "points" || which2 == "inTangents" || which2 == "outTangents") && args.Size() > 0 {
+                    const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+                    t = it.ToNumber(got)
+                }
+                if (which2 == "pointOnPath" || which2 == "tangentOnPath" || which2 == "normalOnPath") && args.Size() > 1 {
+                    const got = it.Prim(args.At(1)) else fault { return .Err(fault) }
+                    t = it.ToNumber(got)
+                }
+                var path = NoBezPath()
+                if p3.Kind() != PropKind.Path {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", which2 + " needs a path property"))
+                }
+                const c2 = Current()
+                if !c2.IsNull() && c2.Prop().Same(p3) && numeric.Abs(t - c2.CompTime()) < 1e-9 {
+                    const found2 = c2.PrePath()
+                    path = found2.Clone() if !found2.IsNull() else p3.RawPathAt(LayerTime(p3, t))
+                } else {
+                    path = p3.PathAt(LayerTime(p3, t))
+                }
+                const fv = PathMember(path, which2)
+                const got = it.Call(fv, JsValueUndefined(), rest) else fault { return .Err(fault) }
+                return .Ok(got.Clone())
+            })))
+        }
+        if name == "createPath" {
+            return .Ok(values.ValueOr<JsValue>(Interpreter().Globals().Vars().Get("createPath"), NoJsValue()))
+        }
+        if !c.IsNull() && c.Mutable() return .Ok(PropMember(p4, name, c))
+        return .Ok(NoJsValue())
+    }))
+    const ctx5 = ctx.Clone()
+    const p5 = p.Clone()
+    o.SetSetter(NewJsSetter(fn(name String, v JsValue) Result<bool, values.Fault> capture($ctx5, $p5) {
+        const found = Current()
+        const c = found.Clone() if !found.IsNull() else ctx5.Clone()
+        if c.IsNull() || !c.Mutable() return .Ok(false)
+        const got = PropSet(p5, name, v) else fault { return .Err(fault) }
+        return .Ok(got)
+    }))
+    return JsValueObject(o)
+}
+
+fn GroupObject(g PropGroup, ctx ExprContext) JsValue {
+    const o = NewJsObject()
+    o.SetClassName("PropertyGroup")
+    o.SetHost(NewHostRefOfGroup(g))
+    const g2 = g.Clone()
+    const ctx2 = ctx.Clone()
+    o.SetCall(NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($g2, $ctx2) {
+        if args.Size() == 0 {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Missing property name"))
+        }
+        const got = ChildByArg(it, g2, args.At(0)) else fault { return .Err(fault) }
+        const ch = got.Clone()
+        if ch.IsNull() {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Property " + it.ToString(args.At(0)) + " does not exist in " + g2.base.Name()))
+        }
+        return .Ok(NodeObject(ch, ctx2))
+    }))
+    const g4 = g.Clone()
+    const ctx4 = ctx.Clone()
+    o.SetGetter(NewJsGetter(fn(name String) Result<JsValue, values.Fault> capture($g4, $ctx4) {
+        if name == "name" return .Ok(JsValueStringValue(g4.base.Name()))
+        if name == "matchName" return .Ok(JsValueStringValue(g4.Type()))
+        if name == "numProperties" return .Ok(JsValueNumber(f64.From(g4.Children().Size())))
+        if name == "enabled" || name == "active" return .Ok(JsValueBoolean(g4.Enabled()))
+        if name == "propertyIndex" {
+            return .Ok(JsValueNumber(f64.From(g4.base.Parent().Children().IndexOf(g4.base) + 1) if !g4.base.Parent().IsNull() else 1.0))
+        }
+        if name == "property" {
+            const g3 = g4.Clone()
+            const ctx3 = ctx4.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($g3, $ctx3) {
+                var chosen PropNode = NoPropNode()
+                if args.Size() > 0 {
+                    const got = ChildByArg(it, g3, args.At(0)) else fault { return .Err(fault) }
+                    chosen = got.Clone()
+                } else {
+                    chosen = NoPropNode()
+                }
+                const ch = chosen.Clone()
+                if ch.IsNull() {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Property does not exist"))
+                }
+                return .Ok(NodeObject(ch, ctx3))
+            })))
+        }
+        if name == "content" {
+            const found = g4.Group("contents")
+            const contents = found.Clone() if !found.IsNull() else g4.Clone() if g4.Type() == "contents" || g4.Type() == "shape.contents" else NoPropGroup()
+            if !contents.IsNull() return .Ok(GroupObject(contents, ctx4))
+        }
+        if name == "animator" {
+            const found = g4.Group("animators")
+            const an = found.Clone() if !found.IsNull() else g4.Clone() if g4.Type() == "text.animators" else NoPropGroup()
+            if !an.IsNull() return .Ok(GroupObject(an, ctx4))
+        }
+        if name == "selector" {
+            const sel = g4.Group("selectors")
+            if !sel.IsNull() return .Ok(GroupObject(sel, ctx4))
+        }
+        const ch = ResolveChild(g4, name)
+        if !ch.IsNull() return .Ok(NodeObject(ch, ctx4))
+        if g4.Type() == "shape.group" || g4.Type() == "text.animator" {
+            const found = g4.Group("contents")
+            const inner = found.Clone() if !found.IsNull() else g4.Group("properties")
+            if !inner.IsNull() {
+                const ich = ResolveChild(inner, name)
+                if !ich.IsNull() return .Ok(NodeObject(ich, ctx4))
+            }
+        }
+        const found = Current()
+        const c = found.Clone() if !found.IsNull() else ctx4.Clone()
+        if !c.IsNull() && c.Mutable() return .Ok(GroupMember(g4, name, c))
+        return .Ok(NoJsValue())
+    }))
+    const ctx5 = ctx.Clone()
+    const g5 = g.Clone()
+    o.SetSetter(NewJsSetter(fn(name String, v JsValue) Result<bool, values.Fault> capture($ctx5, $g5) {
+        const found = Current()
+        const c = found.Clone() if !found.IsNull() else ctx5.Clone()
+        if c.IsNull() || !c.Mutable() return .Ok(false)
+        const got = GroupSet(g5, name, v) else fault { return .Err(fault) }
+        return .Ok(got)
+    }))
+    return JsValueObject(o)
+}
+
+fn NodeObject(n PropNode, ctx ExprContext) JsValue {
+    if n.IsProperty() return PropObject(n.AsProperty(), ctx)
+    return GroupObject(n.AsPropGroup(), ctx)
+}
+
+fn PointArg(it Interpreter, args cells.List<JsValue>) Result<samples.Doubles, values.Fault> {
+    if args.Size() == 0 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Missing point"))
+    }
+    const got = it.ToDoubles(args.At(0)) else fault { return .Err(fault) }
+    const d = got.Clone()
+    if d.IsNull() {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Expected a point"))
+    }
+    return .Ok(d.Copy())
+}
+
+fn SourceRect(l KeyframeLayer, ct f64) JsValue {
+    const lt = l.LayerTime(ct)
+    var x = 0.0
+    var y = 0.0
+    var w = f64.From(l.SolidWidth())
+    var h = f64.From(l.SolidHeight())
+    if l.Kind() == LayerKind.Shape && !l.Contents().IsNull() {
+        const sr = NewShapeRenderer(lt)
+        const scene = sr.Build(l.Contents(), NewMat4())
+        const b = scene.Bounds()
+        if !b.IsEmpty() {
+            x = b.X
+            y = b.Y
+            w = b.W
+            h = b.H
+        } else {
+            h = 0.0
+            w = h
+        }
+    } else {
+        if l.Kind() == LayerKind.Text && !l.TextGroup().IsNull() {
+            const sp = l.TextGroup().Prop("source-text")
+            if !sp.IsNull() {
+                const doc = sp.TextAt(lt)
+                const tl = TextRendererLayoutGlyphs(doc)
+                var r = shapes.NewRectEmpty()
+                var any = false
+                for gl in tl.Glyphs().Items() {
+                    for p in gl.Paths().Items() {
+                        const cp = p.Copy()
+                        cp.Transform(Mat4Translation(gl.X(), gl.Y(), 0.0))
+                        var pr = shapes.NewRectEmpty()
+                        cp.Bounds(&pr)
+                        if pr.IsEmpty() continue
+                        r = r.Union(pr) if any else pr
+                        any = true
+                    }
+                }
+                if any {
+                    x = r.X
+                    y = r.Y
+                    w = r.W
+                    h = r.H
+                } else {
+                    h = 0.0
+                    w = h
+                }
+            }
+        } else {
+            if l.Kind() == LayerKind.Precomp && !l.Comp().IsNull() && !l.Comp().Project().IsNull() {
+                const nc = l.Comp().Project().CompById(l.SourceId())
+                if !nc.IsNull() {
+                    w = f64.From(nc.Width())
+                    h = f64.From(nc.Height())
+                }
+            }
+        }
+    }
+    const o = NewJsObject()
+    o.Put("top", JsValueNumber(y))
+    o.Put("left", JsValueNumber(x))
+    o.Put("width", JsValueNumber(w))
+    o.Put("height", JsValueNumber(h))
+    return JsValueObject(o)
+}
+
+fn LayerObject(l KeyframeLayer, ctx ExprContext) JsValue {
+    const o = NewJsObject()
+    o.SetClassName("Layer")
+    o.SetHost(NewHostRefOfLayer(l))
+    const ctx2 = ctx.Clone()
+    const l3 = l.Clone()
+    o.SetGetter(NewJsGetter(fn(name String) Result<JsValue, values.Fault> capture($ctx2, $l3) {
+        const found = Current()
+        const c = found.Clone() if !found.IsNull() else ctx2.Clone()
+        const ct = c.CompTime() if !c.IsNull() else 0.0
+        if name == "name" return .Ok(JsValueStringValue(l3.Name()))
+        if name == "index" {
+            return .Ok(JsValueNumber(f64.From(l3.Comp().Layers().IndexOf(l3) + 1) if !l3.Comp().IsNull() else 1.0))
+        }
+        if name == "inPoint" return .Ok(JsValueNumber(l3.InPoint()))
+        if name == "outPoint" return .Ok(JsValueNumber(l3.OutPoint()))
+        if name == "startTime" return .Ok(JsValueNumber(l3.StartTime()))
+        if name == "stretch" return .Ok(JsValueNumber(l3.Stretch() * 100.0))
+        if name == "enabled" return .Ok(JsValueBoolean(l3.Video()))
+        if name == "active" return .Ok(JsValueBoolean(l3.Video() && l3.ActiveAt(ct)))
+        if name == "hasVideo" return .Ok(JsValueBoolean(l3.Kind().IsVisual() || l3.Kind() == LayerKind.Solid))
+        if name == "hasAudio" {
+            return .Ok(JsValueBoolean(l3.Kind() == LayerKind.Audio || l3.Kind() == LayerKind.Footage))
+        }
+        if name == "threeDLayer" return .Ok(JsValueBoolean(l3.ThreeD()))
+        if name == "width" {
+            if l3.Kind() == LayerKind.Precomp && !l3.Comp().IsNull() && !l3.Comp().Project().IsNull() {
+                const nc = l3.Comp().Project().CompById(l3.SourceId())
+                if !nc.IsNull() return .Ok(JsValueNumber(f64.From(nc.Width())))
+            }
+            return .Ok(JsValueNumber(f64.From(l3.SolidWidth())))
+        }
+        if name == "height" {
+            if l3.Kind() == LayerKind.Precomp && !l3.Comp().IsNull() && !l3.Comp().Project().IsNull() {
+                const nc = l3.Comp().Project().CompById(l3.SourceId())
+                if !nc.IsNull() return .Ok(JsValueNumber(f64.From(nc.Height())))
+            }
+            return .Ok(JsValueNumber(f64.From(l3.SolidHeight())))
+        }
+        if name == "hasParent" return .Ok(JsValueBoolean(!l3.ParentLayer().IsNull()))
+        if name == "parent" {
+            const p = l3.ParentLayer()
+            return .Ok(LayerObject(p, ctx2) if !p.IsNull() else JsValueNullValue())
+        }
+        if name == "comment" return .Ok(JsValueStringValue(l3.Comment()))
+        if name == "label" return .Ok(JsValueNumber(f64.From(l3.Label())))
+        if name == "transform" return .Ok(GroupObject(l3.Transform(), ctx2))
+        if name == "source" {
+            if l3.Kind() == LayerKind.Precomp && !l3.Comp().IsNull() && !l3.Comp().Project().IsNull() {
+                const nc = l3.Comp().Project().CompById(l3.SourceId())
+                if !nc.IsNull() return .Ok(CompObject(nc, ctx2))
+            }
+            return .Ok(JsValueNullValue())
+        }
+        if name == "text" {
+            const tg = l3.TextGroup()
+            return .Ok(GroupObject(tg, ctx2) if !tg.IsNull() else JsValueNullValue())
+        }
+        if name == "effect" {
+            const found2 = l3.Effects()
+            const fx = found2.Clone() if !found2.IsNull() else NewPropGroup("effects", "effects", "Effects")
+            const fo = GroupObject(fx, ctx2)
+            return .Ok(fo)
+        }
+        if name == "mask" {
+            const found2 = l3.Masks()
+            const mg = found2.Clone() if !found2.IsNull() else NewPropGroup("masks", "masks", "Masks")
+            return .Ok(GroupObject(mg, ctx2))
+        }
+        if name == "content" {
+            const found2 = l3.Contents()
+            const cg = found2.Clone() if !found2.IsNull() else NewPropGroup("contents", "contents", "Contents")
+            return .Ok(GroupObject(cg, ctx2))
+        }
+        if name == "toComp" || name == "toWorld" || name == "fromComp" || name == "fromWorld" || name == "toCompVec" || name == "fromCompVec" {
+            const which = strings.Copy(name)
+            const l2 = l3.Clone()
+            const which2 = strings.Copy(which)
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture(ct, $l2, $which2) {
+                const got = PointArg(it, args) else fault { return .Err(fault) }
+                const pt = got.Clone()
+                var chosen f64 = 0.0
+                if args.Size() > 1 {
+                    const got2 = it.Prim(args.At(1)) else fault { return .Err(fault) }
+                    chosen = it.ToNumber(got2)
+                } else {
+                    chosen = ct
+                }
+                const t = chosen
+                const m = l2.WorldMatrix(t, 0)
+                var r = ZeroVec3()
+                const v = NewVec3(pt.At(0), pt.At(1) if pt.Size() > 1 else 0.0, pt.At(2) if pt.Size() > 2 else 0.0)
+                if which2 == "toComp" || which2 == "toWorld" {
+                    r = m.TransformPoint(v)
+                } else {
+                    if which2 == "toCompVec" {
+                        r = m.TransformVector(v)
+                    } else {
+                        const inv = m.Inverted()
+                        if inv.IsNull() {
+                            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "The layer transform cannot be inverted"))
+                        }
+                        r = inv.TransformVector(v) if which2 == "fromCompVec" else inv.TransformPoint(v)
+                    }
+                }
+                if pt.Size() >= 3 || which2 == "toWorld" return .Ok(JsValueFromDoubles(samples.DoublesOf([r.X, r.Y, r.Z])))
+                return .Ok(JsValueFromDoubles(samples.DoublesOf([r.X, r.Y])))
+            })))
+        }
+        if name == "sourceRectAtTime" {
+            const l2 = l3.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($l2, ct) {
+                var chosen f64 = 0.0
+                if args.Size() > 0 && args.At(0).Kind() != JsKind.Undefined {
+                    const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+                    chosen = it.ToNumber(got)
+                } else {
+                    chosen = ct
+                }
+                .Ok(SourceRect(l2, chosen))
+            })))
+        }
+        if name == "sourceTime" {
+            const l2 = l3.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($l2, ct) {
+                var chosen f64 = 0.0
+                if args.Size() > 0 {
+                    const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+                    chosen = it.ToNumber(got)
+                } else {
+                    chosen = ct
+                }
+                .Ok(JsValueNumber(l2.SourceTime(chosen)))
+            })))
+        }
+        const ch = ResolveChild(l3.Root(), name)
+        if !ch.IsNull() return .Ok(NodeObject(ch, ctx2))
+        if !c.IsNull() && c.Mutable() return .Ok(LayerMember(l3, name, c))
+        return .Ok(NoJsValue())
+    }))
+    const ctx3 = ctx.Clone()
+    const l4 = l.Clone()
+    o.SetSetter(NewJsSetter(fn(name String, v JsValue) Result<bool, values.Fault> capture($ctx3, $l4) {
+        const found = Current()
+        const c = found.Clone() if !found.IsNull() else ctx3.Clone()
+        if c.IsNull() || !c.Mutable() return .Ok(false)
+        const got = LayerSet(l4, name, v) else fault { return .Err(fault) }
+        return .Ok(got)
+    }))
+    return JsValueObject(o)
+}
+
+fn CompObject(comp Composition, ctx ExprContext) JsValue {
+    const o = NewJsObject()
+    o.SetClassName("Comp")
+    o.SetHost(NewHostRefOfItem(comp.base))
+    const comp3 = comp.Clone()
+    const ctx3 = ctx.Clone()
+    o.SetGetter(NewJsGetter(fn(name String) Result<JsValue, values.Fault> capture($comp3, $ctx3) {
+        if name == "name" return .Ok(JsValueStringValue(comp3.base.Name()))
+        if name == "width" return .Ok(JsValueNumber(f64.From(comp3.Width())))
+        if name == "height" return .Ok(JsValueNumber(f64.From(comp3.Height())))
+        if name == "duration" return .Ok(JsValueNumber(comp3.Duration()))
+        if name == "frameDuration" return .Ok(JsValueNumber(1.0 / comp3.Fps()))
+        if name == "frameRate" return .Ok(JsValueNumber(comp3.Fps()))
+        if name == "numLayers" return .Ok(JsValueNumber(f64.From(comp3.Layers().Size())))
+        if name == "pixelAspect" return .Ok(JsValueNumber(comp3.PixelAspect()))
+        if name == "displayStartTime" return .Ok(JsValueNumber(comp3.StartTimecode()))
+        if name == "bgColor" return .Ok(JsValueFromDoubles(comp3.Background()))
+        if name == "shutterAngle" return .Ok(JsValueNumber(comp3.ShutterAngle()))
+        if name == "shutterPhase" return .Ok(JsValueNumber(comp3.ShutterPhase()))
+        if name == "activeCamera" {
+            const found = Current()
+            const c = found.Clone() if !found.IsNull() else ctx3.Clone()
+            const cam = comp3.ActiveCamera(c.CompTime() if !c.IsNull() else 0.0)
+            return .Ok(LayerObject(cam, ctx3) if !cam.IsNull() else JsValueNullValue())
+        }
+        if name == "layer" {
+            const comp2 = comp3.Clone()
+            const ctx2 = ctx3.Clone()
+            return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($comp2, $ctx2) {
+                if args.Size() == 0 {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "layer needs a name or index"))
+                }
+                const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+                const a = got.Clone()
+                var l = NoKeyframeLayer()
+                if a.Kind() == JsKind.Number {
+                    const i = values.IntOfF64(a.Num()) - 1
+                    if i >= 0 && i < comp2.Layers().Size() {
+                        l = comp2.Layers().At(i)
+                    }
+                } else {
+                    if a.Kind() == JsKind.Object && !a.Obj().Host().IsNull() && !a.Obj().Host().Layer().IsNull() {
+                        const baseL = a.Obj().Host().Layer()
+                        var chosen i32 = 0
+                        if args.Size() > 1 {
+                            const got2 = it.Prim(args.At(1)) else fault { return .Err(fault) }
+                            chosen = values.IntOfF64(it.ToNumber(got2))
+                        } else {
+                            chosen = 0
+                        }
+                        const rel = chosen
+                        const i = comp2.Layers().IndexOf(baseL) + rel
+                        if i >= 0 && i < comp2.Layers().Size() {
+                            l = comp2.Layers().At(i)
+                        }
+                    } else {
+                        l = comp2.LayerByName(it.ToString(a))
+                    }
+                }
+                if l.IsNull() {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Layer " + it.ToString(a) + " does not exist"))
+                }
+                return .Ok(LayerObject(l, ctx2))
+            })))
+        }
+        if name == "marker" {
+            const mo = NewJsObject()
+            mo.Put("numKeys", JsValueNumber(f64.From(comp3.Markers().Size())))
+            const comp2 = comp3.Clone()
+            mo.Put("key", JsValueNative("key", NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($comp2) {
+                var chosen JsValue = NoJsValue()
+                if args.Size() > 0 {
+                    const got = it.Prim(args.At(0)) else fault { return .Err(fault) }
+                    chosen = got.Clone()
+                } else {
+                    chosen = JsValueNumber(1.0)
+                }
+                const a = chosen.Clone()
+                var m = NoMarker()
+                if a.Kind() == JsKind.Number {
+                    const i = values.IntOfF64(a.Num()) - 1
+                    if i >= 0 && i < comp2.Markers().Size() {
+                        m = comp2.Markers().At(i)
+                    }
+                } else {
+                    for mk in comp2.Markers().Items() {
+                        if strings.Equal(mk.Comment(), it.ToString(a)) {
+                            m = mk.Clone()
+                        }
+                    }
+                }
+                if m.IsNull() {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Marker does not exist"))
+                }
+                const k = NewJsObject()
+                k.Put("time", JsValueNumber(m.Time()))
+                k.Put("duration", JsValueNumber(m.Duration()))
+                k.Put("comment", JsValueStringValue(m.Comment()))
+                return .Ok(JsValueObject(k))
+            })))
+            return .Ok(JsValueObject(mo))
+        }
+        const found = Current()
+        const c = found.Clone() if !found.IsNull() else ctx3.Clone()
+        if !c.IsNull() && c.Mutable() return .Ok(CompMember(comp3, name, c))
+        return .Ok(NoJsValue())
+    }))
+    const ctx4 = ctx.Clone()
+    const comp4 = comp.Clone()
+    o.SetSetter(NewJsSetter(fn(name String, v JsValue) Result<bool, values.Fault> capture($ctx4, $comp4) {
+        const found = Current()
+        const c = found.Clone() if !found.IsNull() else ctx4.Clone()
+        if c.IsNull() || !c.Mutable() return .Ok(false)
+        const got = CompSet(comp4, name, v) else fault { return .Err(fault) }
+        return .Ok(got)
+    }))
+    return JsValueObject(o)
+}

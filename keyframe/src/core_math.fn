@@ -1,0 +1,503 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.samples
+import sinty.values
+import sit
+
+struct Vec3 {
+    X f64
+    Y f64
+    Z f64
+
+    fn Add(self, o Vec3) Vec3 {
+        return NewVec3(self.X + o.X, self.Y + o.Y, self.Z + o.Z)
+    }
+
+    fn Sub(self, o Vec3) Vec3 {
+        return NewVec3(self.X - o.X, self.Y - o.Y, self.Z - o.Z)
+    }
+
+    fn Scale(self, s f64) Vec3 {
+        return NewVec3(self.X * s, self.Y * s, self.Z * s)
+    }
+
+    fn Dot(self, o Vec3) f64 {
+        return self.X * o.X + self.Y * o.Y + self.Z * o.Z
+    }
+
+    fn Cross(self, o Vec3) Vec3 {
+        return NewVec3(self.Y * o.Z - self.Z * o.Y, self.Z * o.X - self.X * o.Z, self.X * o.Y - self.Y * o.X)
+    }
+
+    fn Length(self) f64 {
+        return numeric.Sqrt(self.X * self.X + self.Y * self.Y + self.Z * self.Z)
+    }
+
+    fn Normalized(self) Vec3 {
+        const l = self.Length()
+        return NewVec3(0.0, 0.0, 0.0) if l < 1e-12 else self.Scale(1.0 / l)
+    }
+}
+
+fn ZeroVec3() Vec3 {
+    Vec3 { X = 0.0 Y = 0.0 Z = 0.0 }
+}
+
+fn valueVec3(from Option<Vec3>) Vec3 {
+    match from {
+        Some(held): held
+        None: panic("no value")
+    }
+}
+
+fn NewVec3(x f64, y f64, z f64) Vec3 {
+    var made = ZeroVec3()
+    made.X = x
+    made.Y = y
+    made.Z = z
+    made
+}
+
+struct mat4Data {
+    m samples.Doubles
+}
+
+struct Mat4 implements cells.Handle<Mat4> {
+    cell cells.Cell<mat4Data>
+
+    fn Clone(self) Mat4 { Mat4 { cell = self.cell.Clone() } }
+
+    fn Same(self, other Mat4) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn M(self) samples.Doubles { cells.Read(self.cell, fn(data mat4Data) samples.Doubles { data.m.Clone() }) }
+
+    fn SetM(self, value samples.Doubles) void { self.cell.Edit(fn(&data mat4Data) void capture(value) { data.m = value.Clone() }) }
+
+    fn SetIdentity(self) void {
+        for i in range(0, 16, 1) {
+            self.M().Set(i, 1.0 if i % 5 == 0 else 0.0)
+        }
+    }
+
+    fn Get(self, row i32, colValue i32) f64 {
+        return self.M().At(row * 4 + colValue)
+    }
+
+    fn Set(self, row i32, colValue i32, v f64) void {
+        self.M().Set(row * 4 + colValue, v)
+    }
+
+    fn Multiply(self, b Mat4) Mat4 {
+        const r = NewMat4()
+        for i in range(0, 4, 1) {
+            for j in range(0, 4, 1) {
+                var s = 0.0
+                for k in range(0, 4, 1) {
+                    s += self.M().At(i * 4 + k) * b.M().At(k * 4 + j)
+                }
+                r.M().Set(i * 4 + j, s)
+            }
+        }
+        return r
+    }
+
+    fn TransformPoint(self, p Vec3) Vec3 {
+        const x = self.M().At(0) * p.X + self.M().At(1) * p.Y + self.M().At(2) * p.Z + self.M().At(3)
+        const y = self.M().At(4) * p.X + self.M().At(5) * p.Y + self.M().At(6) * p.Z + self.M().At(7)
+        const z = self.M().At(8) * p.X + self.M().At(9) * p.Y + self.M().At(10) * p.Z + self.M().At(11)
+        const w = self.M().At(12) * p.X + self.M().At(13) * p.Y + self.M().At(14) * p.Z + self.M().At(15)
+        if numeric.Abs(w) > 1e-12 && numeric.Abs(w - 1.0) > 1e-12 return NewVec3(x / w, y / w, z / w)
+        return NewVec3(x, y, z)
+    }
+
+    fn TransformVector(self, p Vec3) Vec3 {
+        return NewVec3(self.M().At(0) * p.X + self.M().At(1) * p.Y + self.M().At(2) * p.Z, self.M().At(4) * p.X + self.M().At(5) * p.Y + self.M().At(6) * p.Z, self.M().At(8) * p.X + self.M().At(9) * p.Y + self.M().At(10) * p.Z)
+    }
+
+    fn Inverted(self) Mat4 {
+        const inv = samples.NewDoubles(16)
+        const a = self.M().Copy()
+        inv.Set(0, a.At(5) * a.At(10) * a.At(15) - a.At(5) * a.At(11) * a.At(14) - a.At(9) * a.At(6) * a.At(15) + a.At(9) * a.At(7) * a.At(14) + a.At(13) * a.At(6) * a.At(11) - a.At(13) * a.At(7) * a.At(10))
+        inv.Set(4, -a.At(4) * a.At(10) * a.At(15) + a.At(4) * a.At(11) * a.At(14) + a.At(8) * a.At(6) * a.At(15) - a.At(8) * a.At(7) * a.At(14) - a.At(12) * a.At(6) * a.At(11) + a.At(12) * a.At(7) * a.At(10))
+        inv.Set(8, a.At(4) * a.At(9) * a.At(15) - a.At(4) * a.At(11) * a.At(13) - a.At(8) * a.At(5) * a.At(15) + a.At(8) * a.At(7) * a.At(13) + a.At(12) * a.At(5) * a.At(11) - a.At(12) * a.At(7) * a.At(9))
+        inv.Set(12, -a.At(4) * a.At(9) * a.At(14) + a.At(4) * a.At(10) * a.At(13) + a.At(8) * a.At(5) * a.At(14) - a.At(8) * a.At(6) * a.At(13) - a.At(12) * a.At(5) * a.At(10) + a.At(12) * a.At(6) * a.At(9))
+        inv.Set(1, -a.At(1) * a.At(10) * a.At(15) + a.At(1) * a.At(11) * a.At(14) + a.At(9) * a.At(2) * a.At(15) - a.At(9) * a.At(3) * a.At(14) - a.At(13) * a.At(2) * a.At(11) + a.At(13) * a.At(3) * a.At(10))
+        inv.Set(5, a.At(0) * a.At(10) * a.At(15) - a.At(0) * a.At(11) * a.At(14) - a.At(8) * a.At(2) * a.At(15) + a.At(8) * a.At(3) * a.At(14) + a.At(12) * a.At(2) * a.At(11) - a.At(12) * a.At(3) * a.At(10))
+        inv.Set(9, -a.At(0) * a.At(9) * a.At(15) + a.At(0) * a.At(11) * a.At(13) + a.At(8) * a.At(1) * a.At(15) - a.At(8) * a.At(3) * a.At(13) - a.At(12) * a.At(1) * a.At(11) + a.At(12) * a.At(3) * a.At(9))
+        inv.Set(13, a.At(0) * a.At(9) * a.At(14) - a.At(0) * a.At(10) * a.At(13) - a.At(8) * a.At(1) * a.At(14) + a.At(8) * a.At(2) * a.At(13) + a.At(12) * a.At(1) * a.At(10) - a.At(12) * a.At(2) * a.At(9))
+        inv.Set(2, a.At(1) * a.At(6) * a.At(15) - a.At(1) * a.At(7) * a.At(14) - a.At(5) * a.At(2) * a.At(15) + a.At(5) * a.At(3) * a.At(14) + a.At(13) * a.At(2) * a.At(7) - a.At(13) * a.At(3) * a.At(6))
+        inv.Set(6, -a.At(0) * a.At(6) * a.At(15) + a.At(0) * a.At(7) * a.At(14) + a.At(4) * a.At(2) * a.At(15) - a.At(4) * a.At(3) * a.At(14) - a.At(12) * a.At(2) * a.At(7) + a.At(12) * a.At(3) * a.At(6))
+        inv.Set(10, a.At(0) * a.At(5) * a.At(15) - a.At(0) * a.At(7) * a.At(13) - a.At(4) * a.At(1) * a.At(15) + a.At(4) * a.At(3) * a.At(13) + a.At(12) * a.At(1) * a.At(7) - a.At(12) * a.At(3) * a.At(5))
+        inv.Set(14, -a.At(0) * a.At(5) * a.At(14) + a.At(0) * a.At(6) * a.At(13) + a.At(4) * a.At(1) * a.At(14) - a.At(4) * a.At(2) * a.At(13) - a.At(12) * a.At(1) * a.At(6) + a.At(12) * a.At(2) * a.At(5))
+        inv.Set(3, -a.At(1) * a.At(6) * a.At(11) + a.At(1) * a.At(7) * a.At(10) + a.At(5) * a.At(2) * a.At(11) - a.At(5) * a.At(3) * a.At(10) - a.At(9) * a.At(2) * a.At(7) + a.At(9) * a.At(3) * a.At(6))
+        inv.Set(7, a.At(0) * a.At(6) * a.At(11) - a.At(0) * a.At(7) * a.At(10) - a.At(4) * a.At(2) * a.At(11) + a.At(4) * a.At(3) * a.At(10) + a.At(8) * a.At(2) * a.At(7) - a.At(8) * a.At(3) * a.At(6))
+        inv.Set(11, -a.At(0) * a.At(5) * a.At(11) + a.At(0) * a.At(7) * a.At(9) + a.At(4) * a.At(1) * a.At(11) - a.At(4) * a.At(3) * a.At(9) - a.At(8) * a.At(1) * a.At(7) + a.At(8) * a.At(3) * a.At(5))
+        inv.Set(15, a.At(0) * a.At(5) * a.At(10) - a.At(0) * a.At(6) * a.At(9) - a.At(4) * a.At(1) * a.At(10) + a.At(4) * a.At(2) * a.At(9) + a.At(8) * a.At(1) * a.At(6) - a.At(8) * a.At(2) * a.At(5))
+        const det = a.At(0) * inv.At(0) + a.At(1) * inv.At(4) + a.At(2) * inv.At(8) + a.At(3) * inv.At(12)
+        if numeric.Abs(det) < 1e-14 return NoMat4()
+        const r = NewMat4()
+        for i in range(0, 16, 1) {
+            r.M().Set(i, inv.At(i) / det)
+        }
+        return r
+    }
+
+    fn ToCairo(self) sit.Matrix {
+        return sit.NewMatrix(self.M().At(0), self.M().At(4), self.M().At(1), self.M().At(5), self.M().At(3), self.M().At(7))
+    }
+
+    fn MaxScale2d(self) f64 {
+        const sx = numeric.Sqrt(self.M().At(0) * self.M().At(0) + self.M().At(4) * self.M().At(4))
+        const sy = numeric.Sqrt(self.M().At(1) * self.M().At(1) + self.M().At(5) * self.M().At(5))
+        return numeric.Max(sx, sy)
+    }
+
+    fn IsAffine2d(self) bool {
+        return numeric.Abs(self.M().At(2)) < 1e-12 && numeric.Abs(self.M().At(6)) < 1e-12 && numeric.Abs(self.M().At(8)) < 1e-12 && numeric.Abs(self.M().At(9)) < 1e-12 && numeric.Abs(self.M().At(12)) < 1e-12 && numeric.Abs(self.M().At(13)) < 1e-12 && numeric.Abs(self.M().At(15) - 1.0) < 1e-12
+    }
+}
+
+fn NoMat4() Mat4 { Mat4 { cell = cells.NullCell<mat4Data>() } }
+
+fn mat4Fields() mat4Data {
+
+    mat4Data {
+        m = samples.NewDoubles(16)
+    }
+}
+
+fn freshMat4() Mat4 {
+
+    Mat4 { cell = cells.NewCell(mat4Fields()) }
+}
+
+fn NewMat4() Mat4 {
+    const made = freshMat4()
+    made.SetIdentity()
+    made
+}
+
+fn NewMat4CopyOf(o Mat4) Mat4 {
+    const made = freshMat4()
+    for i in range(0, 16, 1) {
+        made.M().Set(i, o.M().At(i))
+    }
+    made
+}
+
+fn Mat4Translation(x f64, y f64, z f64) Mat4 {
+    const r = NewMat4()
+    r.M().Set(3, x)
+    r.M().Set(7, y)
+    r.M().Set(11, z)
+    return r
+}
+
+fn Mat4Scaling(x f64, y f64, z f64) Mat4 {
+    const r = NewMat4()
+    r.M().Set(0, x)
+    r.M().Set(5, y)
+    r.M().Set(10, z)
+    return r
+}
+
+fn Mat4RotationX(deg f64) Mat4 {
+    const a = deg * numeric.Pi() / 180.0
+    const c = numeric.Cos(a)
+    const s = numeric.Sin(a)
+    const r = NewMat4()
+    r.M().Set(5, c)
+    r.M().Set(6, -s)
+    r.M().Set(9, s)
+    r.M().Set(10, c)
+    return r
+}
+
+fn Mat4RotationY(deg f64) Mat4 {
+    const a = deg * numeric.Pi() / 180.0
+    const c = numeric.Cos(a)
+    const s = numeric.Sin(a)
+    const r = NewMat4()
+    r.M().Set(0, c)
+    r.M().Set(2, s)
+    r.M().Set(8, -s)
+    r.M().Set(10, c)
+    return r
+}
+
+fn Mat4RotationZ(deg f64) Mat4 {
+    const a = deg * numeric.Pi() / 180.0
+    const c = numeric.Cos(a)
+    const s = numeric.Sin(a)
+    const r = NewMat4()
+    r.M().Set(0, c)
+    r.M().Set(1, -s)
+    r.M().Set(4, s)
+    r.M().Set(5, c)
+    return r
+}
+
+fn Mat4Skew(amountDeg f64, axisDeg f64) Mat4 {
+    if numeric.Abs(amountDeg) < 1e-9 return NewMat4()
+    const to = Mat4RotationZ(axisDeg)
+    const back = Mat4RotationZ(-axisDeg)
+    const sk = NewMat4()
+    sk.M().Set(1, numeric.Tan(-amountDeg * numeric.Pi() / 180.0))
+    return to.Multiply(sk).Multiply(back)
+}
+
+struct homographyData {
+    h samples.Doubles
+}
+
+struct Homography implements cells.Handle<Homography> {
+    cell cells.Cell<homographyData>
+
+    fn Clone(self) Homography { Homography { cell = self.cell.Clone() } }
+
+    fn Same(self, other Homography) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn H(self) samples.Doubles { cells.Read(self.cell, fn(data homographyData) samples.Doubles { data.h.Clone() }) }
+
+    fn SetH(self, value samples.Doubles) void { self.cell.Edit(fn(&data homographyData) void capture(value) { data.h = value.Clone() }) }
+
+    fn Apply(self, x f64, y f64, &ox f64, &oy f64) void {
+        var w = self.H().At(6) * x + self.H().At(7) * y + self.H().At(8)
+        if numeric.Abs(w) < 1e-12 {
+            w = 1e-12
+        }
+        ox = (self.H().At(0) * x + self.H().At(1) * y + self.H().At(2)) / w
+        oy = (self.H().At(3) * x + self.H().At(4) * y + self.H().At(5)) / w
+    }
+
+    fn Inverted(self) Homography {
+        const a = self.H().At(0)
+        const b = self.H().At(1)
+        const c = self.H().At(2)
+        const d = self.H().At(3)
+        const e = self.H().At(4)
+        const f = self.H().At(5)
+        const g = self.H().At(6)
+        const hh = self.H().At(7)
+        const i = self.H().At(8)
+        const det = a * (e * i - f * hh) - b * (d * i - f * g) + c * (d * hh - e * g)
+        if numeric.Abs(det) < 1e-14 return NoHomography()
+        const r = NewHomography()
+        r.H().Set(0, (e * i - f * hh) / det)
+        r.H().Set(1, (c * hh - b * i) / det)
+        r.H().Set(2, (b * f - c * e) / det)
+        r.H().Set(3, (f * g - d * i) / det)
+        r.H().Set(4, (a * i - c * g) / det)
+        r.H().Set(5, (c * d - a * f) / det)
+        r.H().Set(6, (d * hh - e * g) / det)
+        r.H().Set(7, (b * g - a * hh) / det)
+        r.H().Set(8, (a * e - b * d) / det)
+        return r
+    }
+
+    fn Multiply(self, o Homography) Homography {
+        const r = NewHomography()
+        for row in range(0, 3, 1) {
+            for colValue in range(0, 3, 1) {
+                var s = 0.0
+                for k in range(0, 3, 1) {
+                    s += self.H().At(row * 3 + k) * o.H().At(k * 3 + colValue)
+                }
+                r.H().Set(row * 3 + colValue, s)
+            }
+        }
+        return r
+    }
+}
+
+fn NoHomography() Homography { Homography { cell = cells.NullCell<homographyData>() } }
+
+fn homographyFields() homographyData {
+
+    homographyData {
+        h = samples.NewDoubles(9)
+    }
+}
+
+fn freshHomography() Homography {
+
+    Homography { cell = cells.NewCell(homographyFields()) }
+}
+
+fn NewHomography() Homography {
+    const made = freshHomography()
+    for i in range(0, 9, 1) {
+        made.H().Set(i, 1.0 if i % 4 == 0 else 0.0)
+    }
+    made
+}
+
+fn HomographyFromMat4Plane(mvp Mat4) Homography {
+    const r = NewHomography()
+    r.H().Set(0, mvp.M().At(0))
+    r.H().Set(1, mvp.M().At(1))
+    r.H().Set(2, mvp.M().At(3))
+    r.H().Set(3, mvp.M().At(4))
+    r.H().Set(4, mvp.M().At(5))
+    r.H().Set(5, mvp.M().At(7))
+    r.H().Set(6, mvp.M().At(12))
+    r.H().Set(7, mvp.M().At(13))
+    r.H().Set(8, mvp.M().At(15))
+    return r
+}
+
+fn HomographyFromQuads(src samples.Doubles, dst samples.Doubles) Homography {
+    const a = samples.NewDoubles(72)
+    const rhs = samples.NewDoubles(8)
+    for i in range(0, 4, 1) {
+        const x = src.At(i * 2)
+        const y = src.At(i * 2 + 1)
+        const u = dst.At(i * 2)
+        const v = dst.At(i * 2 + 1)
+        const r0 = i * 2
+        const r1 = i * 2 + 1
+        const row0 = samples.DoublesOf([x, y, 1.0, 0.0, 0.0, 0.0, -u * x, -u * y])
+        const row1 = samples.DoublesOf([0.0, 0.0, 0.0, x, y, 1.0, -v * x, -v * y])
+        for k in range(0, 8, 1) {
+            a.Set(r0 * 9 + k, row0.At(k))
+            a.Set(r1 * 9 + k, row1.At(k))
+        }
+        rhs.Set(r0, u)
+        rhs.Set(r1, v)
+    }
+    const sol = samples.NewDoubles(8)
+    if !LinearSolveSolve(a, rhs, 8, sol) return NoHomography()
+    const r = NewHomography()
+    for k in range(0, 8, 1) {
+        r.H().Set(k, sol.At(k))
+    }
+    r.H().Set(8, 1.0)
+    return r
+}
+
+fn LinearSolveSolve(aRows9 samples.Doubles, rhs samples.Doubles, n i32, result samples.Doubles) bool {
+    const a = samples.NewDoubles(n * (n + 1))
+    for r in range(0, n, 1) {
+        for c in range(0, n, 1) {
+            a.Set(r * (n + 1) + c, aRows9.At(r * 9 + c))
+        }
+        a.Set(r * (n + 1) + n, rhs.At(r))
+    }
+    return Gauss(a, n, result)
+}
+
+fn Gauss(aug samples.Doubles, n i32, result samples.Doubles) bool {
+    const w = n + 1
+    for colValue in range(0, n, 1) {
+        var pivot = colValue
+        for r in range(colValue + 1, n, 1) {
+            if numeric.Abs(aug.At(r * w + colValue)) > numeric.Abs(aug.At(pivot * w + colValue)) {
+                pivot = r
+            }
+        }
+        if numeric.Abs(aug.At(pivot * w + colValue)) < 1e-14 return false
+        if pivot != colValue {
+            for c in range(0, w, 1) {
+                const t = aug.At(colValue * w + c)
+                aug.Set(colValue * w + c, aug.At(pivot * w + c))
+                aug.Set(pivot * w + c, t)
+            }
+        }
+        for r in range(0, n, 1) {
+            if r == colValue continue
+            const f = aug.At(r * w + colValue) / aug.At(colValue * w + colValue)
+            if f == 0.0 continue
+            for c in range(colValue, w, 1) {
+                aug.Set(r * w + c, aug.At(r * w + c) - f * aug.At(colValue * w + c))
+            }
+        }
+    }
+    for r in range(0, n, 1) {
+        result.Set(r, aug.At(r * w + n) / aug.At(r * w + r))
+    }
+    return true
+}
+
+fn HashInt(x i32) i32 {
+    var h = values.UintOfI32(x)
+    h = h ^ (h >> 16)
+    h = values.MulU32(h, 0x7feb352d)
+    h = h ^ (h >> 15)
+    h = values.MulU32(h, 0x846ca68b)
+    h = h ^ (h >> 16)
+    return values.IntOfU32(h & 0x7fffffff)
+}
+
+fn Hash01(a i32, b i32, c i32) f64 {
+    const h = HashInt(values.MulI32(a, 73856093) ^ HashInt(values.MulI32(b, 19349663) ^ HashInt(values.MulI32(c, 83492791))))
+    return f64.From(h % 1000003) / 1000003.0
+}
+
+fn Grad1(i i32, seed i32) f64 {
+    return Hash01(i, seed, 17) * 2.0 - 1.0
+}
+
+fn Perlin1(x f64, seed i32) f64 {
+    const i0 = values.IntOfF64(numeric.Floor(x))
+    const f = x - f64.From(i0)
+    const g0 = Grad1(i0, seed) * f
+    const g1 = Grad1(i0 + 1, seed) * (f - 1.0)
+    const u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0)
+    return (g0 + (g1 - g0) * u) * 2.0
+}
+
+fn Grad2(ix i32, iy i32, seed i32, dx f64, dy f64) f64 {
+    const a = Hash01(ix, iy, seed) * numeric.Pi() * 2.0
+    return numeric.Cos(a) * dx + numeric.Sin(a) * dy
+}
+
+fn Perlin2(x f64, y f64, seed i32) f64 {
+    const x0 = values.IntOfF64(numeric.Floor(x))
+    const y0 = values.IntOfF64(numeric.Floor(y))
+    const fx = x - f64.From(x0)
+    const fy = y - f64.From(y0)
+    const u = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0)
+    const v = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0)
+    const n00 = Grad2(x0, y0, seed, fx, fy)
+    const n10 = Grad2(x0 + 1, y0, seed, fx - 1.0, fy)
+    const n01 = Grad2(x0, y0 + 1, seed, fx, fy - 1.0)
+    const n11 = Grad2(x0 + 1, y0 + 1, seed, fx - 1.0, fy - 1.0)
+    const nx0 = n00 + (n10 - n00) * u
+    const nx1 = n01 + (n11 - n01) * u
+    return (nx0 + (nx1 - nx0) * v) * 1.414
+}
+
+fn Perlin3(x f64, y f64, z f64, seed i32) f64 {
+    const zi = values.IntOfF64(numeric.Floor(z))
+    const fz = z - f64.From(zi)
+    const w = fz * fz * fz * (fz * (fz * 6.0 - 15.0) + 10.0)
+    const a = Perlin2(x + f64.From(zi) * 31.7, y - f64.From(zi) * 17.3, seed)
+    const b = Perlin2(x + f64.From(zi + 1) * 31.7, y - f64.From(zi + 1) * 17.3, seed)
+    return a + (b - a) * w
+}
+
+fn Fractal1(x f64, octaves i32, ampMult f64, seed i32) f64 {
+    var sum = 0.0
+    var amp = 1.0
+    var freq = 1.0
+    var norm = 0.0
+    var o = 0
+    while o < numeric.MaxInt(1, octaves) {
+        sum += Perlin1(x * freq, seed + o * 101) * amp
+        norm += amp
+        amp *= ampMult
+        freq = freq * 2.0
+        o += 1
+    }
+    return sum / norm * 1.0 if norm > 0.0 else 0.0
+}

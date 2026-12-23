@@ -1,0 +1,455 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+
+struct gifSinkData {
+    frames cells.List<values.Octets>
+}
+
+struct GifSink implements cells.Handle<GifSink> {
+    base FrameSink
+    cell cells.Cell<gifSinkData>
+
+    fn Clone(self) GifSink { GifSink { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other GifSink) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Frames(self) cells.List<values.Octets> { cells.Read(self.cell, fn(data gifSinkData) cells.List<values.Octets> { data.frames.Clone() }) }
+
+    fn SetFrames(self, value cells.List<values.Octets>) void { self.cell.Edit(fn(&data gifSinkData) void capture(value) { data.frames = value.Clone() }) }
+
+    fn Begin(self, width i32, height i32, fps f64) Result<bool, values.Fault> {
+        self.base.SetWidth(width)
+        self.base.SetHeight(height)
+        self.base.SetFps(fps)
+        discard values.MakeDirectories(values.DirectoryName(self.base.Path()))
+        .Ok(true)
+    }
+
+    fn Write(self, premul rasters.FloatImage, index i32) Result<bool, values.Fault> {
+        self.Frames().Add(Rgba8(premul, self.base.Module().Alpha(), 0, 0))
+        .Ok(true)
+    }
+
+    fn Finish(self) Result<bool, values.Fault> {
+        const done = values.WriteFile(self.base.Path(), GifEncode(self.Frames(), self.base.Width(), self.base.Height(), self.base.Fps(), self.base.Module().Quality() >= 50, true)) else fault { return .Err(fault) }
+        discard done
+        self.base.Written().Add(self.base.Path())
+        .Ok(true)
+    }
+}
+
+fn NoGifSink() GifSink { GifSink { base = NoFrameSink() cell = cells.NullCell<gifSinkData>() } }
+
+fn gifSinkFields() gifSinkData {
+
+    gifSinkData {
+        frames = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+    }
+}
+
+fn freshGifSink() GifSink {
+    const cell0 = cells.NewCell(gifSinkFields())
+    GifSink { base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .GifSink(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewGifSink() GifSink {
+    const made = freshGifSink()
+    made
+}
+
+struct boxData {
+    idx cells.List<i32>
+    lo i32
+    hi i32
+}
+
+struct Box implements cells.Handle<Box> {
+    cell cells.Cell<boxData>
+
+    fn Clone(self) Box { Box { cell = self.cell.Clone() } }
+
+    fn Same(self, other Box) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Idx(self) cells.List<i32> { cells.Read(self.cell, fn(data boxData) cells.List<i32> { data.idx.Clone() }) }
+
+    fn SetIdx(self, value cells.List<i32>) void { self.cell.Edit(fn(&data boxData) void capture(value) { data.idx = value.Clone() }) }
+
+    fn Lo(self) i32 { cells.Read(self.cell, fn(data boxData) i32 { data.lo }) }
+
+    fn SetLo(self, value i32) void { self.cell.Edit(fn(&data boxData) void capture(value) { data.lo = value }) }
+
+    fn Hi(self) i32 { cells.Read(self.cell, fn(data boxData) i32 { data.hi }) }
+
+    fn SetHi(self, value i32) void { self.cell.Edit(fn(&data boxData) void capture(value) { data.hi = value }) }
+}
+
+fn NoBox() Box { Box { cell = cells.NullCell<boxData>() } }
+
+fn boxFields() boxData {
+
+    boxData {
+        idx = cells.NullList<i32>()
+        lo = 0
+        hi = 0
+    }
+}
+
+fn freshBox() Box {
+
+    Box { cell = cells.NewCell(boxFields()) }
+}
+
+fn NewBox() Box {
+    const made = freshBox()
+    made
+}
+
+struct bitWriterData {
+    outData values.Octets
+    acc u32
+    nbits i32
+}
+
+struct BitWriter implements cells.Handle<BitWriter> {
+    cell cells.Cell<bitWriterData>
+
+    fn Clone(self) BitWriter { BitWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other BitWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn OutData(self) values.Octets { cells.Read(self.cell, fn(data bitWriterData) values.Octets { data.outData.Clone() }) }
+
+    fn SetOutData(self, value values.Octets) void { self.cell.Edit(fn(&data bitWriterData) void capture(value) { data.outData = value.Clone() }) }
+
+    fn Acc(self) u32 { cells.Read(self.cell, fn(data bitWriterData) u32 { data.acc }) }
+
+    fn SetAcc(self, value u32) void { self.cell.Edit(fn(&data bitWriterData) void capture(value) { data.acc = value }) }
+
+    fn Nbits(self) i32 { cells.Read(self.cell, fn(data bitWriterData) i32 { data.nbits }) }
+
+    fn SetNbits(self, value i32) void { self.cell.Edit(fn(&data bitWriterData) void capture(value) { data.nbits = value }) }
+
+    fn Write(self, code i32, size i32) void {
+        self.SetAcc(self.Acc() | values.ShlU32(values.UintOfI32(code), values.IntOfU32(values.UintOfI32(self.Nbits()))))
+        self.SetNbits(self.Nbits() + size)
+        while self.Nbits() >= 8 {
+            self.OutData().AddAll(values.OctetsOfInts([i32.From(values.ByteOfU32(self.Acc() & 0xff))]))
+            self.SetAcc(self.Acc() >> 8)
+            self.SetNbits(self.Nbits() - 8)
+        }
+    }
+
+    fn Flush(self) void {
+        if self.Nbits() > 0 {
+            self.OutData().AddAll(values.OctetsOfInts([i32.From(values.ByteOfU32(self.Acc() & 0xff))]))
+        }
+        self.SetAcc(0)
+        self.SetNbits(0)
+    }
+}
+
+fn NoBitWriter() BitWriter { BitWriter { cell = cells.NullCell<bitWriterData>() } }
+
+fn bitWriterFields() bitWriterData {
+
+    bitWriterData {
+        outData = values.NewOctets(0)
+        acc = 0
+        nbits = 0
+    }
+}
+
+fn freshBitWriter() BitWriter {
+
+    BitWriter { cell = cells.NewCell(bitWriterFields()) }
+}
+
+fn NewBitWriter() BitWriter {
+    const made = freshBitWriter()
+    made
+}
+
+fn MedianCut(samplesValue values.Octets, count i32, colors i32) values.Octets {
+    const all = values.IntsFilled(count, 0)
+    for i in range(0, count, 1) {
+        all.Set(i, i)
+    }
+    const boxes = cells.Handles<Box>()
+    const first = NewBox()
+    first.SetIdx(all.Copy())
+    boxes.Add(first.Clone())
+    while boxes.Size() < colors {
+        var best = NoBox()
+        var bestRange = -1
+        var bestCh = 0
+        for b in boxes.Items() {
+            if b.Idx().Size() < 2 continue
+            for c in range(0, 3, 1) {
+                var mn = 255
+                var mx = 0
+                for i in b.Idx().Items() {
+                    const v = i32.From(samplesValue.At(i * 3 + c))
+                    if v < mn {
+                        mn = v
+                    }
+                    if v > mx {
+                        mx = v
+                    }
+                }
+                const rangeValue = (mx - mn) * numeric.ClampInt(b.Idx().Size(), 1, 1000000) / 64 + (mx - mn)
+                if mx - mn > 0 && rangeValue > bestRange {
+                    bestRange = rangeValue
+                    best = b.Clone()
+                    bestCh = c
+                }
+            }
+        }
+        if best.IsNull() break
+        const ch = bestCh
+        const sorted = best.Idx().Copy()
+        const hist = values.IntsFilled(256, 0)
+        for i in sorted.Items() {
+            const held = samplesValue.At(i * 3 + ch)
+            hist.Set(i32.From(held), hist.At(i32.From(held)) + 1)
+        }
+        const half = sorted.Size() / 2
+        var acc = 0
+        var split = 0
+        for v in range(0, 256, 1) {
+            acc += hist.At(v)
+            if acc >= half {
+                split = v
+                break
+            }
+        }
+        var a = cells.Ints()
+        var b2 = cells.Ints()
+        for i2 in sorted.Items() {
+            if i32.From(samplesValue.At(i2 * 3 + ch)) <= split {
+                a.Add(i2)
+            } else {
+                b2.Add(i2)
+            }
+        }
+        if a.Size() == 0 || b2.Size() == 0 {
+            a = sorted.Slice(0, half)
+            b2 = sorted.Slice(half, sorted.Size())
+        }
+        discard boxes.Remove(best)
+        const ba = NewBox()
+        ba.SetIdx(a.Copy())
+        const bb = NewBox()
+        bb.SetIdx(b2.Copy())
+        boxes.Add(ba.Clone())
+        boxes.Add(bb.Clone())
+    }
+    const pal = values.NewOctets(colors * 3)
+    for k in range(0, boxes.Size(), 1) {
+        var r i64 = 0
+        var g i64 = 0
+        var b i64 = 0
+        for i in boxes.At(k).Idx().Items() {
+            r = r + i64.From(samplesValue.At(i * 3))
+            g = g + i64.From(samplesValue.At(i * 3 + 1))
+            b = b + i64.From(samplesValue.At(i * 3 + 2))
+        }
+        const n = numeric.MaxInt(1, boxes.At(k).Idx().Size())
+        pal.Set(k * 3, values.ByteOfI64(r / i64.From(n)))
+        pal.Set(k * 3 + 1, values.ByteOfI64(g / i64.From(n)))
+        pal.Set(k * 3 + 2, values.ByteOfI64(b / i64.From(n)))
+    }
+    return pal.Copy()
+}
+
+fn Nearest(pal values.Octets, ncolors i32, r i32, g i32, b i32) i32 {
+    var best = 0
+    var bd = 2147483647
+    for i in range(0, ncolors, 1) {
+        const dr = i32.From(pal.At(i * 3)) - r
+        const dg = i32.From(pal.At(i * 3 + 1)) - g
+        const db = i32.From(pal.At(i * 3 + 2)) - b
+        const d = dr * dr * 3 + dg * dg * 4 + db * db * 2
+        if d < bd {
+            bd = d
+            best = i
+        }
+    }
+    return best
+}
+
+fn Lzw(indices values.Octets, minSize i32) values.Octets {
+    const clear = values.ShlI32(1, minSize)
+    const eoi = clear + 1
+    const w = NewBitWriter()
+    var size = minSize + 1
+    const dict = cells.IntMap<i32>(fn(value i32) i32 { value })
+    var next = eoi + 1
+    w.Write(clear, size)
+    if indices.Size() == 0 {
+        w.Write(eoi, size)
+        w.Flush()
+        return w.OutData().Clone()
+    }
+    var prefix = i32.From(indices.At(0))
+    for i in range(1, indices.Size(), 1) {
+        const k = i32.From(indices.At(i))
+        const key = values.ShlI32(prefix, 8) | k
+        if dict.Has(key) {
+            prefix = values.ValueOr<i32>(dict.Get(key), 0)
+            continue
+        }
+        w.Write(prefix, size)
+        if next < 4096 {
+            const before = next
+            next += 1
+            dict.Set(key, before)
+            if next > values.ShlI32(1, size) && size < 12 {
+                size += 1
+            }
+        } else {
+            w.Write(clear, size)
+            dict.Clear()
+            next = eoi + 1
+            size = minSize + 1
+        }
+        prefix = k
+    }
+    w.Write(prefix, size)
+    w.Write(eoi, size)
+    w.Flush()
+    return w.OutData().Clone()
+}
+
+fn GifPut16(b values.Octets, v i32) void {
+    b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfI32(v & 0xff)), i32.From(values.ByteOfI32((v >> 8) & 0xff))]))
+}
+
+fn GifEncode(frames cells.List<values.Octets>, w i32, h i32, fps f64, dither bool, loop bool) values.Octets {
+    var anyAlpha = false
+    const total = frames.Size() * w * h
+    const stride = numeric.MaxInt(1, total / 400000)
+    const samplesValue = values.NewOctets(0)
+    var count = 0
+    var pos = 0
+    for f in frames.Items() {
+        const px = f.Clone()
+        var i = 0
+        while i < w * h {
+            if i32.From(px.At(i * 4 + 3)) < 128 {
+                anyAlpha = true
+                i += 1
+                pos += 1
+                continue
+            }
+            if pos % stride != 0 {
+                i += 1
+                pos += 1
+                continue
+            }
+            samplesValue.AddAll(values.OctetsOfInts([i32.From(px.At(i * 4)), i32.From(px.At(i * 4 + 1)), i32.From(px.At(i * 4 + 2))]))
+            count += 1
+            i += 1
+            pos += 1
+        }
+    }
+    const ncolors = 255 if anyAlpha else 256
+    const pal = MedianCut(samplesValue, count, ncolors) if count > 0 else values.NewOctets(ncolors * 3)
+    const transparent = 255 if anyAlpha else -1
+    const b = values.NewOctets(0)
+    b.AddAll(values.OctetsOfText("GIF89a"))
+    GifPut16(b, w)
+    GifPut16(b, h)
+    b.AddAll(values.OctetsOfInts([0xF7, 0, 0]))
+    const full = values.NewOctets(768)
+    var i = 0
+    while i < pal.Size() && i < 768 {
+        full.Set(i, pal.At(i))
+        i += 1
+    }
+    b.AddAll(full)
+    if loop {
+        b.AddAll(values.OctetsOfInts([0x21, 0xFF, 0x0B]))
+        b.AddAll(values.OctetsOfText("NETSCAPE2.0"))
+        b.AddAll(values.OctetsOfInts([3, 1, 0, 0, 0]))
+    }
+    const cache = cells.IntMap<i32>(fn(value i32) i32 { value })
+    for fi in range(0, frames.Size(), 1) {
+        const px = frames.At(fi)
+        const err = samples.NewSingles(w * h * 3)
+        const idx = values.NewOctets(w * h)
+        for y in range(0, h, 1) {
+            for x in range(0, w, 1) {
+                const i2 = y * w + x
+                if transparent >= 0 && i32.From(px.At(i2 * 4 + 3)) < 128 {
+                    idx.Set(i2, values.ByteOfI32(transparent))
+                    continue
+                }
+                const r = numeric.ClampInt(values.IntOfF64(values.Single(numeric.Round(values.Single(f64.From(px.At(i2 * 4)) + err.At(i2 * 3))))), 0, 255)
+                const g = numeric.ClampInt(values.IntOfF64(values.Single(numeric.Round(values.Single(f64.From(px.At(i2 * 4 + 1)) + err.At(i2 * 3 + 1))))), 0, 255)
+                const bl = numeric.ClampInt(values.IntOfF64(values.Single(numeric.Round(values.Single(f64.From(px.At(i2 * 4 + 2)) + err.At(i2 * 3 + 2))))), 0, 255)
+                const key = (values.ShlI32(r >> 2, 12) | values.ShlI32(g >> 2, 6)) | (bl >> 2)
+                var ci = 0
+                if cache.Has(key) {
+                    ci = values.ValueOr<i32>(cache.Get(key), 0)
+                } else {
+                    ci = Nearest(pal, ncolors, r, g, bl)
+                    cache.Set(key, ci)
+                }
+                idx.Set(i2, values.ByteOfI32(ci))
+                if dither {
+                    const er = f64.From(r - i32.From(pal.At(ci * 3)))
+                    const eg = f64.From(g - i32.From(pal.At(ci * 3 + 1)))
+                    const eb = f64.From(bl - i32.From(pal.At(ci * 3 + 2)))
+                    Spread(err, w, h, x + 1, y, er, eg, eb, values.Single(7.0 / 16.0))
+                    Spread(err, w, h, x - 1, y + 1, er, eg, eb, values.Single(3.0 / 16.0))
+                    Spread(err, w, h, x, y + 1, er, eg, eb, values.Single(5.0 / 16.0))
+                    Spread(err, w, h, x + 1, y + 1, er, eg, eb, values.Single(1.0 / 16.0))
+                }
+            }
+        }
+        const delay = values.IntOfF64(numeric.Round(f64.From(fi + 1) * 100.0 / fps) - numeric.Round(f64.From(fi) * 100.0 / fps))
+        b.AddAll(values.OctetsOfInts([0x21, 0xF9, 4, i32.From(values.ByteOfI32(0x09 if transparent >= 0 else 0x04))]))
+        GifPut16(b, delay)
+        b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfI32(transparent if transparent >= 0 else 0)), 0]))
+        b.AddAll(values.OctetsOfInts([0x2C]))
+        GifPut16(b, 0)
+        GifPut16(b, 0)
+        GifPut16(b, w)
+        GifPut16(b, h)
+        b.AddAll(values.OctetsOfInts([0, 8]))
+        const data = Lzw(idx, 8)
+        for p in range(0, data.Size(), 255) {
+            const n = numeric.MinInt(255, data.Size() - p)
+            b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfI32(n))]))
+            b.AddAll(data.Slice(p, p + n))
+        }
+        b.AddAll(values.OctetsOfInts([0]))
+    }
+    b.AddAll(values.OctetsOfInts([0x3B]))
+    return b.Clone()
+}
+
+fn Spread(err samples.Singles, w i32, h i32, x i32, y i32, er f64, eg f64, eb f64, k f64) void {
+    if x < 0 || y < 0 || x >= w || y >= h return
+    const i = (y * w + x) * 3
+    err.Set(i, values.Single(err.At(i) + values.Single(er * k)))
+    err.Set(i + 1, values.Single(err.At(i + 1) + values.Single(eg * k)))
+    err.Set(i + 2, values.Single(err.At(i + 2) + values.Single(eb * k)))
+}

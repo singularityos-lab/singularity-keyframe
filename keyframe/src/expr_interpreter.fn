@@ -1,0 +1,4425 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.platform
+import sinty.samples
+import sinty.values
+import std.format
+import std.text as strings
+
+enum JsKind {
+    Undefined
+    Null
+    Bool
+    Number
+    String
+    Array
+    Object
+    Function
+}
+
+methods JsKind {
+    fn Value(self) i32 {
+        match self {
+            Undefined: 0
+            Null: 1
+            Bool: 2
+            Number: 3
+            String: 4
+            Array: 5
+            Object: 6
+            Function: 7
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn JsKindOf(value i32) JsKind {
+    if value == 1 return JsKind.Null
+    if value == 2 return JsKind.Bool
+    if value == 3 return JsKind.Number
+    if value == 4 return JsKind.String
+    if value == 5 return JsKind.Array
+    if value == 6 return JsKind.Object
+    if value == 7 return JsKind.Function
+    JsKind.Undefined
+}
+
+enum NK {
+    Program
+    Num
+    Str
+    Template
+    Ident
+    This
+    Array
+    Object
+    Func
+    Unary
+    Binary
+    Logical
+    Assign
+    Update
+    Cond
+    Call
+    New
+    Member
+    Index
+    Seq
+    Spread
+    Var
+    Expr
+    If
+    For
+    Forof
+    Forin
+    While
+    Dowhile
+    Block
+    Return
+    Break
+    Continue
+    Switch
+    Case
+    Try
+    Throw
+    Empty
+    BoolLit
+    NullLit
+    UndefLit
+}
+
+methods NK {
+    fn Value(self) i32 {
+        match self {
+            Program: 0
+            Num: 1
+            Str: 2
+            Template: 3
+            Ident: 4
+            This: 5
+            Array: 6
+            Object: 7
+            Func: 8
+            Unary: 9
+            Binary: 10
+            Logical: 11
+            Assign: 12
+            Update: 13
+            Cond: 14
+            Call: 15
+            New: 16
+            Member: 17
+            Index: 18
+            Seq: 19
+            Spread: 20
+            Var: 21
+            Expr: 22
+            If: 23
+            For: 24
+            Forof: 25
+            Forin: 26
+            While: 27
+            Dowhile: 28
+            Block: 29
+            Return: 30
+            Break: 31
+            Continue: 32
+            Switch: 33
+            Case: 34
+            Try: 35
+            Throw: 36
+            Empty: 37
+            BoolLit: 38
+            NullLit: 39
+            UndefLit: 40
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn NKOf(value i32) NK {
+    if value == 1 return NK.Num
+    if value == 2 return NK.Str
+    if value == 3 return NK.Template
+    if value == 4 return NK.Ident
+    if value == 5 return NK.This
+    if value == 6 return NK.Array
+    if value == 7 return NK.Object
+    if value == 8 return NK.Func
+    if value == 9 return NK.Unary
+    if value == 10 return NK.Binary
+    if value == 11 return NK.Logical
+    if value == 12 return NK.Assign
+    if value == 13 return NK.Update
+    if value == 14 return NK.Cond
+    if value == 15 return NK.Call
+    if value == 16 return NK.New
+    if value == 17 return NK.Member
+    if value == 18 return NK.Index
+    if value == 19 return NK.Seq
+    if value == 20 return NK.Spread
+    if value == 21 return NK.Var
+    if value == 22 return NK.Expr
+    if value == 23 return NK.If
+    if value == 24 return NK.For
+    if value == 25 return NK.Forof
+    if value == 26 return NK.Forin
+    if value == 27 return NK.While
+    if value == 28 return NK.Dowhile
+    if value == 29 return NK.Block
+    if value == 30 return NK.Return
+    if value == 31 return NK.Break
+    if value == 32 return NK.Continue
+    if value == 33 return NK.Switch
+    if value == 34 return NK.Case
+    if value == 35 return NK.Try
+    if value == 36 return NK.Throw
+    if value == 37 return NK.Empty
+    if value == 38 return NK.BoolLit
+    if value == 39 return NK.NullLit
+    if value == 40 return NK.UndefLit
+    NK.Program
+}
+
+enum TK {
+    Num
+    Str
+    Template
+    Ident
+    Punct
+    Eof
+}
+
+methods TK {
+    fn Value(self) i32 {
+        match self {
+            Num: 0
+            Str: 1
+            Template: 2
+            Ident: 3
+            Punct: 4
+            Eof: 5
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn TKOf(value i32) TK {
+    if value == 1 return TK.Str
+    if value == 2 return TK.Template
+    if value == 3 return TK.Ident
+    if value == 4 return TK.Punct
+    if value == 5 return TK.Eof
+    TK.Num
+}
+
+enum Completion {
+    Normal
+    Break
+    Continue
+    Return
+}
+
+methods Completion {
+    fn Value(self) i32 {
+        match self {
+            Normal: 0
+            Break: 1
+            Continue: 2
+            Return: 3
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn CompletionOf(value i32) Completion {
+    if value == 1 return Completion.Break
+    if value == 2 return Completion.Continue
+    if value == 3 return Completion.Return
+    Completion.Normal
+}
+
+struct jsNativeData {
+    run fn(Interpreter, JsValue, cells.List<JsValue>) Result<JsValue, values.Fault>
+}
+
+struct JsNative implements cells.Handle<JsNative> {
+    cell cells.Cell<jsNativeData>
+
+    fn Clone(self) JsNative { JsNative { cell = self.cell.Clone() } }
+
+    fn Same(self, other JsNative) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> { cells.Read(self.cell, fn(data jsNativeData) Result<JsValue, values.Fault> capture(it, selfValue, args) { runJsNative(data.run, it, selfValue, args) }) }
+}
+
+fn NoJsNative() JsNative { JsNative { cell = cells.NullCell<jsNativeData>() } }
+
+fn NewJsNative($run fn(Interpreter, JsValue, cells.List<JsValue>) Result<JsValue, values.Fault>) JsNative { JsNative { cell = cells.NewCell<jsNativeData>(jsNativeData { run = run }) } }
+
+fn runJsNative(call fn(Interpreter, JsValue, cells.List<JsValue>) Result<JsValue, values.Fault>, it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> { call(it, selfValue, args) }
+
+struct jsGetterData {
+    run fn(String) Result<JsValue, values.Fault>
+}
+
+struct JsGetter implements cells.Handle<JsGetter> {
+    cell cells.Cell<jsGetterData>
+
+    fn Clone(self) JsGetter { JsGetter { cell = self.cell.Clone() } }
+
+    fn Same(self, other JsGetter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, name String) Result<JsValue, values.Fault> { cells.Read(self.cell, fn(data jsGetterData) Result<JsValue, values.Fault> capture(name) { runJsGetter(data.run, name) }) }
+}
+
+fn NoJsGetter() JsGetter { JsGetter { cell = cells.NullCell<jsGetterData>() } }
+
+fn NewJsGetter($run fn(String) Result<JsValue, values.Fault>) JsGetter { JsGetter { cell = cells.NewCell<jsGetterData>(jsGetterData { run = run }) } }
+
+fn runJsGetter(call fn(String) Result<JsValue, values.Fault>, name String) Result<JsValue, values.Fault> { call(name) }
+
+struct jsSetterData {
+    run fn(String, JsValue) Result<bool, values.Fault>
+}
+
+struct JsSetter implements cells.Handle<JsSetter> {
+    cell cells.Cell<jsSetterData>
+
+    fn Clone(self) JsSetter { JsSetter { cell = self.cell.Clone() } }
+
+    fn Same(self, other JsSetter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, name String, v JsValue) Result<bool, values.Fault> { cells.Read(self.cell, fn(data jsSetterData) Result<bool, values.Fault> capture(name, v) { runJsSetter(data.run, name, v) }) }
+}
+
+fn NoJsSetter() JsSetter { JsSetter { cell = cells.NullCell<jsSetterData>() } }
+
+fn NewJsSetter($run fn(String, JsValue) Result<bool, values.Fault>) JsSetter { JsSetter { cell = cells.NewCell<jsSetterData>(jsSetterData { run = run }) } }
+
+fn runJsSetter(call fn(String, JsValue) Result<bool, values.Fault>, name String, v JsValue) Result<bool, values.Fault> { call(name, v) }
+
+struct jsValueOfData {
+    run fn() Result<JsValue, values.Fault>
+}
+
+struct JsValueOf implements cells.Handle<JsValueOf> {
+    cell cells.Cell<jsValueOfData>
+
+    fn Clone(self) JsValueOf { JsValueOf { cell = self.cell.Clone() } }
+
+    fn Same(self, other JsValueOf) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) Result<JsValue, values.Fault> { cells.Read(self.cell, fn(data jsValueOfData) Result<JsValue, values.Fault> { runJsValueOf(data.run) }) }
+}
+
+fn NoJsValueOf() JsValueOf { JsValueOf { cell = cells.NullCell<jsValueOfData>() } }
+
+fn NewJsValueOf($run fn() Result<JsValue, values.Fault>) JsValueOf { JsValueOf { cell = cells.NewCell<jsValueOfData>(jsValueOfData { run = run }) } }
+
+fn runJsValueOf(call fn() Result<JsValue, values.Fault>) Result<JsValue, values.Fault> { call() }
+
+struct jsFallbackData {
+    run fn(String) Result<JsValue, values.Fault>
+}
+
+struct JsFallback implements cells.Handle<JsFallback> {
+    cell cells.Cell<jsFallbackData>
+
+    fn Clone(self) JsFallback { JsFallback { cell = self.cell.Clone() } }
+
+    fn Same(self, other JsFallback) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, name String) Result<JsValue, values.Fault> { cells.Read(self.cell, fn(data jsFallbackData) Result<JsValue, values.Fault> capture(name) { runJsFallback(data.run, name) }) }
+}
+
+fn NoJsFallback() JsFallback { JsFallback { cell = cells.NullCell<jsFallbackData>() } }
+
+fn NewJsFallback($run fn(String) Result<JsValue, values.Fault>) JsFallback { JsFallback { cell = cells.NewCell<jsFallbackData>(jsFallbackData { run = run }) } }
+
+fn runJsFallback(call fn(String) Result<JsValue, values.Fault>, name String) Result<JsValue, values.Fault> { call(name) }
+
+struct jsValueData {
+    kind JsKind
+    num f64
+    b bool
+    str String
+    arr cells.List<JsValue>
+    obj JsObject
+    fnValue JsFunction
+}
+
+struct JsValue implements cells.Handle<JsValue> {
+    cell cells.Cell<jsValueData>
+
+    fn Clone(self) JsValue { JsValue { cell = self.cell.Clone() } }
+
+    fn Same(self, other JsValue) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) JsKind { cells.Read(self.cell, fn(data jsValueData) JsKind { data.kind }) }
+
+    fn SetKind(self, value JsKind) void { self.cell.Edit(fn(&data jsValueData) void capture(value) { data.kind = value }) }
+
+    fn Num(self) f64 { cells.Read(self.cell, fn(data jsValueData) f64 { data.num }) }
+
+    fn SetNum(self, value f64) void { self.cell.Edit(fn(&data jsValueData) void capture(value) { data.num = value }) }
+
+    fn B(self) bool { cells.Read(self.cell, fn(data jsValueData) bool { data.b }) }
+
+    fn SetB(self, value bool) void { self.cell.Edit(fn(&data jsValueData) void capture(value) { data.b = value }) }
+
+    fn Str(self) String { cells.Read(self.cell, fn(data jsValueData) String { strings.Copy(data.str) }) }
+
+    fn SetStr(self, value String) void { self.cell.Edit(fn(&data jsValueData) void capture(value) { data.str = strings.Copy(value) }) }
+
+    fn Arr(self) cells.List<JsValue> { cells.Read(self.cell, fn(data jsValueData) cells.List<JsValue> { data.arr.Clone() }) }
+
+    fn SetArr(self, value cells.List<JsValue>) void { self.cell.Edit(fn(&data jsValueData) void capture(value) { data.arr = value.Clone() }) }
+
+    fn Obj(self) JsObject { cells.Read(self.cell, fn(data jsValueData) JsObject { data.obj.Clone() }) }
+
+    fn SetObj(self, value JsObject) void { self.cell.Edit(fn(&data jsValueData) void capture(value) { data.obj = value.Clone() }) }
+
+    fn Fn(self) JsFunction { cells.Read(self.cell, fn(data jsValueData) JsFunction { data.fnValue.Clone() }) }
+
+    fn SetFn(self, value JsFunction) void { self.cell.Edit(fn(&data jsValueData) void capture(value) { data.fnValue = value.Clone() }) }
+
+    fn IsNullish(self) bool {
+        return self.Kind() == JsKind.Undefined || self.Kind() == JsKind.Null
+    }
+
+    fn IsCallable(self) bool {
+        return self.Kind() == JsKind.Function || self.Kind() == JsKind.Object && !self.Obj().Call().IsNull()
+    }
+}
+
+fn NoJsValue() JsValue { JsValue { cell = cells.NullCell<jsValueData>() } }
+
+fn jsValueFields() jsValueData {
+
+    jsValueData {
+        kind = JsKind.Undefined
+        num = 0.0
+        b = false
+        str = ""
+        arr = cells.NullList<JsValue>()
+        obj = NoJsObject()
+        fnValue = NoJsFunction()
+    }
+}
+
+fn freshJsValue() JsValue {
+
+    JsValue { cell = cells.NewCell(jsValueFields()) }
+}
+
+fn NewJsValue() JsValue {
+    const made = freshJsValue()
+    made
+}
+
+fn JsValueUndefined() JsValue {
+    return NewJsValue()
+}
+
+fn JsValueNullValue() JsValue {
+    const v = NewJsValue()
+    v.SetKind(JsKind.Null)
+    return v
+}
+
+fn JsValueBoolean(b bool) JsValue {
+    const v = NewJsValue()
+    v.SetKind(JsKind.Bool)
+    v.SetB(b)
+    return v
+}
+
+fn JsValueNumber(n f64) JsValue {
+    const v = NewJsValue()
+    v.SetKind(JsKind.Number)
+    v.SetNum(n)
+    return v
+}
+
+fn JsValueStringValue(s String) JsValue {
+    const v = NewJsValue()
+    v.SetKind(JsKind.String)
+    v.SetStr(strings.Copy(s))
+    return v
+}
+
+fn JsValueArray(items cells.List<JsValue>) JsValue {
+    const v = NewJsValue()
+    v.SetKind(JsKind.Array)
+    v.SetArr(items.Clone())
+    return v
+}
+
+fn JsValueNewArray() JsValue {
+    return JsValueArray(cells.Handles<JsValue>())
+}
+
+fn JsValueFromDoubles(d samples.Doubles) JsValue {
+    const l = cells.Handles<JsValue>()
+    for x in d.Items() {
+        l.Add(JsValueNumber(x))
+    }
+    return JsValueArray(l)
+}
+
+fn JsValueFromValue(d samples.Doubles) JsValue {
+    if d.Size() == 1 return JsValueNumber(d.At(0))
+    return JsValueFromDoubles(d)
+}
+
+fn JsValueObject(o JsObject) JsValue {
+    const v = NewJsValue()
+    v.SetKind(JsKind.Object)
+    v.SetObj(o.Clone())
+    return v
+}
+
+fn JsValueFunction(f JsFunction) JsValue {
+    const v = NewJsValue()
+    v.SetKind(JsKind.Function)
+    v.SetFn(f.Clone())
+    return v
+}
+
+fn JsValueNative(name String, n JsNative) JsValue {
+    const f = NewJsFunction()
+    f.SetName(strings.Copy(name))
+    f.SetNative(n.Clone())
+    return JsValueFunction(f)
+}
+
+struct jsObjectData {
+    props cells.Map<String, JsValue>
+    order cells.List<String>
+    getter JsGetter
+    setter JsSetter
+    call JsNative
+    valueOf JsValueOf
+    className String
+    host HostRef
+}
+
+struct JsObject implements cells.Handle<JsObject> {
+    cell cells.Cell<jsObjectData>
+
+    fn Clone(self) JsObject { JsObject { cell = self.cell.Clone() } }
+
+    fn Same(self, other JsObject) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Props(self) cells.Map<String, JsValue> { cells.Read(self.cell, fn(data jsObjectData) cells.Map<String, JsValue> { data.props.Clone() }) }
+
+    fn SetProps(self, value cells.Map<String, JsValue>) void { self.cell.Edit(fn(&data jsObjectData) void capture(value) { data.props = value.Clone() }) }
+
+    fn Order(self) cells.List<String> { cells.Read(self.cell, fn(data jsObjectData) cells.List<String> { data.order.Clone() }) }
+
+    fn SetOrder(self, value cells.List<String>) void { self.cell.Edit(fn(&data jsObjectData) void capture(value) { data.order = value.Clone() }) }
+
+    fn Getter(self) JsGetter { cells.Read(self.cell, fn(data jsObjectData) JsGetter { data.getter.Clone() }) }
+
+    fn SetGetter(self, value JsGetter) void { self.cell.Edit(fn(&data jsObjectData) void capture(value) { data.getter = value.Clone() }) }
+
+    fn Setter(self) JsSetter { cells.Read(self.cell, fn(data jsObjectData) JsSetter { data.setter.Clone() }) }
+
+    fn SetSetter(self, value JsSetter) void { self.cell.Edit(fn(&data jsObjectData) void capture(value) { data.setter = value.Clone() }) }
+
+    fn Call(self) JsNative { cells.Read(self.cell, fn(data jsObjectData) JsNative { data.call.Clone() }) }
+
+    fn SetCall(self, value JsNative) void { self.cell.Edit(fn(&data jsObjectData) void capture(value) { data.call = value.Clone() }) }
+
+    fn ValueOf(self) JsValueOf { cells.Read(self.cell, fn(data jsObjectData) JsValueOf { data.valueOf.Clone() }) }
+
+    fn SetValueOf(self, value JsValueOf) void { self.cell.Edit(fn(&data jsObjectData) void capture(value) { data.valueOf = value.Clone() }) }
+
+    fn ClassName(self) String { cells.Read(self.cell, fn(data jsObjectData) String { strings.Copy(data.className) }) }
+
+    fn SetClassName(self, value String) void { self.cell.Edit(fn(&data jsObjectData) void capture(value) { data.className = strings.Copy(value) }) }
+
+    fn Host(self) HostRef { cells.Read(self.cell, fn(data jsObjectData) HostRef { data.host.Clone() }) }
+
+    fn SetHost(self, value HostRef) void { self.cell.Edit(fn(&data jsObjectData) void capture(value) { data.host = value.Clone() }) }
+
+    fn Own(self, name String) JsValue {
+        return values.ValueOr<JsValue>(self.Props().Get(name), NoJsValue()) if self.Props().Has(name) else NoJsValue()
+    }
+
+    fn Put(self, name String, v JsValue) void {
+        if !self.Props().Has(name) {
+            self.Order().Add(strings.Copy(name))
+        }
+        self.Props().Set(strings.Copy(name), v.Clone())
+    }
+
+    fn Remove(self, name String) void {
+        discard self.Props().Unset(name)
+        discard self.Order().Remove(name)
+    }
+}
+
+fn NoJsObject() JsObject { JsObject { cell = cells.NullCell<jsObjectData>() } }
+
+fn jsObjectFields() jsObjectData {
+
+    jsObjectData {
+        props = cells.TextMap<JsValue>(fn(value JsValue) JsValue { value.Clone() })
+        order = cells.Texts()
+        getter = NoJsGetter()
+        setter = NoJsSetter()
+        call = NoJsNative()
+        valueOf = NoJsValueOf()
+        className = "Object"
+        host = NoHostRef()
+    }
+}
+
+fn freshJsObject() JsObject {
+
+    JsObject { cell = cells.NewCell(jsObjectFields()) }
+}
+
+fn NewJsObject() JsObject {
+    const made = freshJsObject()
+    made
+}
+
+struct envData {
+    vars cells.Map<String, JsValue>
+    parent Env
+}
+
+struct Env implements cells.Handle<Env> {
+    cell cells.Cell<envData>
+
+    fn Clone(self) Env { Env { cell = self.cell.Clone() } }
+
+    fn Same(self, other Env) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Vars(self) cells.Map<String, JsValue> { cells.Read(self.cell, fn(data envData) cells.Map<String, JsValue> { data.vars.Clone() }) }
+
+    fn SetVars(self, value cells.Map<String, JsValue>) void { self.cell.Edit(fn(&data envData) void capture(value) { data.vars = value.Clone() }) }
+
+    fn Parent(self) Env { cells.Read(self.cell, fn(data envData) Env { data.parent.Clone() }) }
+
+    fn SetParent(self, value Env) void { self.cell.Edit(fn(&data envData) void capture(value) { data.parent = value.Clone() }) }
+
+    fn Find(self, name String) Env {
+        var e = self.Clone()
+        while !e.IsNull() {
+            if e.Vars().Has(name) return e.Clone()
+            e = e.Parent()
+        }
+        return NoEnv()
+    }
+
+    fn Define(self, name String, v JsValue) void {
+        self.Vars().Set(strings.Copy(name), v.Clone())
+    }
+}
+
+fn NoEnv() Env { Env { cell = cells.NullCell<envData>() } }
+
+fn envFields() envData {
+
+    envData {
+        vars = cells.TextMap<JsValue>(fn(value JsValue) JsValue { value.Clone() })
+        parent = NoEnv()
+    }
+}
+
+fn freshEnv() Env {
+
+    Env { cell = cells.NewCell(envFields()) }
+}
+
+fn NewEnv(parent Env) Env {
+    const made = freshEnv()
+    made.SetParent(parent.Clone())
+    made
+}
+
+struct jsFunctionData {
+    name String
+    params cells.List<String>
+    defaults cells.List<KeyframeNode>
+    body KeyframeNode
+    exprBody bool
+    arrow bool
+    closure Env
+    boundThis JsValue
+    native JsNative
+    statics JsObject
+}
+
+struct JsFunction implements cells.Handle<JsFunction> {
+    cell cells.Cell<jsFunctionData>
+
+    fn Clone(self) JsFunction { JsFunction { cell = self.cell.Clone() } }
+
+    fn Same(self, other JsFunction) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data jsFunctionData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data jsFunctionData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Params(self) cells.List<String> { cells.Read(self.cell, fn(data jsFunctionData) cells.List<String> { data.params.Clone() }) }
+
+    fn SetParams(self, value cells.List<String>) void { self.cell.Edit(fn(&data jsFunctionData) void capture(value) { data.params = value.Clone() }) }
+
+    fn Defaults(self) cells.List<KeyframeNode> { cells.Read(self.cell, fn(data jsFunctionData) cells.List<KeyframeNode> { data.defaults.Clone() }) }
+
+    fn SetDefaults(self, value cells.List<KeyframeNode>) void { self.cell.Edit(fn(&data jsFunctionData) void capture(value) { data.defaults = value.Clone() }) }
+
+    fn Body(self) KeyframeNode { cells.Read(self.cell, fn(data jsFunctionData) KeyframeNode { data.body.Clone() }) }
+
+    fn SetBody(self, value KeyframeNode) void { self.cell.Edit(fn(&data jsFunctionData) void capture(value) { data.body = value.Clone() }) }
+
+    fn ExprBody(self) bool { cells.Read(self.cell, fn(data jsFunctionData) bool { data.exprBody }) }
+
+    fn SetExprBody(self, value bool) void { self.cell.Edit(fn(&data jsFunctionData) void capture(value) { data.exprBody = value }) }
+
+    fn Arrow(self) bool { cells.Read(self.cell, fn(data jsFunctionData) bool { data.arrow }) }
+
+    fn SetArrow(self, value bool) void { self.cell.Edit(fn(&data jsFunctionData) void capture(value) { data.arrow = value }) }
+
+    fn Closure(self) Env { cells.Read(self.cell, fn(data jsFunctionData) Env { data.closure.Clone() }) }
+
+    fn SetClosure(self, value Env) void { self.cell.Edit(fn(&data jsFunctionData) void capture(value) { data.closure = value.Clone() }) }
+
+    fn BoundThis(self) JsValue { cells.Read(self.cell, fn(data jsFunctionData) JsValue { data.boundThis.Clone() }) }
+
+    fn SetBoundThis(self, value JsValue) void { self.cell.Edit(fn(&data jsFunctionData) void capture(value) { data.boundThis = value.Clone() }) }
+
+    fn Native(self) JsNative { cells.Read(self.cell, fn(data jsFunctionData) JsNative { data.native.Clone() }) }
+
+    fn SetNative(self, value JsNative) void { self.cell.Edit(fn(&data jsFunctionData) void capture(value) { data.native = value.Clone() }) }
+
+    fn Statics(self) JsObject { cells.Read(self.cell, fn(data jsFunctionData) JsObject { data.statics.Clone() }) }
+
+    fn SetStatics(self, value JsObject) void { self.cell.Edit(fn(&data jsFunctionData) void capture(value) { data.statics = value.Clone() }) }
+}
+
+fn NoJsFunction() JsFunction { JsFunction { cell = cells.NullCell<jsFunctionData>() } }
+
+fn jsFunctionFields() jsFunctionData {
+
+    jsFunctionData {
+        name = ""
+        params = cells.Texts()
+        defaults = cells.Handles<KeyframeNode>()
+        body = NoKeyframeNode()
+        exprBody = false
+        arrow = false
+        closure = NoEnv()
+        boundThis = NoJsValue()
+        native = NoJsNative()
+        statics = NewJsObject()
+    }
+}
+
+fn freshJsFunction() JsFunction {
+
+    JsFunction { cell = cells.NewCell(jsFunctionFields()) }
+}
+
+fn NewJsFunction() JsFunction {
+    const made = freshJsFunction()
+    made
+}
+
+struct keyframeNodeData {
+    kind NK
+    op String
+    num f64
+    str String
+    a KeyframeNode
+    b KeyframeNode
+    c KeyframeNode
+    d KeyframeNode
+    list cells.List<KeyframeNode>
+    names cells.List<String>
+    flag bool
+    line i32
+}
+
+struct KeyframeNode implements cells.Handle<KeyframeNode> {
+    cell cells.Cell<keyframeNodeData>
+
+    fn Clone(self) KeyframeNode { KeyframeNode { cell = self.cell.Clone() } }
+
+    fn Same(self, other KeyframeNode) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) NK { cells.Read(self.cell, fn(data keyframeNodeData) NK { data.kind }) }
+
+    fn SetKind(self, value NK) void { self.cell.Edit(fn(&data keyframeNodeData) void capture(value) { data.kind = value }) }
+
+    fn Op(self) String { cells.Read(self.cell, fn(data keyframeNodeData) String { strings.Copy(data.op) }) }
+
+    fn SetOp(self, value String) void { self.cell.Edit(fn(&data keyframeNodeData) void capture(value) { data.op = strings.Copy(value) }) }
+
+    fn Num(self) f64 { cells.Read(self.cell, fn(data keyframeNodeData) f64 { data.num }) }
+
+    fn SetNum(self, value f64) void { self.cell.Edit(fn(&data keyframeNodeData) void capture(value) { data.num = value }) }
+
+    fn Str(self) String { cells.Read(self.cell, fn(data keyframeNodeData) String { strings.Copy(data.str) }) }
+
+    fn SetStr(self, value String) void { self.cell.Edit(fn(&data keyframeNodeData) void capture(value) { data.str = strings.Copy(value) }) }
+
+    fn A(self) KeyframeNode { cells.Read(self.cell, fn(data keyframeNodeData) KeyframeNode { data.a.Clone() }) }
+
+    fn SetA(self, value KeyframeNode) void { self.cell.Edit(fn(&data keyframeNodeData) void capture(value) { data.a = value.Clone() }) }
+
+    fn B(self) KeyframeNode { cells.Read(self.cell, fn(data keyframeNodeData) KeyframeNode { data.b.Clone() }) }
+
+    fn SetB(self, value KeyframeNode) void { self.cell.Edit(fn(&data keyframeNodeData) void capture(value) { data.b = value.Clone() }) }
+
+    fn C(self) KeyframeNode { cells.Read(self.cell, fn(data keyframeNodeData) KeyframeNode { data.c.Clone() }) }
+
+    fn SetC(self, value KeyframeNode) void { self.cell.Edit(fn(&data keyframeNodeData) void capture(value) { data.c = value.Clone() }) }
+
+    fn D(self) KeyframeNode { cells.Read(self.cell, fn(data keyframeNodeData) KeyframeNode { data.d.Clone() }) }
+
+    fn SetD(self, value KeyframeNode) void { self.cell.Edit(fn(&data keyframeNodeData) void capture(value) { data.d = value.Clone() }) }
+
+    fn List(self) cells.List<KeyframeNode> { cells.Read(self.cell, fn(data keyframeNodeData) cells.List<KeyframeNode> { data.list.Clone() }) }
+
+    fn SetList(self, value cells.List<KeyframeNode>) void { self.cell.Edit(fn(&data keyframeNodeData) void capture(value) { data.list = value.Clone() }) }
+
+    fn Names(self) cells.List<String> { cells.Read(self.cell, fn(data keyframeNodeData) cells.List<String> { data.names.Clone() }) }
+
+    fn SetNames(self, value cells.List<String>) void { self.cell.Edit(fn(&data keyframeNodeData) void capture(value) { data.names = value.Clone() }) }
+
+    fn Flag(self) bool { cells.Read(self.cell, fn(data keyframeNodeData) bool { data.flag }) }
+
+    fn SetFlag(self, value bool) void { self.cell.Edit(fn(&data keyframeNodeData) void capture(value) { data.flag = value }) }
+
+    fn Line(self) i32 { cells.Read(self.cell, fn(data keyframeNodeData) i32 { data.line }) }
+
+    fn SetLine(self, value i32) void { self.cell.Edit(fn(&data keyframeNodeData) void capture(value) { data.line = value }) }
+}
+
+fn NoKeyframeNode() KeyframeNode { KeyframeNode { cell = cells.NullCell<keyframeNodeData>() } }
+
+fn keyframeNodeFields() keyframeNodeData {
+
+    keyframeNodeData {
+        kind = NK.Program
+        op = ""
+        num = 0.0
+        str = ""
+        a = NoKeyframeNode()
+        b = NoKeyframeNode()
+        c = NoKeyframeNode()
+        d = NoKeyframeNode()
+        list = cells.Handles<KeyframeNode>()
+        names = cells.Texts()
+        flag = false
+        line = 1
+    }
+}
+
+fn freshKeyframeNode() KeyframeNode {
+
+    KeyframeNode { cell = cells.NewCell(keyframeNodeFields()) }
+}
+
+fn NewKeyframeNode(kind NK, line i32) KeyframeNode {
+    const made = freshKeyframeNode()
+    made.SetKind(kind)
+    made.SetLine(line)
+    made
+}
+
+struct tokenData {
+    kind TK
+    text String
+    num f64
+    line i32
+    nlBefore bool
+}
+
+struct Token implements cells.Handle<Token> {
+    cell cells.Cell<tokenData>
+
+    fn Clone(self) Token { Token { cell = self.cell.Clone() } }
+
+    fn Same(self, other Token) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) TK { cells.Read(self.cell, fn(data tokenData) TK { data.kind }) }
+
+    fn SetKind(self, value TK) void { self.cell.Edit(fn(&data tokenData) void capture(value) { data.kind = value }) }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data tokenData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data tokenData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn Num(self) f64 { cells.Read(self.cell, fn(data tokenData) f64 { data.num }) }
+
+    fn SetNum(self, value f64) void { self.cell.Edit(fn(&data tokenData) void capture(value) { data.num = value }) }
+
+    fn Line(self) i32 { cells.Read(self.cell, fn(data tokenData) i32 { data.line }) }
+
+    fn SetLine(self, value i32) void { self.cell.Edit(fn(&data tokenData) void capture(value) { data.line = value }) }
+
+    fn NlBefore(self) bool { cells.Read(self.cell, fn(data tokenData) bool { data.nlBefore }) }
+
+    fn SetNlBefore(self, value bool) void { self.cell.Edit(fn(&data tokenData) void capture(value) { data.nlBefore = value }) }
+}
+
+fn NoToken() Token { Token { cell = cells.NullCell<tokenData>() } }
+
+fn tokenFields() tokenData {
+
+    tokenData {
+        kind = TK.Num
+        text = ""
+        num = 0.0
+        line = 0
+        nlBefore = false
+    }
+}
+
+fn freshToken() Token {
+
+    Token { cell = cells.NewCell(tokenFields()) }
+}
+
+fn NewToken(kind TK, text String, line i32) Token {
+    const made = freshToken()
+    made.SetKind(kind)
+    made.SetText(strings.Copy(text))
+    made.SetLine(line)
+    made
+}
+
+struct lexerData {
+    src String
+    pos i32
+    line i32
+}
+
+struct Lexer implements cells.Handle<Lexer> {
+    cell cells.Cell<lexerData>
+
+    fn Clone(self) Lexer { Lexer { cell = self.cell.Clone() } }
+
+    fn Same(self, other Lexer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Src(self) String { cells.Read(self.cell, fn(data lexerData) String { strings.Copy(data.src) }) }
+
+    fn SetSrc(self, value String) void { self.cell.Edit(fn(&data lexerData) void capture(value) { data.src = strings.Copy(value) }) }
+
+    fn Pos(self) i32 { cells.Read(self.cell, fn(data lexerData) i32 { data.pos }) }
+
+    fn SetPos(self, value i32) void { self.cell.Edit(fn(&data lexerData) void capture(value) { data.pos = value }) }
+
+    fn Line(self) i32 { cells.Read(self.cell, fn(data lexerData) i32 { data.line }) }
+
+    fn SetLine(self, value i32) void { self.cell.Edit(fn(&data lexerData) void capture(value) { data.line = value }) }
+
+    fn Peek(self, o i32) u8 {
+        return cells.ByteAt(self.Src(), self.Pos() + o) if self.Pos() + o < cells.Length(self.Src()) else 0
+    }
+
+    fn Tokenize(self) Result<cells.List<Token>, values.Fault> {
+        const r = cells.Handles<Token>()
+        var nl = false
+        while true {
+            const c = self.Peek(0)
+            if c == 0 break
+            if c == 10 {
+                self.SetLine(self.Line() + 1)
+                nl = true
+                self.SetPos(self.Pos() + 1)
+                continue
+            }
+            if c == 32 || c == 9 || c == 13 {
+                self.SetPos(self.Pos() + 1)
+                continue
+            }
+            if c == 47 && self.Peek(1) == 47 {
+                while self.Peek(0) != 10 && self.Peek(0) != 0 {
+                    self.SetPos(self.Pos() + 1)
+                }
+                continue
+            }
+            if c == 47 && self.Peek(1) == 42 {
+                self.SetPos(self.Pos() + 2)
+                while self.Peek(0) != 0 && !(self.Peek(0) == 42 && self.Peek(1) == 47) {
+                    if self.Peek(0) == 10 {
+                        self.SetLine(self.Line() + 1)
+                    }
+                    self.SetPos(self.Pos() + 1)
+                }
+                self.SetPos(self.Pos() + 2)
+                continue
+            }
+            var t = NoToken()
+            if cells.IsDigit(values.UintOfI8(values.SmallOfU8(c))) || c == 46 && cells.IsDigit(values.UintOfI8(values.SmallOfU8(self.Peek(1)))) {
+                const got = self.Number() else fault { return .Err(fault) }
+                t = got.Clone()
+            } else {
+                if c == 34 || c == 39 {
+                    const got = self.StringToken(c) else fault { return .Err(fault) }
+                    t = got.Clone()
+                } else {
+                    if c == 96 {
+                        const got = self.Template() else fault { return .Err(fault) }
+                        t = got.Clone()
+                    } else {
+                        if cells.IsLetter(values.UintOfI8(values.SmallOfU8(c))) || c == 95 || c == 36 || i32.From(values.SmallOfU8(c)) >= 0x80 {
+                            const start = self.Pos()
+                            while cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(self.Peek(0)))) || self.Peek(0) == 95 || self.Peek(0) == 36 || i32.From(values.SmallOfU8(self.Peek(0))) >= 0x80 {
+                                self.SetPos(self.Pos() + 1)
+                            }
+                            t = NewToken(TK.Ident, cells.Substring(self.Src(), start, self.Pos() - start), self.Line())
+                        } else {
+                            var found Option<String> = .None
+                            for p in LexerPuncts().Items() {
+                                if strings.StartsWith(cells.Substring(self.Src(), self.Pos(), -1), p) {
+                                    found = .Some(strings.Copy(p))
+                                    break
+                                }
+                            }
+                            if found.IsNone() {
+                                return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", "Unexpected character '" + values.ByteText(c) + "' on line " + format.I32(self.Line())))
+                            }
+                            self.SetPos(self.Pos() + cells.Length(cells.OrEmpty(found)))
+                            t = NewToken(TK.Punct, cells.OrEmpty(found), self.Line())
+                        }
+                    }
+                }
+            }
+            t.SetNlBefore(nl)
+            nl = false
+            r.Add(t.Clone())
+        }
+        const eof = NewToken(TK.Eof, "", self.Line())
+        eof.SetNlBefore(true)
+        r.Add(eof.Clone())
+        return .Ok(r)
+    }
+
+    fn Number(self) Result<Token, values.Fault> {
+        const start = self.Pos()
+        var v = 0.0
+        if self.Peek(0) == 48 && (self.Peek(1) == 120 || self.Peek(1) == 88) {
+            self.SetPos(self.Pos() + 2)
+            while values.IsHexDigit(values.UintOfI8(values.SmallOfU8(self.Peek(0)))) {
+                self.SetPos(self.Pos() + 1)
+            }
+            var n i64 = 0
+            const hex = cells.Substring(self.Src(), start + 2, self.Pos() - start - 2)
+            for i in range(0, cells.Length(hex), 1) {
+                n = values.AddI64(values.MulI64(n, 16), i64.From(values.HexDigitValue(values.UintOfI8(values.SmallOfU8(cells.ByteAt(hex, i))))))
+            }
+            v = values.RealOfI64(n)
+        } else {
+            while cells.IsDigit(values.UintOfI8(values.SmallOfU8(self.Peek(0)))) {
+                self.SetPos(self.Pos() + 1)
+            }
+            if self.Peek(0) == 46 {
+                self.SetPos(self.Pos() + 1)
+                while cells.IsDigit(values.UintOfI8(values.SmallOfU8(self.Peek(0)))) {
+                    self.SetPos(self.Pos() + 1)
+                }
+            }
+            if self.Peek(0) == 101 || self.Peek(0) == 69 {
+                const save = self.Pos()
+                self.SetPos(self.Pos() + 1)
+                if self.Peek(0) == 43 || self.Peek(0) == 45 {
+                    self.SetPos(self.Pos() + 1)
+                }
+                if !cells.IsDigit(values.UintOfI8(values.SmallOfU8(self.Peek(0)))) {
+                    self.SetPos(save)
+                } else {
+                    while cells.IsDigit(values.UintOfI8(values.SmallOfU8(self.Peek(0)))) {
+                        self.SetPos(self.Pos() + 1)
+                    }
+                }
+            }
+            v = values.ParseReal(cells.Substring(self.Src(), start, self.Pos() - start))
+        }
+        const t = NewToken(TK.Num, cells.Substring(self.Src(), start, self.Pos() - start), self.Line())
+        t.SetNum(v)
+        return .Ok(t)
+    }
+
+    fn StringToken(self, q u8) Result<Token, values.Fault> {
+        self.SetPos(self.Pos() + 1)
+        const sb = cells.NewWriter()
+        while true {
+            const c = self.Peek(0)
+            if c == 0 || c == 10 {
+                return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", "Unterminated string on line " + format.I32(self.Line())))
+            }
+            self.SetPos(self.Pos() + 1)
+            if c == q break
+            if c == 92 {
+                const e = self.Peek(0)
+                self.SetPos(self.Pos() + 1)
+                if e == 110 {
+                    sb.AppendChar(10)
+                }
+                if e == 116 {
+                    sb.AppendChar(9)
+                }
+                if e == 114 {
+                    sb.AppendChar(13)
+                }
+                if e == 48 {
+                    sb.AppendChar(0)
+                }
+                if e == 117 {
+                    const hex = cells.Substring(self.Src(), self.Pos(), numeric.MinInt(4, cells.Length(self.Src()) - self.Pos()))
+                    var code = 0
+                    for i in range(0, cells.Length(hex), 1) {
+                        code = values.AddI32(values.MulI32(code, 16), values.HexDigitValue(values.UintOfI8(values.SmallOfU8(cells.ByteAt(hex, i)))))
+                    }
+                    sb.AppendChar(values.UintOfI32(code))
+                    self.SetPos(self.Pos() + cells.Length(hex))
+                }
+                if e == 10 {
+                    self.SetLine(self.Line() + 1)
+                }
+                if e != 110 && e != 116 && e != 114 && e != 48 && e != 117 && e != 10 {
+                    sb.Append(values.ByteText(e))
+                }
+                continue
+            }
+            sb.Append(values.ByteText(c))
+        }
+        return .Ok(NewToken(TK.Str, sb.Text(), self.Line()))
+    }
+
+    fn Template(self) Result<Token, values.Fault> {
+        self.SetPos(self.Pos() + 1)
+        const start = self.Pos()
+        var depth = 0
+        while true {
+            const c = self.Peek(0)
+            if c == 0 {
+                return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", "Unterminated template on line " + format.I32(self.Line())))
+            }
+            if c == 92 {
+                self.SetPos(self.Pos() + 2)
+                continue
+            }
+            if c == 36 && self.Peek(1) == 123 {
+                depth += 1
+                self.SetPos(self.Pos() + 2)
+                continue
+            }
+            if c == 125 && depth > 0 {
+                depth -= 1
+            }
+            if c == 96 && depth == 0 break
+            if c == 10 {
+                self.SetLine(self.Line() + 1)
+            }
+            self.SetPos(self.Pos() + 1)
+        }
+        const t = NewToken(TK.Template, cells.Substring(self.Src(), start, self.Pos() - start), self.Line())
+        self.SetPos(self.Pos() + 1)
+        return .Ok(t)
+    }
+}
+
+fn NoLexer() Lexer { Lexer { cell = cells.NullCell<lexerData>() } }
+
+fn lexerFields() lexerData {
+
+    lexerData {
+        src = ""
+        pos = 0
+        line = 1
+    }
+}
+
+fn freshLexer() Lexer {
+
+    Lexer { cell = cells.NewCell(lexerFields()) }
+}
+
+fn NewLexer(src String) Lexer {
+    const made = freshLexer()
+    made.SetSrc(strings.Copy(src))
+    made
+}
+
+@threadlocal
+var lexerPunctsKept cells.List<String> = cells.TextsOf([">>>=", "...", "===", "!==", "**=", ">>>", "<<=", ">>=", "&&=", "||=", "??=", "=>", "==", "!=", "<=", ">=", "&&", "||", "??", "++", "--", "+=", "-=", "*=", "/=", "%=", "**", "<<", ">>", "&=", "|=", "^=", "?.", "{", "}", "(", ")", "[", "]", ";", ",", "<", ">", "+", "-", "*", "/", "%", "&", "|", "^", "!", "~", "?", ":", "=", "."])
+
+fn LexerPuncts() cells.List<String> { lexerPunctsKept.With(fn(value cells.List<String>) cells.List<String> { value.Clone() }) }
+
+struct parserData {
+    toks cells.List<Token>
+    p i32
+}
+
+struct Parser implements cells.Handle<Parser> {
+    cell cells.Cell<parserData>
+
+    fn Clone(self) Parser { Parser { cell = self.cell.Clone() } }
+
+    fn Same(self, other Parser) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Toks(self) cells.List<Token> { cells.Read(self.cell, fn(data parserData) cells.List<Token> { data.toks.Clone() }) }
+
+    fn SetToks(self, value cells.List<Token>) void { self.cell.Edit(fn(&data parserData) void capture(value) { data.toks = value.Clone() }) }
+
+    fn P(self) i32 { cells.Read(self.cell, fn(data parserData) i32 { data.p }) }
+
+    fn SetP(self, value i32) void { self.cell.Edit(fn(&data parserData) void capture(value) { data.p = value }) }
+
+    fn Cur(self) Token {
+        return self.Toks().At(self.P())
+    }
+
+    fn PeekTok(self, o i32) Token {
+        return self.Toks().At(numeric.MinInt(self.P() + o, self.Toks().Size() - 1))
+    }
+
+    fn Is(self, text String) bool {
+        const t = self.Cur()
+        return (t.Kind() == TK.Punct || t.Kind() == TK.Ident) && t.Text() == text
+    }
+
+    fn Eat(self, text String) bool {
+        if self.Is(text) {
+            self.SetP(self.P() + 1)
+            return true
+        }
+        return false
+    }
+
+    fn Expect(self, text String) Result<bool, values.Fault> {
+        if !self.Eat(text) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", "Expected '" + text + "' but found '" + self.Cur().Text() + "' on line " + format.I32(self.Cur().Line())))
+        }
+        .Ok(true)
+    }
+
+    fn Ident(self) Result<String, values.Fault> {
+        const t = self.Cur()
+        if t.Kind() != TK.Ident {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", "Expected a name but found '" + t.Text() + "' on line " + format.I32(t.Line())))
+        }
+        self.SetP(self.P() + 1)
+        return .Ok(t.Text())
+    }
+
+    fn EndStatement(self) void {
+        if self.Eat(";") return
+    }
+
+    fn Statement(self) Result<KeyframeNode, values.Fault> {
+        const t = self.Cur()
+        const ln = t.Line()
+        if t.Kind() == TK.Punct {
+            if t.Text() == "{" {
+                const got = self.Block() else fault { return .Err(fault) }
+                return .Ok(got.Clone())
+            }
+            if t.Text() == ";" {
+                self.SetP(self.P() + 1)
+                return .Ok(NewKeyframeNode(NK.Empty, ln))
+            }
+        }
+        if t.Kind() == TK.Ident {
+            const subject = t.Text()
+            if subject == "var" || subject == "let" || subject == "const" {
+                const got = self.VarDecl() else fault { return .Err(fault) }
+                const n = got.Clone()
+                self.EndStatement()
+                return .Ok(n)
+            }
+            if subject == "function" {
+                if self.PeekTok(1).Kind() == TK.Ident {
+                    self.SetP(self.P() + 1)
+                    const got = self.FunctionRest(ln) else fault { return .Err(fault) }
+                    const f = got.Clone()
+                    f.SetFlag(true)
+                    return .Ok(f)
+                }
+            }
+            if subject == "if" {
+                self.SetP(self.P() + 1)
+                const done = self.Expect("(") else fault { return .Err(fault) }
+                discard done
+                const n = NewKeyframeNode(NK.If, ln)
+                const got = self.Expression() else fault { return .Err(fault) }
+                n.SetA(got.Clone())
+                const done2 = self.Expect(")") else fault { return .Err(fault) }
+                discard done2
+                const got2 = self.Statement() else fault { return .Err(fault) }
+                n.SetB(got2.Clone())
+                if self.Eat("else") {
+                    const got3 = self.Statement() else fault { return .Err(fault) }
+                    n.SetC(got3.Clone())
+                }
+                return .Ok(n)
+            }
+            if subject == "while" {
+                self.SetP(self.P() + 1)
+                const done = self.Expect("(") else fault { return .Err(fault) }
+                discard done
+                const n = NewKeyframeNode(NK.While, ln)
+                const got = self.Expression() else fault { return .Err(fault) }
+                n.SetA(got.Clone())
+                const done2 = self.Expect(")") else fault { return .Err(fault) }
+                discard done2
+                const got2 = self.Statement() else fault { return .Err(fault) }
+                n.SetB(got2.Clone())
+                return .Ok(n)
+            }
+            if subject == "do" {
+                self.SetP(self.P() + 1)
+                const n = NewKeyframeNode(NK.Dowhile, ln)
+                const got = self.Statement() else fault { return .Err(fault) }
+                n.SetB(got.Clone())
+                const done = self.Expect("while") else fault { return .Err(fault) }
+                discard done
+                const done2 = self.Expect("(") else fault { return .Err(fault) }
+                discard done2
+                const got2 = self.Expression() else fault { return .Err(fault) }
+                n.SetA(got2.Clone())
+                const done3 = self.Expect(")") else fault { return .Err(fault) }
+                discard done3
+                self.EndStatement()
+                return .Ok(n)
+            }
+            if subject == "for" {
+                const got = self.ForStatement() else fault { return .Err(fault) }
+                return .Ok(got.Clone())
+            }
+            if subject == "return" {
+                self.SetP(self.P() + 1)
+                const n = NewKeyframeNode(NK.Return, ln)
+                if !self.Is(";") && !self.Is("}") && !self.Cur().NlBefore() && self.Cur().Kind() != TK.Eof {
+                    const got = self.Expression() else fault { return .Err(fault) }
+                    n.SetA(got.Clone())
+                }
+                self.EndStatement()
+                return .Ok(n)
+            }
+            if subject == "break" {
+                self.SetP(self.P() + 1)
+                self.EndStatement()
+                return .Ok(NewKeyframeNode(NK.Break, ln))
+            }
+            if subject == "continue" {
+                self.SetP(self.P() + 1)
+                self.EndStatement()
+                return .Ok(NewKeyframeNode(NK.Continue, ln))
+            }
+            if subject == "throw" {
+                self.SetP(self.P() + 1)
+                const n = NewKeyframeNode(NK.Throw, ln)
+                const got = self.Expression() else fault { return .Err(fault) }
+                n.SetA(got.Clone())
+                self.EndStatement()
+                return .Ok(n)
+            }
+            if subject == "switch" {
+                const got = self.SwitchStatement() else fault { return .Err(fault) }
+                return .Ok(got.Clone())
+            }
+            if subject == "try" {
+                self.SetP(self.P() + 1)
+                const n = NewKeyframeNode(NK.Try, ln)
+                const got = self.Block() else fault { return .Err(fault) }
+                n.SetA(got.Clone())
+                if self.Eat("catch") {
+                    if self.Eat("(") {
+                        const got2 = self.Ident() else fault { return .Err(fault) }
+                        n.SetStr(strings.Copy(got2))
+                        const done = self.Expect(")") else fault { return .Err(fault) }
+                        discard done
+                    }
+                    const got2 = self.Block() else fault { return .Err(fault) }
+                    n.SetB(got2.Clone())
+                }
+                if self.Eat("finally") {
+                    const got2 = self.Block() else fault { return .Err(fault) }
+                    n.SetC(got2.Clone())
+                }
+                return .Ok(n)
+            }
+        }
+        const e = NewKeyframeNode(NK.Expr, ln)
+        const got = self.Expression() else fault { return .Err(fault) }
+        e.SetA(got.Clone())
+        self.EndStatement()
+        return .Ok(e)
+    }
+
+    fn Block(self) Result<KeyframeNode, values.Fault> {
+        const n = NewKeyframeNode(NK.Block, self.Cur().Line())
+        const done = self.Expect("{") else fault { return .Err(fault) }
+        discard done
+        while !self.Is("}") {
+            if self.Cur().Kind() == TK.Eof {
+                return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", "Missing '}'"))
+            }
+            const got = self.Statement() else fault { return .Err(fault) }
+            n.List().Add(got.Clone())
+        }
+        const done2 = self.Expect("}") else fault { return .Err(fault) }
+        discard done2
+        return .Ok(n)
+    }
+
+    fn VarDecl(self) Result<KeyframeNode, values.Fault> {
+        const n = NewKeyframeNode(NK.Var, self.Cur().Line())
+        n.SetOp(self.Cur().Text())
+        self.SetP(self.P() + 1)
+        while true {
+            const got = self.Ident() else fault { return .Err(fault) }
+            n.Names().Add(strings.Copy(got))
+            var chosen KeyframeNode = NoKeyframeNode()
+            if self.Eat("=") {
+                const got2 = self.Assignment() else fault { return .Err(fault) }
+                chosen = got2.Clone()
+            } else {
+                chosen = NoKeyframeNode()
+            }
+            n.List().Add(chosen.Clone())
+            if !self.Eat(",") break
+        }
+        return .Ok(n)
+    }
+
+    fn ForStatement(self) Result<KeyframeNode, values.Fault> {
+        const ln = self.Cur().Line()
+        self.SetP(self.P() + 1)
+        const done = self.Expect("(") else fault { return .Err(fault) }
+        discard done
+        var init = NoKeyframeNode()
+        if self.Is("var") || self.Is("let") || self.Is("const") {
+            const kind = self.Cur().Text()
+            if self.PeekTok(1).Kind() == TK.Ident && (self.PeekTok(2).Text() == "of" || self.PeekTok(2).Text() == "in") {
+                self.SetP(self.P() + 1)
+                const got = self.Ident() else fault { return .Err(fault) }
+                const name = strings.Copy(got)
+                const of = self.Cur().Text() == "of"
+                self.SetP(self.P() + 1)
+                const n = NewKeyframeNode(NK.Forof if of else NK.Forin, ln)
+                n.SetStr(strings.Copy(name))
+                n.SetOp(strings.Copy(kind))
+                const got2 = self.Expression() else fault { return .Err(fault) }
+                n.SetA(got2.Clone())
+                const done2 = self.Expect(")") else fault { return .Err(fault) }
+                discard done2
+                const got3 = self.Statement() else fault { return .Err(fault) }
+                n.SetB(got3.Clone())
+                return .Ok(n)
+            }
+            const got = self.VarDecl() else fault { return .Err(fault) }
+            init = got.Clone()
+        } else {
+            if !self.Is(";") {
+                if self.Cur().Kind() == TK.Ident && (self.PeekTok(1).Text() == "of" || self.PeekTok(1).Text() == "in") {
+                    const got = self.Ident() else fault { return .Err(fault) }
+                    const name = strings.Copy(got)
+                    const of = self.Cur().Text() == "of"
+                    self.SetP(self.P() + 1)
+                    const n = NewKeyframeNode(NK.Forof if of else NK.Forin, ln)
+                    n.SetStr(strings.Copy(name))
+                    const got2 = self.Expression() else fault { return .Err(fault) }
+                    n.SetA(got2.Clone())
+                    const done2 = self.Expect(")") else fault { return .Err(fault) }
+                    discard done2
+                    const got3 = self.Statement() else fault { return .Err(fault) }
+                    n.SetB(got3.Clone())
+                    return .Ok(n)
+                }
+                const e = NewKeyframeNode(NK.Expr, ln)
+                const got = self.Expression() else fault { return .Err(fault) }
+                e.SetA(got.Clone())
+                init = e.Clone()
+            }
+        }
+        const done2 = self.Expect(";") else fault { return .Err(fault) }
+        discard done2
+        const n = NewKeyframeNode(NK.For, ln)
+        n.SetA(init.Clone())
+        var chosen KeyframeNode = NoKeyframeNode()
+        if self.Is(";") {
+            chosen = NoKeyframeNode()
+        } else {
+            const got = self.Expression() else fault { return .Err(fault) }
+            chosen = got.Clone()
+        }
+        n.SetB(chosen.Clone())
+        const done3 = self.Expect(";") else fault { return .Err(fault) }
+        discard done3
+        var chosen2 KeyframeNode = NoKeyframeNode()
+        if self.Is(")") {
+            chosen2 = NoKeyframeNode()
+        } else {
+            const got2 = self.Expression() else fault { return .Err(fault) }
+            chosen2 = got2.Clone()
+        }
+        n.SetC(chosen2.Clone())
+        const done4 = self.Expect(")") else fault { return .Err(fault) }
+        discard done4
+        const got3 = self.Statement() else fault { return .Err(fault) }
+        n.SetD(got3.Clone())
+        return .Ok(n)
+    }
+
+    fn SwitchStatement(self) Result<KeyframeNode, values.Fault> {
+        const n = NewKeyframeNode(NK.Switch, self.Cur().Line())
+        self.SetP(self.P() + 1)
+        const done = self.Expect("(") else fault { return .Err(fault) }
+        discard done
+        const got = self.Expression() else fault { return .Err(fault) }
+        n.SetA(got.Clone())
+        const done2 = self.Expect(")") else fault { return .Err(fault) }
+        discard done2
+        const done3 = self.Expect("{") else fault { return .Err(fault) }
+        discard done3
+        while !self.Eat("}") {
+            const c = NewKeyframeNode(NK.Case, self.Cur().Line())
+            if self.Eat("default") {
+                c.SetA(NoKeyframeNode())
+            } else {
+                const done4 = self.Expect("case") else fault { return .Err(fault) }
+                discard done4
+                const got2 = self.Expression() else fault { return .Err(fault) }
+                c.SetA(got2.Clone())
+            }
+            const done4 = self.Expect(":") else fault { return .Err(fault) }
+            discard done4
+            while !self.Is("case") && !self.Is("default") && !self.Is("}") {
+                if self.Cur().Kind() == TK.Eof {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", "Missing '}' in switch"))
+                }
+                const got2 = self.Statement() else fault { return .Err(fault) }
+                c.List().Add(got2.Clone())
+            }
+            n.List().Add(c.Clone())
+        }
+        return .Ok(n)
+    }
+
+    fn FunctionRest(self, ln i32) Result<KeyframeNode, values.Fault> {
+        const f = NewKeyframeNode(NK.Func, ln)
+        if self.Cur().Kind() == TK.Ident {
+            const got = self.Ident() else fault { return .Err(fault) }
+            f.SetStr(strings.Copy(got))
+        }
+        const done = self.Expect("(") else fault { return .Err(fault) }
+        discard done
+        const done2 = self.Params(f) else fault { return .Err(fault) }
+        discard done2
+        const got = self.Block() else fault { return .Err(fault) }
+        f.SetA(got.Clone())
+        return .Ok(f)
+    }
+
+    fn Params(self, f KeyframeNode) Result<bool, values.Fault> {
+        while !self.Eat(")") {
+            if self.Eat("...") {
+                f.SetOp("rest")
+            }
+            const got = self.Ident() else fault { return .Err(fault) }
+            f.Names().Add(strings.Copy(got))
+            var chosen KeyframeNode = NoKeyframeNode()
+            if self.Eat("=") {
+                const got2 = self.Assignment() else fault { return .Err(fault) }
+                chosen = got2.Clone()
+            } else {
+                chosen = NoKeyframeNode()
+            }
+            f.List().Add(chosen.Clone())
+            if !self.Is(")") {
+                const done = self.Expect(",") else fault { return .Err(fault) }
+                discard done
+            }
+        }
+        .Ok(true)
+    }
+
+    fn Expression(self) Result<KeyframeNode, values.Fault> {
+        const got = self.Assignment() else fault { return .Err(fault) }
+        const e = got.Clone()
+        if self.Is(",") {
+            const seq = NewKeyframeNode(NK.Seq, e.Line())
+            seq.List().Add(e.Clone())
+            while self.Eat(",") {
+                const got2 = self.Assignment() else fault { return .Err(fault) }
+                seq.List().Add(got2.Clone())
+            }
+            return .Ok(seq)
+        }
+        return .Ok(e)
+    }
+
+    fn ArrowAhead(self) bool {
+        if self.Cur().Kind() == TK.Ident && self.PeekTok(1).Text() == "=>" return true
+        if !self.Is("(") return false
+        var depth = 0
+        for i in range(self.P(), self.Toks().Size(), 1) {
+            const t = self.Toks().At(i)
+            if t.Kind() == TK.Punct && (t.Text() == "(" || t.Text() == "[" || t.Text() == "{") {
+                depth += 1
+            } else {
+                if t.Kind() == TK.Punct && (t.Text() == ")" || t.Text() == "]" || t.Text() == "}") {
+                    depth -= 1
+                    if depth == 0 return i + 1 < self.Toks().Size() && self.Toks().At(i + 1).Text() == "=>"
+                }
+            }
+        }
+        return false
+    }
+
+    fn Arrow(self) Result<KeyframeNode, values.Fault> {
+        const f = NewKeyframeNode(NK.Func, self.Cur().Line())
+        f.SetFlag(false)
+        f.SetOp("")
+        f.SetStr("")
+        if self.Cur().Kind() == TK.Ident {
+            const got = self.Ident() else fault { return .Err(fault) }
+            f.Names().Add(strings.Copy(got))
+            f.List().Add(NoKeyframeNode())
+        } else {
+            const done = self.Expect("(") else fault { return .Err(fault) }
+            discard done
+            const done2 = self.Params(f) else fault { return .Err(fault) }
+            discard done2
+        }
+        const done = self.Expect("=>") else fault { return .Err(fault) }
+        discard done
+        f.SetNum(1.0)
+        if self.Is("{") {
+            const got = self.Block() else fault { return .Err(fault) }
+            f.SetA(got.Clone())
+        } else {
+            const body = NewKeyframeNode(NK.Return, self.Cur().Line())
+            const got = self.Assignment() else fault { return .Err(fault) }
+            body.SetA(got.Clone())
+            const blk = NewKeyframeNode(NK.Block, body.Line())
+            blk.List().Add(body.Clone())
+            f.SetA(blk.Clone())
+        }
+        return .Ok(f)
+    }
+
+    fn Assignment(self) Result<KeyframeNode, values.Fault> {
+        if self.ArrowAhead() {
+            const got = self.Arrow() else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        const got = self.Conditional() else fault { return .Err(fault) }
+        const left = got.Clone()
+        const t = self.Cur()
+        if t.Kind() == TK.Punct && ParserIsAssignOp(t.Text()) {
+            if left.Kind() != NK.Ident && left.Kind() != NK.Member && left.Kind() != NK.Index {
+                return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", "Invalid assignment target on line " + format.I32(t.Line())))
+            }
+            self.SetP(self.P() + 1)
+            const n = NewKeyframeNode(NK.Assign, t.Line())
+            n.SetOp(t.Text())
+            n.SetA(left.Clone())
+            const got2 = self.Assignment() else fault { return .Err(fault) }
+            n.SetB(got2.Clone())
+            return .Ok(n)
+        }
+        return .Ok(left)
+    }
+
+    fn Conditional(self) Result<KeyframeNode, values.Fault> {
+        const got = self.Binary(0) else fault { return .Err(fault) }
+        const c = got.Clone()
+        if self.Eat("?") {
+            const n = NewKeyframeNode(NK.Cond, c.Line())
+            n.SetA(c.Clone())
+            const got2 = self.Assignment() else fault { return .Err(fault) }
+            n.SetB(got2.Clone())
+            const done = self.Expect(":") else fault { return .Err(fault) }
+            discard done
+            const got3 = self.Assignment() else fault { return .Err(fault) }
+            n.SetC(got3.Clone())
+            return .Ok(n)
+        }
+        return .Ok(c)
+    }
+
+    fn Binary(self, min i32) Result<KeyframeNode, values.Fault> {
+        const got = self.Unary() else fault { return .Err(fault) }
+        var left = got.Clone()
+        while true {
+            const t = self.Cur()
+            var right = false
+            const prec = ParserPrecedence(t, &right)
+            if prec < 0 || prec < min break
+            self.SetP(self.P() + 1)
+            const got2 = self.Binary(prec if right else prec + 1) else fault { return .Err(fault) }
+            const rhs = got2.Clone()
+            const n = NewKeyframeNode(NK.Logical if t.Text() == "&&" || t.Text() == "||" || t.Text() == "??" else NK.Binary, t.Line())
+            n.SetOp(t.Text())
+            n.SetA(left.Clone())
+            n.SetB(rhs.Clone())
+            left = n.Clone()
+        }
+        return .Ok(left)
+    }
+
+    fn Unary(self) Result<KeyframeNode, values.Fault> {
+        const t = self.Cur()
+        if t.Kind() == TK.Punct && (t.Text() == "!" || t.Text() == "-" || t.Text() == "+" || t.Text() == "~") || t.Kind() == TK.Ident && (t.Text() == "typeof" || t.Text() == "void" || t.Text() == "delete") {
+            self.SetP(self.P() + 1)
+            const n = NewKeyframeNode(NK.Unary, t.Line())
+            n.SetOp(t.Text())
+            const got = self.Unary() else fault { return .Err(fault) }
+            n.SetA(got.Clone())
+            return .Ok(n)
+        }
+        if t.Kind() == TK.Punct && (t.Text() == "++" || t.Text() == "--") {
+            self.SetP(self.P() + 1)
+            const n = NewKeyframeNode(NK.Update, t.Line())
+            n.SetOp(t.Text())
+            n.SetFlag(true)
+            const got = self.Unary() else fault { return .Err(fault) }
+            n.SetA(got.Clone())
+            return .Ok(n)
+        }
+        const got = self.Postfix() else fault { return .Err(fault) }
+        const e = got.Clone()
+        return .Ok(e)
+    }
+
+    fn Postfix(self) Result<KeyframeNode, values.Fault> {
+        const got = self.CallMember() else fault { return .Err(fault) }
+        const e = got.Clone()
+        const t = self.Cur()
+        if t.Kind() == TK.Punct && (t.Text() == "++" || t.Text() == "--") && !t.NlBefore() {
+            self.SetP(self.P() + 1)
+            const n = NewKeyframeNode(NK.Update, t.Line())
+            n.SetOp(t.Text())
+            n.SetFlag(false)
+            n.SetA(e.Clone())
+            return .Ok(n)
+        }
+        return .Ok(e)
+    }
+
+    fn Arguments(self, call KeyframeNode) Result<bool, values.Fault> {
+        while !self.Eat(")") {
+            if self.Eat("...") {
+                const s = NewKeyframeNode(NK.Spread, self.Cur().Line())
+                const got = self.Assignment() else fault { return .Err(fault) }
+                s.SetA(got.Clone())
+                call.List().Add(s.Clone())
+            } else {
+                const got = self.Assignment() else fault { return .Err(fault) }
+                call.List().Add(got.Clone())
+            }
+            if !self.Is(")") {
+                const done = self.Expect(",") else fault { return .Err(fault) }
+                discard done
+            }
+        }
+        .Ok(true)
+    }
+
+    fn CallMember(self) Result<KeyframeNode, values.Fault> {
+        var e = NoKeyframeNode()
+        if self.Eat("new") {
+            const n = NewKeyframeNode(NK.New, self.Cur().Line())
+            const got = self.Primary() else fault { return .Err(fault) }
+            n.SetA(got.Clone())
+            while self.Is(".") {
+                self.SetP(self.P() + 1)
+                const m = NewKeyframeNode(NK.Member, self.Cur().Line())
+                m.SetA(n.A())
+                const got2 = self.Ident() else fault { return .Err(fault) }
+                m.SetStr(strings.Copy(got2))
+                n.SetA(m.Clone())
+            }
+            if self.Eat("(") {
+                const done = self.Arguments(n) else fault { return .Err(fault) }
+                discard done
+            }
+            e = n.Clone()
+        } else {
+            const got = self.Primary() else fault { return .Err(fault) }
+            e = got.Clone()
+        }
+        while true {
+            if self.Is(".") || self.Is("?.") {
+                const opt = self.Cur().Text() == "?."
+                self.SetP(self.P() + 1)
+                if opt && self.Is("(") {
+                    self.SetP(self.P() + 1)
+                    const c = NewKeyframeNode(NK.Call, self.Cur().Line())
+                    c.SetA(e.Clone())
+                    c.SetFlag(true)
+                    const done = self.Arguments(c) else fault { return .Err(fault) }
+                    discard done
+                    e = c.Clone()
+                    continue
+                }
+                if opt && self.Is("[") {
+                    self.SetP(self.P() + 1)
+                    const ix = NewKeyframeNode(NK.Index, self.Cur().Line())
+                    ix.SetA(e.Clone())
+                    const got = self.Expression() else fault { return .Err(fault) }
+                    ix.SetB(got.Clone())
+                    ix.SetFlag(true)
+                    const done = self.Expect("]") else fault { return .Err(fault) }
+                    discard done
+                    e = ix.Clone()
+                    continue
+                }
+                const m = NewKeyframeNode(NK.Member, self.Cur().Line())
+                m.SetA(e.Clone())
+                const t = self.Cur()
+                if t.Kind() != TK.Ident {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", "Expected a property name on line " + format.I32(t.Line())))
+                }
+                self.SetP(self.P() + 1)
+                m.SetStr(t.Text())
+                m.SetFlag(opt)
+                e = m.Clone()
+            } else {
+                if self.Is("[") {
+                    self.SetP(self.P() + 1)
+                    const ix = NewKeyframeNode(NK.Index, self.Cur().Line())
+                    ix.SetA(e.Clone())
+                    const got = self.Expression() else fault { return .Err(fault) }
+                    ix.SetB(got.Clone())
+                    const done = self.Expect("]") else fault { return .Err(fault) }
+                    discard done
+                    e = ix.Clone()
+                } else {
+                    if self.Is("(") {
+                        self.SetP(self.P() + 1)
+                        const c = NewKeyframeNode(NK.Call, self.Cur().Line())
+                        c.SetA(e.Clone())
+                        const done = self.Arguments(c) else fault { return .Err(fault) }
+                        discard done
+                        e = c.Clone()
+                    } else {
+                        if self.Cur().Kind() == TK.Template && !self.Cur().NlBefore() {
+                            break
+                        } else {
+                            break
+                        }
+                    }
+                }
+            }
+        }
+        return .Ok(e)
+    }
+
+    fn Primary(self) Result<KeyframeNode, values.Fault> {
+        const t = self.Cur()
+        const ln = t.Line()
+        const subject = t.Kind()
+        match subject {
+            Num: {
+                self.SetP(self.P() + 1)
+                const n = NewKeyframeNode(NK.Num, ln)
+                n.SetNum(t.Num())
+                return .Ok(n)
+            }
+            Str: {
+                self.SetP(self.P() + 1)
+                const s = NewKeyframeNode(NK.Str, ln)
+                s.SetStr(t.Text())
+                return .Ok(s)
+            }
+            Template: {
+                self.SetP(self.P() + 1)
+                const got = self.TemplateNode(t) else fault { return .Err(fault) }
+                return .Ok(got.Clone())
+            }
+            Ident: {
+                const subject2 = t.Text()
+                if subject2 == "true" || subject2 == "false" {
+                    self.SetP(self.P() + 1)
+                    const bn = NewKeyframeNode(NK.BoolLit, ln)
+                    bn.SetFlag(t.Text() == "true")
+                    return .Ok(bn)
+                }
+                if subject2 == "null" {
+                    self.SetP(self.P() + 1)
+                    return .Ok(NewKeyframeNode(NK.NullLit, ln))
+                }
+                if subject2 == "undefined" {
+                    self.SetP(self.P() + 1)
+                    return .Ok(NewKeyframeNode(NK.UndefLit, ln))
+                }
+                if subject2 == "this" {
+                    self.SetP(self.P() + 1)
+                    return .Ok(NewKeyframeNode(NK.This, ln))
+                }
+                if subject2 == "function" {
+                    self.SetP(self.P() + 1)
+                    const got = self.FunctionRest(ln) else fault { return .Err(fault) }
+                    return .Ok(got.Clone())
+                }
+                self.SetP(self.P() + 1)
+                const id = NewKeyframeNode(NK.Ident, ln)
+                id.SetStr(t.Text())
+                return .Ok(id)
+            }
+            Punct: {
+                if t.Text() == "(" {
+                    self.SetP(self.P() + 1)
+                    const got = self.Expression() else fault { return .Err(fault) }
+                    const e = got.Clone()
+                    const done = self.Expect(")") else fault { return .Err(fault) }
+                    discard done
+                    return .Ok(e)
+                }
+                if t.Text() == "[" {
+                    self.SetP(self.P() + 1)
+                    const arr = NewKeyframeNode(NK.Array, ln)
+                    while !self.Eat("]") {
+                        if self.Is(",") {
+                            self.SetP(self.P() + 1)
+                            arr.List().Add(NewKeyframeNode(NK.UndefLit, ln))
+                            continue
+                        }
+                        if self.Eat("...") {
+                            const sp = NewKeyframeNode(NK.Spread, ln)
+                            const got = self.Assignment() else fault { return .Err(fault) }
+                            sp.SetA(got.Clone())
+                            arr.List().Add(sp.Clone())
+                        } else {
+                            const got = self.Assignment() else fault { return .Err(fault) }
+                            arr.List().Add(got.Clone())
+                        }
+                        if !self.Is("]") {
+                            const done = self.Expect(",") else fault { return .Err(fault) }
+                            discard done
+                        }
+                    }
+                    return .Ok(arr)
+                }
+                if t.Text() == "{" {
+                    self.SetP(self.P() + 1)
+                    const obj = NewKeyframeNode(NK.Object, ln)
+                    while !self.Eat("}") {
+                        const kt = self.Cur()
+                        var key Option<String> = .None
+                        if kt.Kind() == TK.Str || kt.Kind() == TK.Ident {
+                            key = .Some(kt.Text())
+                        } else {
+                            if kt.Kind() == TK.Num {
+                                key = .Some(InterpreterNumberToString(kt.Num()))
+                            } else {
+                                return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", "Bad object key on line " + format.I32(kt.Line())))
+                            }
+                        }
+                        self.SetP(self.P() + 1)
+                        if self.Is("(") {
+                            const f = NewKeyframeNode(NK.Func, kt.Line())
+                            f.SetStr(cells.OrEmpty(key))
+                            self.SetP(self.P() + 1)
+                            const done = self.Params(f) else fault { return .Err(fault) }
+                            discard done
+                            const got = self.Block() else fault { return .Err(fault) }
+                            f.SetA(got.Clone())
+                            obj.Names().Add(cells.OrEmpty(key))
+                            obj.List().Add(f.Clone())
+                        } else {
+                            if self.Eat(":") {
+                                obj.Names().Add(cells.OrEmpty(key))
+                                const got = self.Assignment() else fault { return .Err(fault) }
+                                obj.List().Add(got.Clone())
+                            } else {
+                                const id = NewKeyframeNode(NK.Ident, kt.Line())
+                                id.SetStr(cells.OrEmpty(key))
+                                obj.Names().Add(cells.OrEmpty(key))
+                                obj.List().Add(id.Clone())
+                            }
+                        }
+                        if !self.Is("}") {
+                            const done = self.Expect(",") else fault { return .Err(fault) }
+                            discard done
+                        }
+                    }
+                    return .Ok(obj)
+                }
+            }
+            _: {
+            }
+        }
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", "Unexpected '" + ("end of input" if t.Kind() == TK.Eof else t.Text()) + "' on line " + format.I32(t.Line())))
+    }
+
+    fn TemplateNode(self, t Token) Result<KeyframeNode, values.Fault> {
+        const n = NewKeyframeNode(NK.Template, t.Line())
+        const s = t.Text()
+        const lit = cells.NewWriter()
+        var i = 0
+        while i < cells.Length(s) {
+            const c = cells.ByteAt(s, i)
+            if c == 92 && i + 1 < cells.Length(s) {
+                const e = cells.ByteAt(s, i + 1)
+                lit.Append(values.ByteText(10 if e == 110 else (9 if e == 116 else e)))
+                i += 2
+                continue
+            }
+            if c == 36 && i + 1 < cells.Length(s) && cells.ByteAt(s, i + 1) == 123 {
+                const ln = NewKeyframeNode(NK.Str, t.Line())
+                ln.SetStr(lit.Text())
+                n.List().Add(ln.Clone())
+                lit.Truncate(0)
+                var depth = 1
+                var j = i + 2
+                while j < cells.Length(s) && depth > 0 {
+                    if cells.ByteAt(s, j) == 123 {
+                        depth += 1
+                    } else {
+                        if cells.ByteAt(s, j) == 125 {
+                            depth -= 1
+                        }
+                    }
+                    if depth > 0 {
+                        j += 1
+                    }
+                }
+                const got = NewParser(cells.Substring(s, i + 2, j - i - 2)) else fault { return .Err(fault) }
+                const inner = got.Clone()
+                const got2 = inner.Expression() else fault { return .Err(fault) }
+                n.List().Add(got2.Clone())
+                i = j + 1
+                continue
+            }
+            lit.Append(values.ByteText(c))
+            i += 1
+        }
+        const last = NewKeyframeNode(NK.Str, t.Line())
+        last.SetStr(lit.Text())
+        n.List().Add(last.Clone())
+        return .Ok(n)
+    }
+}
+
+fn NoParser() Parser { Parser { cell = cells.NullCell<parserData>() } }
+
+fn parserFields() parserData {
+
+    parserData {
+        toks = cells.NullList<Token>()
+        p = 0
+    }
+}
+
+fn freshParser() Parser {
+
+    Parser { cell = cells.NewCell(parserFields()) }
+}
+
+fn NewParser(src String) Result<Parser, values.Fault> {
+    const made = freshParser()
+    const got = NewLexer(src).Tokenize() else fault { return .Err(fault) }
+    made.SetToks(got.Clone())
+    .Ok(made)
+}
+
+fn ParserParseProgram(src String) Result<KeyframeNode, values.Fault> {
+    const got = NewParser(src) else fault { return .Err(fault) }
+    const parser = got.Clone()
+    const prog = NewKeyframeNode(NK.Program, 1)
+    while parser.Cur().Kind() != TK.Eof {
+        const got2 = parser.Statement() else fault { return .Err(fault) }
+        prog.List().Add(got2.Clone())
+    }
+    return .Ok(prog)
+}
+
+fn ParserIsAssignOp(s String) bool {
+    if s == "=" || s == "+=" || s == "-=" || s == "*=" || s == "/=" || s == "%=" || s == "**=" || s == "<<=" || s == ">>=" || s == ">>>=" || s == "&=" || s == "|=" || s == "^=" || s == "&&=" || s == "||=" || s == "??=" {
+        return true
+    }
+    return false
+}
+
+fn ParserPrecedence(t Token, &right bool) i32 {
+    right = false
+    if t.Kind() == TK.Ident {
+        if t.Text() == "in" || t.Text() == "instanceof" return 11
+        return -1
+    }
+    if t.Kind() != TK.Punct return -1
+    const subject = t.Text()
+    if subject == "??" return 4
+    if subject == "||" return 5
+    if subject == "&&" return 6
+    if subject == "|" return 7
+    if subject == "^" return 8
+    if subject == "&" return 9
+    if subject == "==" || subject == "!=" || subject == "===" || subject == "!==" return 10
+    if subject == "<" || subject == ">" || subject == "<=" || subject == ">=" return 11
+    if subject == "<<" || subject == ">>" || subject == ">>>" return 12
+    if subject == "+" || subject == "-" return 13
+    if subject == "*" || subject == "/" || subject == "%" return 14
+    if subject == "**" {
+        right = true
+        return 15
+    }
+    return -1
+}
+
+struct interpreterData {
+    globals Env
+    stepLimit i32
+    depthLimit i32
+    steps i32
+    depth i32
+    lastValue JsValue
+    fallback JsFallback
+    retValue JsValue
+    fnDepth i32
+    cache cells.Map<String, KeyframeNode>
+    cacheErrors cells.Map<String, String>
+    prototypesString cells.Map<String, JsValue>
+    randomState u32
+}
+
+struct Interpreter implements cells.Handle<Interpreter> {
+    cell cells.Cell<interpreterData>
+
+    fn Clone(self) Interpreter { Interpreter { cell = self.cell.Clone() } }
+
+    fn Same(self, other Interpreter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Globals(self) Env { cells.Read(self.cell, fn(data interpreterData) Env { data.globals.Clone() }) }
+
+    fn SetGlobals(self, value Env) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.globals = value.Clone() }) }
+
+    fn StepLimit(self) i32 { cells.Read(self.cell, fn(data interpreterData) i32 { data.stepLimit }) }
+
+    fn SetStepLimit(self, value i32) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.stepLimit = value }) }
+
+    fn DepthLimit(self) i32 { cells.Read(self.cell, fn(data interpreterData) i32 { data.depthLimit }) }
+
+    fn SetDepthLimit(self, value i32) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.depthLimit = value }) }
+
+    fn Steps(self) i32 { cells.Read(self.cell, fn(data interpreterData) i32 { data.steps }) }
+
+    fn SetSteps(self, value i32) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.steps = value }) }
+
+    fn Depth(self) i32 { cells.Read(self.cell, fn(data interpreterData) i32 { data.depth }) }
+
+    fn SetDepth(self, value i32) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.depth = value }) }
+
+    fn LastValue(self) JsValue { cells.Read(self.cell, fn(data interpreterData) JsValue { data.lastValue.Clone() }) }
+
+    fn SetLastValue(self, value JsValue) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.lastValue = value.Clone() }) }
+
+    fn Fallback(self) JsFallback { cells.Read(self.cell, fn(data interpreterData) JsFallback { data.fallback.Clone() }) }
+
+    fn SetFallback(self, value JsFallback) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.fallback = value.Clone() }) }
+
+    fn RetValue(self) JsValue { cells.Read(self.cell, fn(data interpreterData) JsValue { data.retValue.Clone() }) }
+
+    fn SetRetValue(self, value JsValue) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.retValue = value.Clone() }) }
+
+    fn FnDepth(self) i32 { cells.Read(self.cell, fn(data interpreterData) i32 { data.fnDepth }) }
+
+    fn SetFnDepth(self, value i32) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.fnDepth = value }) }
+
+    fn Cache(self) cells.Map<String, KeyframeNode> { cells.Read(self.cell, fn(data interpreterData) cells.Map<String, KeyframeNode> { data.cache.Clone() }) }
+
+    fn SetCache(self, value cells.Map<String, KeyframeNode>) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.cache = value.Clone() }) }
+
+    fn CacheErrors(self) cells.Map<String, String> { cells.Read(self.cell, fn(data interpreterData) cells.Map<String, String> { data.cacheErrors.Clone() }) }
+
+    fn SetCacheErrors(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.cacheErrors = value.Clone() }) }
+
+    fn PrototypesString(self) cells.Map<String, JsValue> { cells.Read(self.cell, fn(data interpreterData) cells.Map<String, JsValue> { data.prototypesString.Clone() }) }
+
+    fn SetPrototypesString(self, value cells.Map<String, JsValue>) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.prototypesString = value.Clone() }) }
+
+    fn RandomState(self) u32 { cells.Read(self.cell, fn(data interpreterData) u32 { data.randomState }) }
+
+    fn SetRandomState(self, value u32) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.randomState = value }) }
+
+    fn Compile(self, code String) Result<KeyframeNode, values.Fault> {
+        if self.Cache().Has(code) return .Ok(values.ValueOr<KeyframeNode>(self.Cache().Get(code), NoKeyframeNode()))
+        if self.CacheErrors().Has(code) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", cells.OrEmpty(self.CacheErrors().Get(code))))
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = ParserParseProgram(code) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const n = got.Clone()
+            if self.Cache().Size() > 512 {
+                self.Cache().Clear()
+            }
+            self.Cache().Set(strings.Copy(code), n.Clone())
+            return .Ok(n)
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("Singularity.Apps.Keyframe.ExprError") {
+                    const e = raised.Clone()
+                    if self.CacheErrors().Size() > 512 {
+                        self.CacheErrors().Clear()
+                    }
+                    self.CacheErrors().Set(strings.Copy(code), strings.Copy(e.Message))
+                    return .Err(e.Clone())
+                } else {
+                    return .Err(raised.Clone())
+                }
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn Run(self, code String, scope Env) Result<JsValue, values.Fault> {
+        const got = self.Compile(code) else fault { return .Err(fault) }
+        const prog = got.Clone()
+        const found = scope.Clone()
+        const got2 = self.RunNode(prog, found.Clone() if !found.IsNull() else NewEnv(self.Globals())) else fault { return .Err(fault) }
+        return .Ok(got2.Clone())
+    }
+
+    fn RunNode(self, prog KeyframeNode, env Env) Result<JsValue, values.Fault> {
+        self.SetSteps(0)
+        self.SetDepth(0)
+        self.SetFnDepth(0)
+        self.SetLastValue(JsValueUndefined())
+        const done = self.Hoist(prog.List(), env) else fault { return .Err(fault) }
+        discard done
+        for s in prog.List().Items() {
+            const got = self.Exec(s, env) else fault { return .Err(fault) }
+            const c = got
+            if c == Completion.Return return .Ok(self.RetValue())
+            if c != Completion.Normal break
+        }
+        return .Ok(self.LastValue())
+    }
+
+    fn Tick(self) Result<bool, values.Fault> {
+        self.SetSteps(self.Steps() + 1)
+        if self.Steps() > self.StepLimit() {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.LIMIT", "The expression took too many steps"))
+        }
+        .Ok(true)
+    }
+
+    fn Hoist(self, stmts cells.List<KeyframeNode>, env Env) Result<bool, values.Fault> {
+        for s in stmts.Items() {
+            if !s.IsNull() && s.Kind() == NK.Func && s.Flag() && s.Str() != "" {
+                env.Define(s.Str(), self.MakeFunction(s, env))
+            }
+        }
+        .Ok(true)
+    }
+
+    fn MakeFunction(self, n KeyframeNode, env Env) JsValue {
+        const f = NewJsFunction()
+        f.SetName(n.Str())
+        for nm in n.Names().Items() {
+            f.Params().Add(strings.Copy(nm))
+        }
+        for d in n.List().Items() {
+            f.Defaults().Add(d.Clone())
+        }
+        f.SetBody(n.A())
+        f.SetArrow(n.Num() == 1.0)
+        f.SetClosure(env.Clone())
+        if n.Op() == "rest" {
+            f.SetName(f.Name())
+        }
+        const v = JsValueFunction(f)
+        if n.Op() == "rest" {
+            f.Statics().Put("__rest", JsValueBoolean(true))
+        }
+        return v
+    }
+
+    fn Exec(self, s KeyframeNode, env Env) Result<Completion, values.Fault> {
+        const done = self.Tick() else fault { return .Err(fault) }
+        discard done
+        const subject = s.Kind()
+        if subject == NK.Empty return .Ok(Completion.Normal)
+        if subject == NK.Expr {
+            const got = self.Eval(s.A(), env) else fault { return .Err(fault) }
+            const v = got.Clone()
+            if self.FnDepth() == 0 {
+                self.SetLastValue(v.Clone())
+            }
+            return .Ok(Completion.Normal)
+        }
+        if subject == NK.Var {
+            var i = 0
+            while i < s.Names().Size() {
+                const init = s.List().At(i)
+                var chosen JsValue = NoJsValue()
+                if !init.IsNull() {
+                    const got = self.Eval(init, env) else fault { return .Err(fault) }
+                    chosen = got.Clone()
+                } else {
+                    chosen = JsValueUndefined()
+                }
+                env.Define(s.Names().At(i), chosen)
+                i += 1
+            }
+            return .Ok(Completion.Normal)
+        }
+        if subject == NK.Func {
+            if s.Flag() {
+                if !env.Vars().Has(s.Str()) {
+                    env.Define(s.Str(), self.MakeFunction(s, env))
+                }
+                return .Ok(Completion.Normal)
+            }
+            const got = self.Eval(s, env) else fault { return .Err(fault) }
+            const fv = got.Clone()
+            if self.FnDepth() == 0 {
+                self.SetLastValue(fv.Clone())
+            }
+            return .Ok(Completion.Normal)
+        }
+        if subject == NK.Block {
+            const inner = NewEnv(env)
+            const done2 = self.Hoist(s.List(), inner) else fault { return .Err(fault) }
+            discard done2
+            for st in s.List().Items() {
+                const got = self.Exec(st, inner) else fault { return .Err(fault) }
+                const c = got
+                if c != Completion.Normal return .Ok(c)
+            }
+            return .Ok(Completion.Normal)
+        }
+        if subject == NK.If {
+            const got = self.Eval(s.A(), env) else fault { return .Err(fault) }
+            if self.Truthy(got) {
+                const got2 = self.Exec(s.B(), env) else fault { return .Err(fault) }
+                return .Ok(got2)
+            }
+            if !s.C().IsNull() {
+                const got2 = self.Exec(s.C(), env) else fault { return .Err(fault) }
+                return .Ok(got2)
+            }
+            return .Ok(Completion.Normal)
+        }
+        if subject == NK.While {
+            while true {
+                const got = self.Eval(s.A(), env) else fault { return .Err(fault) }
+                if !self.Truthy(got) break
+                const got2 = self.Exec(s.B(), env) else fault { return .Err(fault) }
+                const c = got2
+                if c == Completion.Break break
+                if c == Completion.Return return .Ok(c)
+            }
+            return .Ok(Completion.Normal)
+        }
+        if subject == NK.Dowhile {
+            while true {
+                const got = self.Exec(s.B(), env) else fault { return .Err(fault) }
+                const c = got
+                if c == Completion.Break break
+                if c == Completion.Return return .Ok(c)
+                const again = self.Eval(s.A(), env) else fault { return .Err(fault) }
+                if !self.Truthy(again) break
+            }
+            return .Ok(Completion.Normal)
+        }
+        if subject == NK.For {
+            const fenv = NewEnv(env)
+            if !s.A().IsNull() {
+                const got = self.Exec(s.A(), fenv) else fault { return .Err(fault) }
+            }
+            while true {
+                var holds = s.B().IsNull()
+                if !holds {
+                    const got = self.Eval(s.B(), fenv) else fault { return .Err(fault) }
+                    holds = self.Truthy(got)
+                }
+                if !holds break
+                const got2 = self.Exec(s.D(), fenv) else fault { return .Err(fault) }
+                const c = got2
+                if c == Completion.Break break
+                if c == Completion.Return return .Ok(c)
+                if !s.C().IsNull() {
+                    const got3 = self.Eval(s.C(), fenv) else fault { return .Err(fault) }
+                }
+            }
+            return .Ok(Completion.Normal)
+        }
+        if subject == NK.Forof || subject == NK.Forin {
+            const got = self.Eval(s.A(), env) else fault { return .Err(fault) }
+            const coll = got.Clone()
+            const items = cells.Handles<JsValue>()
+            if s.Kind() == NK.Forof {
+                if coll.Kind() == JsKind.Array {
+                    items.AddAll(coll.Arr())
+                } else {
+                    if coll.Kind() == JsKind.String {
+                        var idx = 0
+                        var ch u32 = 0
+                        while cells.NextChar(coll.Str(), &idx, &ch) {
+                            items.Add(JsValueStringValue(cells.CharText(ch)))
+                        }
+                    } else {
+                        return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Value is not iterable"))
+                    }
+                }
+            } else {
+                if coll.Kind() == JsKind.Array {
+                    var i = 0
+                    while i < coll.Arr().Size() {
+                        items.Add(JsValueStringValue(format.I32(i)))
+                        i += 1
+                    }
+                } else {
+                    if coll.Kind() == JsKind.Object {
+                        for k in coll.Obj().Order().Items() {
+                            items.Add(JsValueStringValue(k))
+                        }
+                    }
+                }
+            }
+            for it in items.Items() {
+                const le = NewEnv(env)
+                if s.Op() != "" {
+                    le.Define(s.Str(), it)
+                } else {
+                    self.AssignName(s.Str(), it, env)
+                }
+                const got2 = self.Exec(s.B(), le) else fault { return .Err(fault) }
+                const c = got2
+                if c == Completion.Break break
+                if c == Completion.Return return .Ok(c)
+            }
+            return .Ok(Completion.Normal)
+        }
+        if subject == NK.Return {
+            var chosen JsValue = NoJsValue()
+            if !s.A().IsNull() {
+                const got = self.Eval(s.A(), env) else fault { return .Err(fault) }
+                chosen = got.Clone()
+            } else {
+                chosen = JsValueUndefined()
+            }
+            self.SetRetValue(chosen.Clone())
+            if self.FnDepth() == 0 {
+                self.SetLastValue(self.RetValue())
+            }
+            return .Ok(Completion.Return)
+        }
+        if subject == NK.Break return .Ok(Completion.Break)
+        if subject == NK.Continue return .Ok(Completion.Continue)
+        if subject == NK.Throw {
+            const got = self.Eval(s.A(), env) else fault { return .Err(fault) }
+            const tv = got.Clone()
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", self.ToString(tv)))
+        }
+        if subject == NK.Try {
+            var result = Completion.Normal
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = self.Exec(s.A(), env) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                result = got
+                break
+            }
+            match failure {
+                Some(raised): {
+                    if raised.Matches("Singularity.Apps.Keyframe.ExprError") {
+                        const e = raised.Clone()
+                        if e.Matches("Singularity.Apps.Keyframe.ExprError.LIMIT") || s.B().IsNull() {
+                            if !s.C().IsNull() {
+                                const got = self.Exec(s.C(), env) else fault { return .Err(fault) }
+                            }
+                            return .Err(e.Clone())
+                        }
+                        const cenv = NewEnv(env)
+                        if s.Str() != "" {
+                            cenv.Define(s.Str(), JsValueStringValue(e.Message))
+                        }
+                        const got = self.Exec(s.B(), cenv) else fault { return .Err(fault) }
+                        result = got
+                    } else {
+                        return .Err(raised.Clone())
+                    }
+                }
+                None: {}
+            }
+            if !s.C().IsNull() {
+                const got = self.Exec(s.C(), env) else fault { return .Err(fault) }
+                const fc = got
+                if fc != Completion.Normal return .Ok(fc)
+            }
+            return .Ok(result)
+        }
+        if subject == NK.Switch {
+            const got = self.Eval(s.A(), env) else fault { return .Err(fault) }
+            const disc = got.Clone()
+            var start = -1
+            var i = 0
+            while i < s.List().Size() {
+                const cs = s.List().At(i)
+                var holds = !cs.A().IsNull()
+                if holds {
+                    const got2 = self.Eval(cs.A(), env) else fault { return .Err(fault) }
+                    holds = self.StrictEquals(disc, got2)
+                }
+                if holds {
+                    start = i
+                    break
+                }
+                i += 1
+            }
+            if start < 0 {
+                for i2 in range(0, s.List().Size(), 1) {
+                    if s.List().At(i2).A().IsNull() {
+                        start = i2
+                    }
+                }
+            }
+            if start < 0 return .Ok(Completion.Normal)
+            const senv = NewEnv(env)
+            var i2 = start
+            while i2 < s.List().Size() {
+                for st in s.List().At(i2).List().Items() {
+                    const got2 = self.Exec(st, senv) else fault { return .Err(fault) }
+                    const c = got2
+                    if c == Completion.Break return .Ok(Completion.Normal)
+                    if c != Completion.Normal return .Ok(c)
+                }
+                i2 += 1
+            }
+            return .Ok(Completion.Normal)
+        }
+        const got = self.Eval(s, env) else fault { return .Err(fault) }
+        const dv = got.Clone()
+        if self.FnDepth() == 0 {
+            self.SetLastValue(dv.Clone())
+        }
+        return .Ok(Completion.Normal)
+    }
+
+    fn AssignName(self, name String, v JsValue, env Env) void {
+        const e = env.Find(name)
+        if !e.IsNull() {
+            e.Vars().Set(strings.Copy(name), v.Clone())
+        } else {
+            self.Globals().Define(name, v)
+        }
+    }
+
+    fn Lookup(self, name String, env Env) Result<JsValue, values.Fault> {
+        const e = env.Find(name)
+        if !e.IsNull() return .Ok(values.ValueOr<JsValue>(e.Vars().Get(name), NoJsValue()))
+        if !self.Fallback().IsNull() {
+            const got = self.Fallback().Call(name) else fault { return .Err(fault) }
+            const r = got.Clone()
+            if !r.IsNull() return .Ok(r)
+        }
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", name + " is not defined"))
+    }
+
+    fn Eval(self, n KeyframeNode, env Env) Result<JsValue, values.Fault> {
+        const done = self.Tick() else fault { return .Err(fault) }
+        discard done
+        const subject = n.Kind()
+        if subject == NK.Num return .Ok(JsValueNumber(n.Num()))
+        if subject == NK.Str return .Ok(JsValueStringValue(n.Str()))
+        if subject == NK.BoolLit return .Ok(JsValueBoolean(n.Flag()))
+        if subject == NK.NullLit return .Ok(JsValueNullValue())
+        if subject == NK.UndefLit return .Ok(JsValueUndefined())
+        if subject == NK.Template {
+            const sb = cells.NewWriter()
+            for part in n.List().Items() {
+                const got = self.Eval(part, env) else fault { return .Err(fault) }
+                sb.Append(self.ToString(got))
+            }
+            return .Ok(JsValueStringValue(sb.Text()))
+        }
+        if subject == NK.Ident {
+            const got = self.Lookup(n.Str(), env) else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        if subject == NK.This {
+            const te = env.Find("this")
+            return .Ok(values.ValueOr<JsValue>(te.Vars().Get("this"), NoJsValue()) if !te.IsNull() else JsValueUndefined())
+        }
+        if subject == NK.Array {
+            const items = cells.Handles<JsValue>()
+            for e in n.List().Items() {
+                if e.Kind() == NK.Spread {
+                    const got = self.Eval(e.A(), env) else fault { return .Err(fault) }
+                    const sv = got.Clone()
+                    if sv.Kind() == JsKind.Array {
+                        items.AddAll(sv.Arr())
+                    } else {
+                        return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Spread of a non array"))
+                    }
+                } else {
+                    const got = self.Eval(e, env) else fault { return .Err(fault) }
+                    const got2 = self.Prim(got) else fault { return .Err(fault) }
+                    items.Add(got2.Clone())
+                }
+            }
+            return .Ok(JsValueArray(items))
+        }
+        if subject == NK.Object {
+            const o = NewJsObject()
+            var i = 0
+            while i < n.Names().Size() {
+                const got = self.Eval(n.List().At(i), env) else fault { return .Err(fault) }
+                o.Put(n.Names().At(i), got)
+                i += 1
+            }
+            return .Ok(JsValueObject(o))
+        }
+        if subject == NK.Func {
+            const fv = self.MakeFunction(n, env)
+            if n.Str() != "" && !n.Flag() {
+                const named = NewEnv(env)
+                named.Define(n.Str(), fv)
+                fv.Fn().SetClosure(named.Clone())
+            }
+            return .Ok(fv)
+        }
+        if subject == NK.Unary {
+            const got = self.Unary(n, env) else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        if subject == NK.Binary {
+            const got = self.Eval(n.A(), env) else fault { return .Err(fault) }
+            const got2 = self.Eval(n.B(), env) else fault { return .Err(fault) }
+            const got3 = self.Binary(n.Op(), got, got2) else fault { return .Err(fault) }
+            return .Ok(got3.Clone())
+        }
+        if subject == NK.Logical {
+            const got = self.Eval(n.A(), env) else fault { return .Err(fault) }
+            const l = got.Clone()
+            if n.Op() == "&&" {
+                var chosen JsValue = NoJsValue()
+                if self.Truthy(l) {
+                    const got2 = self.Eval(n.B(), env) else fault { return .Err(fault) }
+                    chosen = got2.Clone()
+                } else {
+                    chosen = l.Clone()
+                }
+                return .Ok(chosen.Clone())
+            }
+            if n.Op() == "||" {
+                var chosen JsValue = NoJsValue()
+                if self.Truthy(l) {
+                    chosen = l.Clone()
+                } else {
+                    const got2 = self.Eval(n.B(), env) else fault { return .Err(fault) }
+                    chosen = got2.Clone()
+                }
+                return .Ok(chosen.Clone())
+            }
+            var chosen JsValue = NoJsValue()
+            if l.IsNullish() {
+                const got2 = self.Eval(n.B(), env) else fault { return .Err(fault) }
+                chosen = got2.Clone()
+            } else {
+                chosen = l.Clone()
+            }
+            return .Ok(chosen.Clone())
+        }
+        if subject == NK.Cond {
+            const got = self.Eval(n.A(), env) else fault { return .Err(fault) }
+            var chosen JsValue = NoJsValue()
+            if self.Truthy(got) {
+                const got2 = self.Eval(n.B(), env) else fault { return .Err(fault) }
+                chosen = got2.Clone()
+            } else {
+                const got3 = self.Eval(n.C(), env) else fault { return .Err(fault) }
+                chosen = got3.Clone()
+            }
+            return .Ok(chosen.Clone())
+        }
+        if subject == NK.Assign {
+            const got = self.Assign(n, env) else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        if subject == NK.Update {
+            const got = self.Eval(n.A(), env) else fault { return .Err(fault) }
+            const old = self.ToNumber(got)
+            const nv = JsValueNumber(old + 1.0 if n.Op() == "++" else old - 1.0)
+            const done2 = self.Store(n.A(), nv, env) else fault { return .Err(fault) }
+            discard done2
+            return .Ok(nv.Clone() if n.Flag() else JsValueNumber(old))
+        }
+        if subject == NK.Seq {
+            var last = JsValueUndefined()
+            for e in n.List().Items() {
+                const got = self.Eval(e, env) else fault { return .Err(fault) }
+                last = got.Clone()
+            }
+            return .Ok(last)
+        }
+        if subject == NK.Member {
+            const got = self.Eval(n.A(), env) else fault { return .Err(fault) }
+            const ov = got.Clone()
+            if n.Flag() && ov.IsNullish() return .Ok(JsValueUndefined())
+            const got2 = self.GetMember(ov, n.Str()) else fault { return .Err(fault) }
+            return .Ok(got2.Clone())
+        }
+        if subject == NK.Index {
+            const got = self.Eval(n.A(), env) else fault { return .Err(fault) }
+            const iv = got.Clone()
+            if n.Flag() && iv.IsNullish() return .Ok(JsValueUndefined())
+            const got2 = self.Eval(n.B(), env) else fault { return .Err(fault) }
+            const got3 = self.GetIndex(iv, got2) else fault { return .Err(fault) }
+            return .Ok(got3.Clone())
+        }
+        if subject == NK.Call {
+            const got = self.CallNode(n, env) else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        if subject == NK.New {
+            const got = self.Eval(n.A(), env) else fault { return .Err(fault) }
+            const ctorValue = got.Clone()
+            const got2 = self.EvalArgs(n.List(), env) else fault { return .Err(fault) }
+            const args = got2.Clone()
+            if n.A().Kind() == NK.Ident && n.A().Str() == "Array" {
+                const arr = cells.Handles<JsValue>()
+                if args.Size() == 1 && args.At(0).Kind() == JsKind.Number {
+                    var i = 0
+                    while i < values.IntOfF64(args.At(0).Num()) {
+                        arr.Add(JsValueUndefined())
+                        i += 1
+                    }
+                } else {
+                    for a in args.Items() {
+                        arr.Add(a.Clone())
+                    }
+                }
+                return .Ok(JsValueArray(arr))
+            }
+            if n.A().Kind() == NK.Ident && n.A().Str() == "Object" return .Ok(JsValueObject(NewJsObject()))
+            const selfValue = JsValueObject(NewJsObject())
+            const got3 = self.Call(ctorValue, selfValue, args) else fault { return .Err(fault) }
+            const r = got3.Clone()
+            return .Ok(r.Clone() if r.Kind() == JsKind.Object || r.Kind() == JsKind.Array else selfValue.Clone())
+        }
+        if subject == NK.Spread {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", "Unexpected spread"))
+        }
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Unsupported construct"))
+    }
+
+    fn EvalArgs(self, list cells.List<KeyframeNode>, env Env) Result<cells.List<JsValue>, values.Fault> {
+        var args = cells.Handles<JsValue>()
+        for a in list.Items() {
+            if a.Kind() == NK.Spread {
+                const got = self.Eval(a.A(), env) else fault { return .Err(fault) }
+                const sv = got.Clone()
+                if sv.Kind() == JsKind.Array {
+                    for x in sv.Arr().Items() {
+                        args.Add(x.Clone())
+                    }
+                }
+            } else {
+                const got = self.Eval(a, env) else fault { return .Err(fault) }
+                args.Add(got.Clone())
+            }
+        }
+        return .Ok(args.Copy())
+    }
+
+    fn CallNode(self, n KeyframeNode, env Env) Result<JsValue, values.Fault> {
+        var selfValue = JsValueUndefined()
+        var f = NoJsValue()
+        if n.A().Kind() == NK.Member {
+            const got = self.Eval(n.A().A(), env) else fault { return .Err(fault) }
+            selfValue = got.Clone()
+            if n.A().Flag() && selfValue.IsNullish() return .Ok(JsValueUndefined())
+            const got2 = self.GetMember(selfValue, n.A().Str()) else fault { return .Err(fault) }
+            f = got2.Clone()
+            if f.Kind() == JsKind.Undefined {
+                return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", n.A().Str() + " is not a function"))
+            }
+        } else {
+            if n.A().Kind() == NK.Index {
+                const got = self.Eval(n.A().A(), env) else fault { return .Err(fault) }
+                selfValue = got.Clone()
+                const got2 = self.Eval(n.A().B(), env) else fault { return .Err(fault) }
+                const got3 = self.GetIndex(selfValue, got2) else fault { return .Err(fault) }
+                f = got3.Clone()
+            } else {
+                const got = self.Eval(n.A(), env) else fault { return .Err(fault) }
+                f = got.Clone()
+            }
+        }
+        if n.Flag() && f.IsNullish() return .Ok(JsValueUndefined())
+        const got = self.EvalArgs(n.List(), env) else fault { return .Err(fault) }
+        const args = got.Clone()
+        if !f.IsCallable() {
+            const what = n.A().Str() if n.A().Kind() == NK.Ident else (n.A().Str() if n.A().Kind() == NK.Member else "value")
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", what + " is not a function"))
+        }
+        const got2 = self.Call(f, selfValue, args) else fault { return .Err(fault) }
+        return .Ok(got2.Clone())
+    }
+
+    fn Call(self, f JsValue, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        if f.Kind() == JsKind.Object && !f.Obj().Call().IsNull() {
+            const got = f.Obj().Call().Call(self, selfValue, args) else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        if f.Kind() != JsKind.Function {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Value is not a function"))
+        }
+        const fnValue = f.Fn()
+        if !fnValue.Native().IsNull() {
+            const got = fnValue.Native().Call(self, selfValue, args) else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        self.SetDepth(self.Depth() + 1)
+        if self.Depth() > self.DepthLimit() {
+            self.SetDepth(0)
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.LIMIT", "Too much recursion"))
+        }
+        const env = NewEnv(fnValue.Closure())
+        if !fnValue.Arrow() {
+            const found = fnValue.BoundThis()
+            env.Define("this", found.Clone() if !found.IsNull() else selfValue.Clone())
+        }
+        const rest = !fnValue.Statics().Own("__rest").IsNull()
+        const argl = cells.Handles<JsValue>()
+        for a in args.Items() {
+            argl.Add(a.Clone())
+        }
+        if !fnValue.Arrow() {
+            env.Define("arguments", JsValueArray(argl))
+        }
+        var i = 0
+        while i < fnValue.Params().Size() {
+            if rest && i == fnValue.Params().Size() - 1 {
+                const r = cells.Handles<JsValue>()
+                for k in range(i, args.Size(), 1) {
+                    r.Add(args.At(k))
+                }
+                env.Define(fnValue.Params().At(i), JsValueArray(r))
+                break
+            }
+            var v = args.At(i) if i < args.Size() else JsValueUndefined()
+            if v.Kind() == JsKind.Undefined && !fnValue.Defaults().At(i).IsNull() {
+                const got = self.Eval(fnValue.Defaults().At(i), env) else fault { return .Err(fault) }
+                v = got.Clone()
+            }
+            env.Define(fnValue.Params().At(i), v)
+            i += 1
+        }
+        self.SetFnDepth(self.FnDepth() + 1)
+        var result = JsValueUndefined()
+        var left Option<values.Fault> = .None
+        while true {
+            const done = self.Hoist(fnValue.Body().List(), env) else fault {
+                left = .Some(fault)
+                break
+            }
+            discard done
+            for st in fnValue.Body().List().Items() {
+                const got = self.Exec(st, env) else fault {
+                    left = .Some(fault)
+                    break
+                }
+                const c = got
+                if c == Completion.Return {
+                    result = self.RetValue()
+                    break
+                }
+                if c != Completion.Normal break
+            }
+            if !left.IsNone() break
+            break
+        }
+        self.SetFnDepth(self.FnDepth() - 1)
+        self.SetDepth(self.Depth() - 1)
+        match left {
+            Some(raised): {
+                return .Err(raised)
+            }
+            None: {}
+        }
+        return .Ok(result)
+    }
+
+    fn Assign(self, n KeyframeNode, env Env) Result<JsValue, values.Fault> {
+        var v = NoJsValue()
+        if n.Op() == "=" {
+            const got = self.Eval(n.B(), env) else fault { return .Err(fault) }
+            v = got.Clone()
+        } else {
+            if n.Op() == "&&=" || n.Op() == "||=" || n.Op() == "??=" {
+                const got = self.Eval(n.A(), env) else fault { return .Err(fault) }
+                const curV = got.Clone()
+                const keep = !self.Truthy(curV) if n.Op() == "&&=" else (self.Truthy(curV) if n.Op() == "||=" else !curV.IsNullish())
+                if keep return .Ok(curV)
+                const got2 = self.Eval(n.B(), env) else fault { return .Err(fault) }
+                v = got2.Clone()
+            } else {
+                const got = self.Eval(n.A(), env) else fault { return .Err(fault) }
+                const curV = got.Clone()
+                const got2 = self.Eval(n.B(), env) else fault { return .Err(fault) }
+                const got3 = self.Binary(cells.Substring(n.Op(), 0, cells.Length(n.Op()) - 1), curV, got2) else fault { return .Err(fault) }
+                v = got3.Clone()
+            }
+        }
+        const done = self.Store(n.A(), v, env) else fault { return .Err(fault) }
+        discard done
+        return .Ok(v)
+    }
+
+    fn Store(self, target KeyframeNode, v JsValue, env Env) Result<bool, values.Fault> {
+        if target.Kind() == NK.Ident {
+            self.AssignName(target.Str(), v, env)
+        } else {
+            if target.Kind() == NK.Member {
+                const got = self.Eval(target.A(), env) else fault { return .Err(fault) }
+                const done = self.SetMember(got, target.Str(), v) else fault { return .Err(fault) }
+                discard done
+            } else {
+                if target.Kind() == NK.Index {
+                    const got = self.Eval(target.A(), env) else fault { return .Err(fault) }
+                    const o = got.Clone()
+                    const got2 = self.Eval(target.B(), env) else fault { return .Err(fault) }
+                    const k = got2.Clone()
+                    if o.Kind() == JsKind.Array && k.Kind() == JsKind.Number {
+                        const i = values.IntOfF64(k.Num())
+                        if i < 0 {
+                            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Negative array index"))
+                        }
+                        if i > 1000000 {
+                            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.LIMIT", "Array too large"))
+                        }
+                        while o.Arr().Size() <= i {
+                            o.Arr().Add(JsValueUndefined())
+                        }
+                        o.Arr().Set(i, v.Clone())
+                    } else {
+                        const done = self.SetMember(o, self.ToString(k), v) else fault { return .Err(fault) }
+                        discard done
+                    }
+                } else {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.SYNTAX", "Invalid assignment target"))
+                }
+            }
+        }
+        .Ok(true)
+    }
+
+    fn Unary(self, n KeyframeNode, env Env) Result<JsValue, values.Fault> {
+        if n.Op() == "typeof" {
+            var v = NoJsValue()
+            if n.A().Kind() == NK.Ident && env.Find(n.A().Str()).IsNull() {
+                var failure Option<values.Fault> = .None
+                while true {
+                    const got = self.Lookup(n.A().Str(), env) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    v = got.Clone()
+                    break
+                }
+                match failure {
+                    Some(raised): {
+                        if raised.Matches("Singularity.Apps.Keyframe.ExprError") {
+                            const e = raised.Clone()
+                            return .Ok(JsValueStringValue("undefined"))
+                        } else {
+                            return .Err(raised.Clone())
+                        }
+                    }
+                    None: {}
+                }
+            } else {
+                const got = self.Eval(n.A(), env) else fault { return .Err(fault) }
+                v = got.Clone()
+            }
+            return .Ok(JsValueStringValue(InterpreterTypeOf(v)))
+        }
+        if n.Op() == "delete" {
+            if n.A().Kind() == NK.Member {
+                const got = self.Eval(n.A().A(), env) else fault { return .Err(fault) }
+                const o = got.Clone()
+                if o.Kind() == JsKind.Object {
+                    o.Obj().Remove(n.A().Str())
+                }
+            }
+            return .Ok(JsValueBoolean(true))
+        }
+        const got = self.Eval(n.A(), env) else fault { return .Err(fault) }
+        const v = got.Clone()
+        const subject = n.Op()
+        if subject == "!" return .Ok(JsValueBoolean(!self.Truthy(v)))
+        if subject == "void" return .Ok(JsValueUndefined())
+        if subject == "~" return .Ok(JsValueNumber(f64.From(~InterpreterToInt32(v))))
+        if subject == "+" return .Ok(JsValueNumber(self.ToNumber(v)))
+        const got2 = self.Prim(v) else fault { return .Err(fault) }
+        const pv = got2.Clone()
+        if pv.Kind() == JsKind.Array {
+            const r = cells.Handles<JsValue>()
+            for x in pv.Arr().Items() {
+                r.Add(JsValueNumber(-self.ToNumber(x)))
+            }
+            return .Ok(JsValueArray(r))
+        }
+        return .Ok(JsValueNumber(-self.ToNumber(pv)))
+    }
+
+    fn Prim(self, v JsValue) Result<JsValue, values.Fault> {
+        if v.Kind() == JsKind.Object && !v.Obj().ValueOf().IsNull() {
+            const got = v.Obj().ValueOf().Call() else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        return .Ok(v.Clone())
+    }
+
+    fn ArrayOp(self, op String, a JsValue, b JsValue) Result<JsValue, values.Fault> {
+        const r = cells.Handles<JsValue>()
+        if a.Kind() == JsKind.Array && b.Kind() == JsKind.Array {
+            const n = numeric.MaxInt(a.Arr().Size(), b.Arr().Size())
+            for i in range(0, n, 1) {
+                const x = self.ToNumber(a.Arr().At(i)) if i < a.Arr().Size() else 0.0
+                const y = self.ToNumber(b.Arr().At(i)) if i < b.Arr().Size() else 0.0
+                r.Add(JsValueNumber(InterpreterArith(op, x, y)))
+            }
+        } else {
+            if a.Kind() == JsKind.Array {
+                const y = self.ToNumber(b)
+                for x in a.Arr().Items() {
+                    r.Add(JsValueNumber(InterpreterArith(op, self.ToNumber(x), y)))
+                }
+            } else {
+                const x = self.ToNumber(a)
+                for y in b.Arr().Items() {
+                    r.Add(JsValueNumber(InterpreterArith(op, x, self.ToNumber(y))))
+                }
+            }
+        }
+        return .Ok(JsValueArray(r))
+    }
+
+    fn Binary(self, op String, av JsValue, bv JsValue) Result<JsValue, values.Fault> {
+        if op == "===" || op == "!==" {
+            const got = self.PrimForCompare(av) else fault { return .Err(fault) }
+            const got2 = self.PrimForCompare(bv) else fault { return .Err(fault) }
+            const eq = self.StrictEquals(got, got2)
+            return .Ok(JsValueBoolean(eq if op == "===" else !eq))
+        }
+        if op == "==" || op == "!=" {
+            const got = self.Prim(av) else fault { return .Err(fault) }
+            const got2 = self.Prim(bv) else fault { return .Err(fault) }
+            const eq = self.LooseEquals(got, got2)
+            return .Ok(JsValueBoolean(eq if op == "==" else !eq))
+        }
+        if op == "in" {
+            const key = self.ToString(av)
+            if bv.Kind() == JsKind.Object {
+                var holds2 = !bv.Obj().Own(key).IsNull()
+                if !holds2 {
+                    var holds = !bv.Obj().Getter().IsNull()
+                    if holds {
+                        const got = bv.Obj().Getter().Call(key) else fault { return .Err(fault) }
+                        holds = !got.IsNull()
+                    }
+                    holds2 = holds
+                }
+                return .Ok(JsValueBoolean(holds2))
+            }
+            if bv.Kind() == JsKind.Array return .Ok(JsValueBoolean(numeric.ParseInt(key) < bv.Arr().Size()))
+            return .Ok(JsValueBoolean(false))
+        }
+        if op == "instanceof" return .Ok(JsValueBoolean(false))
+        const got = self.Prim(av) else fault { return .Err(fault) }
+        const a = got.Clone()
+        const got2 = self.Prim(bv) else fault { return .Err(fault) }
+        const b = got2.Clone()
+        if op == "+" {
+            if a.Kind() == JsKind.String || b.Kind() == JsKind.String return .Ok(JsValueStringValue(self.ToString(a) + self.ToString(b)))
+            if a.Kind() == JsKind.Array || b.Kind() == JsKind.Array {
+                const got3 = self.ArrayOp(op, a, b) else fault { return .Err(fault) }
+                return .Ok(got3.Clone())
+            }
+            return .Ok(JsValueNumber(self.ToNumber(a) + self.ToNumber(b)))
+        }
+        if op == "-" || op == "*" || op == "/" || op == "%" || op == "**" {
+            if a.Kind() == JsKind.Array || b.Kind() == JsKind.Array {
+                const got3 = self.ArrayOp(op, a, b) else fault { return .Err(fault) }
+                return .Ok(got3.Clone())
+            }
+            return .Ok(JsValueNumber(InterpreterArith(op, self.ToNumber(a), self.ToNumber(b))))
+        }
+        if op == "<" || op == ">" || op == "<=" || op == ">=" {
+            if a.Kind() == JsKind.String && b.Kind() == JsKind.String {
+                const c = strings.Compare(a.Str(), b.Str())
+                return .Ok(JsValueBoolean(c < 0 if op == "<" else (c > 0 if op == ">" else (c <= 0 if op == "<=" else c >= 0))))
+            }
+            const x = self.ToNumber(a)
+            const y = self.ToNumber(b)
+            if numeric.IsNaN(x) || numeric.IsNaN(y) return .Ok(JsValueBoolean(false))
+            return .Ok(JsValueBoolean(x < y if op == "<" else (x > y if op == ">" else (x <= y if op == "<=" else x >= y))))
+        }
+        if op == "&" {
+            return .Ok(JsValueNumber(f64.From(InterpreterToInt32(JsValueNumber(self.ToNumber(a))) & InterpreterToInt32(JsValueNumber(self.ToNumber(b))))))
+        }
+        if op == "|" {
+            return .Ok(JsValueNumber(f64.From(InterpreterToInt32(JsValueNumber(self.ToNumber(a))) | InterpreterToInt32(JsValueNumber(self.ToNumber(b))))))
+        }
+        if op == "^" {
+            return .Ok(JsValueNumber(f64.From(InterpreterToInt32(JsValueNumber(self.ToNumber(a))) ^ InterpreterToInt32(JsValueNumber(self.ToNumber(b))))))
+        }
+        if op == "<<" {
+            return .Ok(JsValueNumber(f64.From(values.ShlI32(InterpreterToInt32(JsValueNumber(self.ToNumber(a))), InterpreterToInt32(JsValueNumber(self.ToNumber(b))) & 31))))
+        }
+        if op == ">>" {
+            return .Ok(JsValueNumber(f64.From(InterpreterToInt32(JsValueNumber(self.ToNumber(a))) >> (InterpreterToInt32(JsValueNumber(self.ToNumber(b))) & 31))))
+        }
+        if op == ">>>" {
+            return .Ok(JsValueNumber(f64.From(values.UintOfI32(InterpreterToInt32(JsValueNumber(self.ToNumber(a)))) >> values.UintOfI32(InterpreterToInt32(JsValueNumber(self.ToNumber(b))) & 31))))
+        }
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Unknown operator " + op))
+    }
+
+    fn PrimForCompare(self, v JsValue) Result<JsValue, values.Fault> {
+        if v.Kind() == JsKind.Object && !v.Obj().ValueOf().IsNull() && !v.Obj().Host().IsNull() {
+            const got = self.Prim(v) else fault { return .Err(fault) }
+            const p = got.Clone()
+            if p.Kind() != JsKind.Array return .Ok(p)
+        }
+        return .Ok(v.Clone())
+    }
+
+    fn StrictEquals(self, a JsValue, b JsValue) bool {
+        if a.Kind() != b.Kind() return false
+        const subject = a.Kind()
+        if subject == JsKind.Undefined || subject == JsKind.Null return true
+        if subject == JsKind.Bool return a.B() == b.B()
+        if subject == JsKind.Number return a.Num() == b.Num()
+        if subject == JsKind.String return a.Str() == b.Str()
+        if subject == JsKind.Array return a.Arr().Same(b.Arr())
+        if subject == JsKind.Object {
+            return a.Obj().Same(b.Obj()) || !a.Obj().Host().IsNull() && a.Obj().Host().SameValue(b.Obj().Host())
+        }
+        if subject == JsKind.Function return a.Fn().Same(b.Fn())
+        return false
+    }
+
+    fn LooseEquals(self, a JsValue, b JsValue) bool {
+        if a.IsNullish() && b.IsNullish() return true
+        if a.IsNullish() || b.IsNullish() return false
+        if a.Kind() == b.Kind() return self.StrictEquals(a, b)
+        if (a.Kind() == JsKind.Number || a.Kind() == JsKind.String || a.Kind() == JsKind.Bool) && (b.Kind() == JsKind.Number || b.Kind() == JsKind.String || b.Kind() == JsKind.Bool) return self.ToNumber(a) == self.ToNumber(b)
+        if a.Kind() == JsKind.Array && b.Kind() != JsKind.Object return self.ToString(a) == self.ToString(b)
+        if b.Kind() == JsKind.Array && a.Kind() != JsKind.Object return self.ToString(a) == self.ToString(b)
+        return false
+    }
+
+    fn Truthy(self, v JsValue) bool {
+        const subject = v.Kind()
+        if subject == JsKind.Undefined || subject == JsKind.Null return false
+        if subject == JsKind.Bool return v.B()
+        if subject == JsKind.Number return v.Num() != 0.0 && !numeric.IsNaN(v.Num())
+        if subject == JsKind.String return v.Str() != ""
+        return true
+    }
+
+    fn ToNumber(self, v JsValue) f64 {
+        const subject = v.Kind()
+        match subject {
+            Number: {
+                return v.Num()
+            }
+            Bool: {
+                return 1.0 if v.B() else 0.0
+            }
+            Null: {
+                return 0.0
+            }
+            String: {
+                const s = cells.Strip(v.Str())
+                if s == "" return 0.0
+                var d = 0.0
+                if values.TryReal(s, &d) return d
+                if strings.StartsWith(s, "0x") {
+                    var n i64 = 0
+                    for i in range(2, cells.Length(s), 1) {
+                        const x = values.HexDigitValue(values.UintOfI8(values.SmallOfU8(cells.ByteAt(s, i))))
+                        if x < 0 return values.Gap()
+                        n = values.AddI64(values.MulI64(n, 16), i64.From(x))
+                    }
+                    return values.RealOfI64(n)
+                }
+                if s == "Infinity" return numeric.Infinity()
+                if s == "-Infinity" return -numeric.Infinity()
+                return values.Gap()
+            }
+            Array: {
+                if v.Arr().Size() == 0 return 0.0
+                if v.Arr().Size() == 1 return self.ToNumber(v.Arr().At(0))
+                return values.Gap()
+            }
+            Object: {
+                if !v.Obj().ValueOf().IsNull() {
+                    var failure Option<values.Fault> = .None
+                    while true {
+                        const got = v.Obj().ValueOf().Call() else fault {
+                            failure = .Some(fault)
+                            break
+                        }
+                        return self.ToNumber(got)
+                    }
+                    match failure {
+                        Some(raised): {
+                            if raised.Matches("Singularity.Apps.Keyframe.ExprError") {
+                                const e = raised.Clone()
+                                return values.Gap()
+                            } else {
+                            }
+                        }
+                        None: {}
+                    }
+                }
+                return values.Gap()
+            }
+            _: {
+                return values.Gap()
+            }
+        }
+    }
+
+    fn ToString(self, v JsValue) String {
+        const subject = v.Kind()
+        match subject {
+            Undefined: {
+                return "undefined"
+            }
+            Null: {
+                return "null"
+            }
+            Bool: {
+                return "true" if v.B() else "false"
+            }
+            Number: {
+                return InterpreterNumberToString(v.Num())
+            }
+            String: {
+                return v.Str()
+            }
+            Array: {
+                const parts = values.TextsFilled(v.Arr().Size(), "")
+                var i = 0
+                while i < v.Arr().Size() {
+                    parts.Set(i, "" if v.Arr().At(i).IsNullish() else self.ToString(v.Arr().At(i)))
+                    i += 1
+                }
+                return cells.Join(",", parts)
+            }
+            Function: {
+                return "function " + v.Fn().Name() + "() { [code] }"
+            }
+            _: {
+                if !v.Obj().ValueOf().IsNull() {
+                    var failure Option<values.Fault> = .None
+                    while true {
+                        const got = v.Obj().ValueOf().Call() else fault {
+                            failure = .Some(fault)
+                            break
+                        }
+                        return self.ToString(got)
+                    }
+                    match failure {
+                        Some(raised): {
+                            if raised.Matches("Singularity.Apps.Keyframe.ExprError") {
+                                const e = raised.Clone()
+                                return "[object Object]"
+                            } else {
+                            }
+                        }
+                        None: {}
+                    }
+                }
+                return "[object " + v.Obj().ClassName() + "]"
+            }
+        }
+    }
+
+    fn GetIndex(self, o JsValue, k JsValue) Result<JsValue, values.Fault> {
+        if o.Kind() == JsKind.Array && k.Kind() == JsKind.Number {
+            const i = values.IntOfF64(k.Num())
+            return .Ok(o.Arr().At(i) if i >= 0 && i < o.Arr().Size() else JsValueUndefined())
+        }
+        if o.Kind() == JsKind.String && k.Kind() == JsKind.Number {
+            const i = values.IntOfF64(k.Num())
+            if i < 0 || i >= cells.CharCount(o.Str()) return .Ok(JsValueUndefined())
+            return .Ok(JsValueStringValue(cells.CharText(cells.CharAt(o.Str(), cells.CharOffset(o.Str(), i)))))
+        }
+        if o.Kind() == JsKind.Object && k.Kind() == JsKind.Number && !o.Obj().ValueOf().IsNull() && o.Obj().Own(self.ToString(k)).IsNull() {
+            const got = self.Prim(o) else fault { return .Err(fault) }
+            const pv = got.Clone()
+            if pv.Kind() == JsKind.Array {
+                const got2 = self.GetIndex(pv, k) else fault { return .Err(fault) }
+                return .Ok(got2.Clone())
+            }
+        }
+        const got = self.GetMember(o, self.ToString(k)) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+
+    fn GetMember(self, o JsValue, name String) Result<JsValue, values.Fault> {
+        const subject = o.Kind()
+        if subject == JsKind.Undefined || subject == JsKind.Null {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Cannot read property '" + name + "' of " + ("null" if o.Kind() == JsKind.Null else "undefined")))
+        }
+        if subject == JsKind.Object {
+            const ownValue = o.Obj().Own(name)
+            if !ownValue.IsNull() return .Ok(ownValue)
+            if !o.Obj().Getter().IsNull() {
+                const got = o.Obj().Getter().Call(name) else fault { return .Err(fault) }
+                const g = got.Clone()
+                if !g.IsNull() return .Ok(g)
+            }
+            if !o.Obj().ValueOf().IsNull() {
+                const got = self.Prim(o) else fault { return .Err(fault) }
+                const pv = got.Clone()
+                if pv.Kind() != JsKind.Object {
+                    const got2 = self.GetMember(pv, name) else fault { return .Err(fault) }
+                    return .Ok(got2.Clone())
+                }
+            }
+            if name == "hasOwnProperty" {
+                const oo = o.Obj()
+                const oo2 = oo.Clone()
+                return .Ok(JsValueNative("hasOwnProperty", NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($oo2) {
+                    .Ok(JsValueBoolean(args.Size() > 0 && !oo2.Own(it.ToString(args.At(0))).IsNull()))
+                })))
+            }
+            if name == "toString" {
+                return .Ok(JsValueNative("toString", NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+                    .Ok(JsValueStringValue(it.ToString(selfValue)))
+                })))
+            }
+            return .Ok(JsValueUndefined())
+        }
+        if subject == JsKind.Function {
+            const st = o.Fn().Statics().Own(name)
+            if !st.IsNull() return .Ok(st)
+            if name == "name" return .Ok(JsValueStringValue(o.Fn().Name()))
+            if name == "length" return .Ok(JsValueNumber(f64.From(o.Fn().Params().Size())))
+            if name == "call" {
+                const target = o.Clone()
+                const target2 = target.Clone()
+                return .Ok(JsValueNative("call", NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($target2) {
+                    var rest = cells.Handles<JsValue>()
+                    for i in range(1, args.Size(), 1) {
+                        rest.Add(args.At(i))
+                    }
+                    const got = it.Call(target2, args.At(0) if args.Size() > 0 else JsValueUndefined(), rest) else fault { return .Err(fault) }
+                    return .Ok(got.Clone())
+                })))
+            }
+            if name == "apply" {
+                const target = o.Clone()
+                const target2 = target.Clone()
+                return .Ok(JsValueNative("apply", NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($target2) {
+                    var rest = cells.Handles<JsValue>()
+                    if args.Size() > 1 && args.At(1).Kind() == JsKind.Array {
+                        for x in args.At(1).Arr().Items() {
+                            rest.Add(x.Clone())
+                        }
+                    }
+                    const got = it.Call(target2, args.At(0) if args.Size() > 0 else JsValueUndefined(), rest) else fault { return .Err(fault) }
+                    return .Ok(got.Clone())
+                })))
+            }
+            if name == "bind" {
+                const target = o.Clone()
+                const target3 = target.Clone()
+                return .Ok(JsValueNative("bind", NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($target3) {
+                    const nf = NewJsFunction()
+                    const boundSelf = args.At(0) if args.Size() > 0 else JsValueUndefined()
+                    const target2 = target3.Clone()
+                    const boundSelf2 = boundSelf.Clone()
+                    nf.SetNative(NewJsNative(fn(it2 Interpreter, s2 JsValue, a2 cells.List<JsValue>) Result<JsValue, values.Fault> capture($target2, $boundSelf2) {
+                        const got = it2.Call(target2, boundSelf2, a2) else fault { return .Err(fault) }
+                        .Ok(got.Clone())
+                    }))
+                    return .Ok(JsValueFunction(nf))
+                })))
+            }
+            return .Ok(JsValueUndefined())
+        }
+        const got = PrimitiveMember(self, o, name) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+
+    fn SetMember(self, o JsValue, name String, v JsValue) Result<bool, values.Fault> {
+        if o.Kind() == JsKind.Object {
+            var holds = !o.Obj().Setter().IsNull()
+            if holds {
+                const got = o.Obj().Setter().Call(name, v) else fault { return .Err(fault) }
+                holds = got
+            }
+            if holds return .Ok(true)
+            o.Obj().Put(name, v)
+            return .Ok(true)
+        }
+        if o.Kind() == JsKind.Function {
+            o.Fn().Statics().Put(name, v)
+            return .Ok(true)
+        }
+        if o.Kind() == JsKind.Array && name == "length" {
+            const n = values.IntOfF64(self.ToNumber(v))
+            while o.Arr().Size() > n {
+                discard o.Arr().RemoveAt(o.Arr().Size() - 1)
+            }
+            while o.Arr().Size() < n {
+                o.Arr().Add(JsValueUndefined())
+            }
+            return .Ok(true)
+        }
+        if o.Kind() == JsKind.Array {
+            const i = numeric.ParseInt(name)
+            if format.I32(i) == name && i >= 0 && i < 1000000 {
+                while o.Arr().Size() <= i {
+                    o.Arr().Add(JsValueUndefined())
+                }
+                o.Arr().Set(i, v.Clone())
+                return .Ok(true)
+            }
+        }
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Cannot set property '" + name + "' on this value"))
+    }
+
+    fn ToDoubles(self, v JsValue) Result<samples.Doubles, values.Fault> {
+        const got = self.Prim(v) else fault { return .Err(fault) }
+        const p = got.Clone()
+        if p.Kind() == JsKind.Number || p.Kind() == JsKind.Bool return .Ok(samples.DoublesOf([self.ToNumber(p)]))
+        if p.Kind() == JsKind.Array {
+            const r = samples.NewDoubles(p.Arr().Size())
+            var i = 0
+            while i < p.Arr().Size() {
+                const got2 = self.Prim(p.Arr().At(i)) else fault { return .Err(fault) }
+                const e = got2.Clone()
+                if e.Kind() == JsKind.Array {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Nested arrays cannot be used as a value"))
+                }
+                r.Set(i, self.ToNumber(e))
+                i += 1
+            }
+            return .Ok(r.Copy())
+        }
+        if p.Kind() == JsKind.String {
+            const d = self.ToNumber(p)
+            if !numeric.IsNaN(d) return .Ok(samples.DoublesOf([d]))
+        }
+        return .Ok(samples.NoDoubles())
+    }
+
+    fn NextRandom(self) u32 {
+        self.SetRandomState(self.RandomState() ^ values.ShlU32(self.RandomState(), 13))
+        self.SetRandomState(self.RandomState() ^ (self.RandomState() >> 17))
+        self.SetRandomState(self.RandomState() ^ values.ShlU32(self.RandomState(), 5))
+        return self.RandomState()
+    }
+
+    fn Random01(self) f64 {
+        return f64.From(self.NextRandom() & 0xffffff) / 16777216.0
+    }
+}
+
+fn NoInterpreter() Interpreter { Interpreter { cell = cells.NullCell<interpreterData>() } }
+
+fn interpreterFields() interpreterData {
+
+    interpreterData {
+        globals = NewEnv(NoEnv())
+        stepLimit = 2000000
+        depthLimit = 200
+        steps = 0
+        depth = 0
+        lastValue = JsValueUndefined()
+        fallback = NoJsFallback()
+        retValue = JsValueUndefined()
+        fnDepth = 0
+        cache = cells.TextMap<KeyframeNode>(fn(value KeyframeNode) KeyframeNode { value.Clone() })
+        cacheErrors = cells.TextTable()
+        prototypesString = cells.TextMap<JsValue>(fn(value JsValue) JsValue { value.Clone() })
+        randomState = 12345
+    }
+}
+
+fn freshInterpreter() Interpreter {
+
+    Interpreter { cell = cells.NewCell(interpreterFields()) }
+}
+
+fn NewInterpreter() Interpreter {
+    const made = freshInterpreter()
+    BuiltinsInstall(made)
+    made
+}
+
+fn InterpreterTypeOf(v JsValue) String {
+    const subject = v.Kind()
+    match subject {
+        Undefined: {
+            return "undefined"
+        }
+        Null: {
+            return "object"
+        }
+        Bool: {
+            return "boolean"
+        }
+        Number: {
+            return "number"
+        }
+        String: {
+            return "string"
+        }
+        Function: {
+            return "function"
+        }
+        Object: {
+            return "function" if !v.Obj().Call().IsNull() else "object"
+        }
+        _: {
+            return "object"
+        }
+    }
+}
+
+fn InterpreterToInt32(v JsValue) i32 {
+    const d = v.Num() if v.Kind() == JsKind.Number else 0.0
+    if numeric.IsNaN(d) || values.InfinitySign(d) != 0 return 0
+    return values.IntOfI64(values.LongOfF64(d))
+}
+
+fn InterpreterArith(op String, x f64, y f64) f64 {
+    if op == "+" return x + y
+    if op == "-" return x - y
+    if op == "*" return x * y
+    if op == "/" return x / y
+    if op == "%" {
+        return values.Gap() if y == 0.0 else numeric.Mod(x, y)
+    }
+    if op == "**" return numeric.Pow(x, y)
+    return values.Gap()
+}
+
+fn InterpreterNumberToString(d f64) String {
+    if numeric.IsNaN(d) return "NaN"
+    if values.InfinitySign(d) > 0 return "Infinity"
+    if values.InfinitySign(d) < 0 return "-Infinity"
+    if d == 0.0 return "0"
+    if d == numeric.Floor(d) && numeric.Abs(d) < 1e21 return values.Fixed(d, 0)
+    for prec in range(1, 17 + 1, 1) {
+        const s = SystemGeneral(d, prec)
+        if values.ParseReal(s) == d return strings.Copy(s)
+    }
+    return values.General(d, 17)
+}
+
+struct math1Data {
+    run fn(f64) f64
+}
+
+struct Math1 implements cells.Handle<Math1> {
+    cell cells.Cell<math1Data>
+
+    fn Clone(self) Math1 { Math1 { cell = self.cell.Clone() } }
+
+    fn Same(self, other Math1) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, x f64) f64 { cells.Read(self.cell, fn(data math1Data) f64 capture(x) { runMath1(data.run, x) }) }
+}
+
+fn NoMath1() Math1 { Math1 { cell = cells.NullCell<math1Data>() } }
+
+fn NewMath1($run fn(f64) f64) Math1 { Math1 { cell = cells.NewCell<math1Data>(math1Data { run = run }) } }
+
+fn runMath1(call fn(f64) f64, x f64) f64 { call(x) }
+
+fn ArgNum(it Interpreter, args cells.List<JsValue>, i i32, fallback f64) f64 {
+    if i >= args.Size() || args.At(i).Kind() == JsKind.Undefined return fallback
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = it.Prim(args.At(i)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        return it.ToNumber(got)
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("Singularity.Apps.Keyframe.ExprError") {
+                const e = raised.Clone()
+                return values.Gap()
+            } else {
+            }
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn Fn1(name String, f Math1) JsValue {
+    const f2 = f.Clone()
+    return JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($f2) {
+        .Ok(JsValueNumber(f2.Call(ArgNum(it, args, 0, values.Gap()))))
+    }))
+}
+
+fn BuiltinsInstall(it Interpreter) void {
+    const g = it.Globals()
+    const math = NewJsObject()
+    math.SetClassName("Math")
+    math.Put("PI", JsValueNumber(numeric.Pi()))
+    math.Put("E", JsValueNumber(2.718281828459045))
+    math.Put("LN2", JsValueNumber(0.6931471805599453))
+    math.Put("LN10", JsValueNumber(2.302585092994046))
+    math.Put("SQRT2", JsValueNumber(1.4142135623730951))
+    math.Put("SQRT1_2", JsValueNumber(numeric.Sqrt(0.5)))
+    math.Put("LOG2E", JsValueNumber(1.0 / 0.6931471805599453))
+    math.Put("LOG10E", JsValueNumber(1.0 / 2.302585092994046))
+    math.Put("abs", Fn1("abs", NewMath1(fn(x f64) f64 {
+        numeric.Abs(x)
+    })))
+    math.Put("sin", Fn1("sin", NewMath1(fn(x f64) f64 {
+        numeric.Sin(x)
+    })))
+    math.Put("cos", Fn1("cos", NewMath1(fn(x f64) f64 {
+        numeric.Cos(x)
+    })))
+    math.Put("tan", Fn1("tan", NewMath1(fn(x f64) f64 {
+        numeric.Tan(x)
+    })))
+    math.Put("asin", Fn1("asin", NewMath1(fn(x f64) f64 {
+        numeric.Asin(x)
+    })))
+    math.Put("acos", Fn1("acos", NewMath1(fn(x f64) f64 {
+        numeric.Acos(x)
+    })))
+    math.Put("atan", Fn1("atan", NewMath1(fn(x f64) f64 {
+        numeric.Atan(x)
+    })))
+    math.Put("sinh", Fn1("sinh", NewMath1(fn(x f64) f64 {
+        platform.Sinh(x)
+    })))
+    math.Put("cosh", Fn1("cosh", NewMath1(fn(x f64) f64 {
+        platform.Cosh(x)
+    })))
+    math.Put("tanh", Fn1("tanh", NewMath1(fn(x f64) f64 {
+        numeric.Tanh(x)
+    })))
+    math.Put("sqrt", Fn1("sqrt", NewMath1(fn(x f64) f64 {
+        numeric.Sqrt(x)
+    })))
+    math.Put("cbrt", Fn1("cbrt", NewMath1(fn(x f64) f64 {
+        numeric.Cbrt(x)
+    })))
+    math.Put("exp", Fn1("exp", NewMath1(fn(x f64) f64 {
+        numeric.Exp(x)
+    })))
+    math.Put("log", Fn1("log", NewMath1(fn(x f64) f64 {
+        numeric.Log(x)
+    })))
+    math.Put("log2", Fn1("log2", NewMath1(fn(x f64) f64 {
+        numeric.Log2(x)
+    })))
+    math.Put("log10", Fn1("log10", NewMath1(fn(x f64) f64 {
+        numeric.Log10(x)
+    })))
+    math.Put("floor", Fn1("floor", NewMath1(fn(x f64) f64 {
+        numeric.Floor(x)
+    })))
+    math.Put("ceil", Fn1("ceil", NewMath1(fn(x f64) f64 {
+        numeric.Ceil(x)
+    })))
+    math.Put("round", Fn1("round", NewMath1(fn(x f64) f64 {
+        numeric.Floor(x + 0.5)
+    })))
+    math.Put("trunc", Fn1("trunc", NewMath1(fn(x f64) f64 {
+        numeric.Ceil(x) if x < 0.0 else numeric.Floor(x)
+    })))
+    math.Put("sign", Fn1("sign", NewMath1(fn(x f64) f64 {
+        1.0 if x > 0.0 else (-1.0 if x < 0.0 else x)
+    })))
+    math.Put("atan2", JsValueNative("atan2", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        .Ok(JsValueNumber(numeric.Atan2(ArgNum(it2, args, 0, values.Gap()), ArgNum(it2, args, 1, values.Gap()))))
+    })))
+    math.Put("pow", JsValueNative("pow", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        .Ok(JsValueNumber(numeric.Pow(ArgNum(it2, args, 0, values.Gap()), ArgNum(it2, args, 1, values.Gap()))))
+    })))
+    math.Put("hypot", JsValueNative("hypot", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        var sum = 0.0
+        for i in range(0, args.Size(), 1) {
+            sum += numeric.Pow(ArgNum(it2, args, i, values.Gap()), 2.0)
+        }
+        return .Ok(JsValueNumber(numeric.Sqrt(sum)))
+    })))
+    math.Put("min", JsValueNative("min", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        var r = numeric.Infinity()
+        for i in range(0, args.Size(), 1) {
+            r = numeric.Min(r, ArgNum(it2, args, i, values.Gap()))
+        }
+        return .Ok(JsValueNumber(r))
+    })))
+    math.Put("max", JsValueNative("max", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        var r = -numeric.Infinity()
+        for i in range(0, args.Size(), 1) {
+            r = numeric.Max(r, ArgNum(it2, args, i, values.Gap()))
+        }
+        return .Ok(JsValueNumber(r))
+    })))
+    math.Put("random", JsValueNative("random", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        .Ok(JsValueNumber(it2.Random01()))
+    })))
+    g.Define("Math", JsValueObject(math))
+    g.Define("NaN", JsValueNumber(values.Gap()))
+    g.Define("Infinity", JsValueNumber(numeric.Infinity()))
+    g.Define("parseFloat", JsValueNative("parseFloat", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const str = cells.Strip(it2.ToString(args.At(0))) if args.Size() > 0 else ""
+        var end = 0
+        while end < cells.Length(str) && (cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(str, end)))) || cells.ByteAt(str, end) == 46 || cells.ByteAt(str, end) == 45 || cells.ByteAt(str, end) == 43 || cells.ByteAt(str, end) == 101 || cells.ByteAt(str, end) == 69) {
+            end += 1
+        }
+        var d = values.Gap()
+        if end > 0 && !values.TryReal(cells.Substring(str, 0, end), &d) {
+            d = values.Gap()
+        }
+        return .Ok(JsValueNumber(d if end > 0 else values.Gap()))
+    })))
+    g.Define("parseInt", JsValueNative("parseInt", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const str = cells.Strip(it2.ToString(args.At(0))) if args.Size() > 0 else ""
+        var radix = values.IntOfF64(ArgNum(it2, args, 1, 10.0))
+        if radix == 0 {
+            radix = 10
+        }
+        var neg = false
+        var i = 0
+        if i < cells.Length(str) && (cells.ByteAt(str, i) == 45 || cells.ByteAt(str, i) == 43) {
+            neg = cells.ByteAt(str, i) == 45
+            i += 1
+        }
+        if radix == 16 && strings.StartsWith(values.Down(cells.Substring(str, i, -1)), "0x") {
+            i += 2
+        }
+        var n = 0.0
+        var digits = 0
+        while i < cells.Length(str) {
+            const dv = values.IntOfU32(values.UintOfI32(i32.From(values.SmallOfU8(cells.ByteAt(str, i))) - 48) if cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(str, i)))) else (values.AddU32(values.SubU32(values.LowerChar(values.UintOfI8(values.SmallOfU8(cells.ByteAt(str, i)))), 97), 10) if cells.IsLetter(values.UintOfI8(values.SmallOfU8(cells.ByteAt(str, i)))) else 99))
+            if dv >= radix break
+            n = n * f64.From(radix) + f64.From(dv)
+            digits += 1
+            i += 1
+        }
+        return .Ok(JsValueNumber(values.Gap() if digits == 0 else (-n if neg else n)))
+    })))
+    g.Define("isNaN", JsValueNative("isNaN", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        .Ok(JsValueBoolean(numeric.IsNaN(ArgNum(it2, args, 0, values.Gap()))))
+    })))
+    g.Define("isFinite", JsValueNative("isFinite", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const d = ArgNum(it2, args, 0, values.Gap())
+        return .Ok(JsValueBoolean(!numeric.IsNaN(d) && values.InfinitySign(d) == 0))
+    })))
+    g.Define("Number", JsValueNative("Number", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        var chosen f64 = 0.0
+        if args.Size() > 0 {
+            const got = it2.Prim(args.At(0)) else fault { return .Err(fault) }
+            chosen = it2.ToNumber(got)
+        } else {
+            chosen = 0.0
+        }
+        .Ok(JsValueNumber(chosen))
+    })))
+    g.Define("String", JsValueNative("String", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        .Ok(JsValueStringValue(it2.ToString(args.At(0)) if args.Size() > 0 else ""))
+    })))
+    g.Define("Boolean", JsValueNative("Boolean", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        .Ok(JsValueBoolean(args.Size() > 0 && it2.Truthy(args.At(0))))
+    })))
+    const arrayCtor = JsValueNative("Array", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const l = cells.Handles<JsValue>()
+        for a in args.Items() {
+            l.Add(a.Clone())
+        }
+        return .Ok(JsValueArray(l))
+    }))
+    arrayCtor.Fn().Statics().Put("isArray", JsValueNative("isArray", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        .Ok(JsValueBoolean(args.Size() > 0 && args.At(0).Kind() == JsKind.Array))
+    })))
+    arrayCtor.Fn().Statics().Put("from", JsValueNative("from", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const l = cells.Handles<JsValue>()
+        if args.Size() > 0 && args.At(0).Kind() == JsKind.Array {
+            l.AddAll(args.At(0).Arr())
+        } else {
+            if args.Size() > 0 && args.At(0).Kind() == JsKind.String {
+                var idx = 0
+                var ch u32 = 0
+                while cells.NextChar(args.At(0).Str(), &idx, &ch) {
+                    l.Add(JsValueStringValue(cells.CharText(ch)))
+                }
+            }
+        }
+        return .Ok(JsValueArray(l))
+    })))
+    g.Define("Array", arrayCtor)
+    const objectCtor = JsValueNative("Object", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        .Ok(JsValueObject(NewJsObject()))
+    }))
+    objectCtor.Fn().Statics().Put("keys", JsValueNative("keys", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const l = cells.Handles<JsValue>()
+        if args.Size() > 0 && args.At(0).Kind() == JsKind.Object {
+            for k in args.At(0).Obj().Order().Items() {
+                l.Add(JsValueStringValue(k))
+            }
+        }
+        if args.Size() > 0 && args.At(0).Kind() == JsKind.Array {
+            var i = 0
+            while i < args.At(0).Arr().Size() {
+                l.Add(JsValueStringValue(format.I32(i)))
+                i += 1
+            }
+        }
+        return .Ok(JsValueArray(l))
+    })))
+    objectCtor.Fn().Statics().Put("values", JsValueNative("values", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const l = cells.Handles<JsValue>()
+        if args.Size() > 0 && args.At(0).Kind() == JsKind.Object {
+            for k in args.At(0).Obj().Order().Items() {
+                l.Add(values.ValueOr<JsValue>(args.At(0).Obj().Props().Get(k), NoJsValue()))
+            }
+        }
+        return .Ok(JsValueArray(l))
+    })))
+    objectCtor.Fn().Statics().Put("assign", JsValueNative("assign", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        if args.Size() == 0 || args.At(0).Kind() != JsKind.Object {
+            return .Ok(args.At(0) if args.Size() > 0 else JsValueUndefined())
+        }
+        for i in range(1, args.Size(), 1) {
+            if args.At(i).Kind() == JsKind.Object {
+                for k in args.At(i).Obj().Order().Items() {
+                    args.At(0).Obj().Put(k, values.ValueOr<JsValue>(args.At(i).Obj().Props().Get(k), NoJsValue()))
+                }
+            }
+        }
+        return .Ok(args.At(0))
+    })))
+    g.Define("Object", objectCtor)
+    const jsonValue = NewJsObject()
+    jsonValue.Put("stringify", JsValueNative("stringify", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        var chosen String = ""
+        if args.Size() > 0 {
+            const got = Stringify(it2, args.At(0)) else fault { return .Err(fault) }
+            chosen = strings.Copy(got)
+        } else {
+            chosen = "undefined"
+        }
+        .Ok(JsValueStringValue(chosen))
+    })))
+    g.Define("JSON", JsValueObject(jsonValue))
+}
+
+fn Stringify(it Interpreter, v JsValue) Result<String, values.Fault> {
+    const got = it.Prim(v) else fault { return .Err(fault) }
+    const p = got.Clone()
+    const subject = p.Kind()
+    if subject == JsKind.String {
+        return .Ok("\"" + values.Replaced(values.Replaced(values.Replaced(p.Str(), "\\", "\\\\"), "\"", "\\\""), "\n", "\\n") + "\"")
+    }
+    if subject == JsKind.Array {
+        const parts = values.TextsFilled(p.Arr().Size(), "")
+        for i in range(0, p.Arr().Size(), 1) {
+            const got2 = Stringify(it, p.Arr().At(i)) else fault { return .Err(fault) }
+            parts.Set(i, strings.Copy(got2))
+        }
+        return .Ok("[" + cells.Join(",", parts) + "]")
+    }
+    if subject == JsKind.Object {
+        const sb = cells.NewWriterWith("{")
+        var first = true
+        for k in p.Obj().Order().Items() {
+            if !first {
+                sb.Append(",")
+            }
+            first = false
+            const got2 = Stringify(it, values.ValueOr<JsValue>(p.Obj().Props().Get(k), NoJsValue())) else fault { return .Err(fault) }
+            sb.Append("\"" + k + "\":" + got2)
+        }
+        sb.Append("}")
+        return .Ok(sb.Text())
+    }
+    if subject == JsKind.Undefined || subject == JsKind.Function return .Ok("null")
+    return .Ok(it.ToString(p))
+}
+
+fn CompareValues(it Interpreter, a JsValue, b JsValue, cmp JsValue) Result<i32, values.Fault> {
+    if !cmp.IsNull() && cmp.IsCallable() {
+        const items = cells.Handles<JsValue>()
+        items.Add(a.Clone())
+        items.Add(b.Clone())
+        const got = it.Call(cmp, JsValueUndefined(), items) else fault { return .Err(fault) }
+        const r = it.ToNumber(got)
+        return .Ok(-1 if r < 0.0 else (1 if r > 0.0 else 0))
+    }
+    return .Ok(strings.Compare(it.ToString(a), it.ToString(b)))
+}
+
+fn SortList(it Interpreter, l cells.List<JsValue>, cmp JsValue) Result<bool, values.Fault> {
+    for i in range(1, l.Size(), 1) {
+        const x = l.At(i)
+        var j = i - 1
+        while true {
+            var holds = j >= 0
+            if holds {
+                const got = CompareValues(it, l.At(j), x, cmp) else fault { return .Err(fault) }
+                holds = got > 0
+            }
+            if !holds break
+            l.Set(j + 1, l.At(j))
+            j -= 1
+        }
+        l.Set(j + 1, x.Clone())
+    }
+    .Ok(true)
+}
+
+fn NormIndex(d f64, len i32, fallback i32) i32 {
+    if numeric.IsNaN(d) return fallback
+    var i = values.IntOfF64(d)
+    if i < 0 {
+        i = numeric.MaxInt(0, len + i)
+    }
+    return numeric.MinInt(i, len)
+}
+
+fn PrimitiveMember(it Interpreter, o JsValue, name String) Result<JsValue, values.Fault> {
+    if o.Kind() == JsKind.Array {
+        const got = ArrayMember(it, o, name) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if o.Kind() == JsKind.String {
+        const got = StringMember(it, o, name) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if o.Kind() == JsKind.Number {
+        const n = o.Num()
+        if name == "toFixed" {
+            return .Ok(JsValueNative("toFixed", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture(n) {
+                const digits = values.IntOfF64(ArgNum(it2, args, 0, 0.0))
+                return .Ok(JsValueStringValue(Fixed(n, numeric.ClampInt(digits, 0, 20))))
+            })))
+        }
+        if name == "toString" {
+            return .Ok(JsValueNative("toString", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture(n) {
+                const radix = values.IntOfF64(ArgNum(it2, args, 0, 10.0))
+                if radix == 10 || radix < 2 || radix > 36 return .Ok(JsValueStringValue(InterpreterNumberToString(n)))
+                var v = values.LongOfF64(n)
+                const neg = v < 0
+                if neg {
+                    v = -v
+                }
+                const sb = cells.NewWriter()
+                while true {
+                    const dgt = values.IntOfI64(v % i64.From(radix))
+                    sb.Prepend(cells.CharText(values.UintOfI8(values.SmallOfU8(values.ByteOfI32(48 + dgt if dgt < 10 else 97 + dgt - 10)))))
+                    v = v / i64.From(radix)
+                    if !(v > 0) break
+                }
+                if neg {
+                    sb.Prepend(cells.CharText(45))
+                }
+                return .Ok(JsValueStringValue(sb.Text()))
+            })))
+        }
+        if name == "toPrecision" {
+            return .Ok(JsValueNative("toPrecision", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture(n) {
+                .Ok(JsValueStringValue(SystemGeneral(n, numeric.ClampInt(values.IntOfF64(ArgNum(it2, args, 0, 6.0)), 1, 21))))
+            })))
+        }
+        return .Ok(JsValueUndefined())
+    }
+    if o.Kind() == JsKind.Bool && name == "toString" {
+        const bv = o.B()
+        return .Ok(JsValueNative("toString", NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture(bv) {
+            .Ok(JsValueStringValue("true" if bv else "false"))
+        })))
+    }
+    return .Ok(JsValueUndefined())
+}
+
+fn StringMember(it Interpreter, o JsValue, name String) Result<JsValue, values.Fault> {
+    const s = o.Str()
+    if name == "length" return .Ok(JsValueNumber(f64.From(cells.CharCount(s))))
+    if name == "toUpperCase" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            .Ok(JsValueStringValue(values.Up(s2)))
+        })))
+    }
+    if name == "toLowerCase" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            .Ok(JsValueStringValue(values.Down(s2)))
+        })))
+    }
+    if name == "trim" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            .Ok(JsValueStringValue(cells.Strip(s2)))
+        })))
+    }
+    if name == "charAt" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            const i = values.IntOfF64(ArgNum(it2, args, 0, 0.0))
+            if i < 0 || i >= cells.CharCount(s2) return .Ok(JsValueStringValue(""))
+            return .Ok(JsValueStringValue(cells.CharText(cells.CharAt(s2, cells.CharOffset(s2, i)))))
+        })))
+    }
+    if name == "charCodeAt" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            const i = values.IntOfF64(ArgNum(it2, args, 0, 0.0))
+            if i < 0 || i >= cells.CharCount(s2) return .Ok(JsValueNumber(values.Gap()))
+            return .Ok(JsValueNumber(f64.From(cells.CharAt(s2, cells.CharOffset(s2, i)))))
+        })))
+    }
+    if name == "indexOf" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            const needle = it2.ToString(args.At(0)) if args.Size() > 0 else "undefined"
+            const b = cells.IndexOf(s2, needle, 0)
+            return .Ok(JsValueNumber(-1.0 if b < 0 else f64.From(cells.CharCount(cells.Substring(s2, 0, b)))))
+        })))
+    }
+    if name == "lastIndexOf" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            const needle = it2.ToString(args.At(0)) if args.Size() > 0 else "undefined"
+            const b = values.LastIndexOf(s2, needle, 0)
+            return .Ok(JsValueNumber(-1.0 if b < 0 else f64.From(cells.CharCount(cells.Substring(s2, 0, b)))))
+        })))
+    }
+    if name == "includes" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            .Ok(JsValueBoolean(args.Size() > 0 && strings.Contains(s2, it2.ToString(args.At(0)))))
+        })))
+    }
+    if name == "startsWith" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            .Ok(JsValueBoolean(args.Size() > 0 && strings.StartsWith(s2, it2.ToString(args.At(0)))))
+        })))
+    }
+    if name == "endsWith" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            .Ok(JsValueBoolean(args.Size() > 0 && strings.EndsWith(s2, it2.ToString(args.At(0)))))
+        })))
+    }
+    if name == "slice" || name == "substring" || name == "substr" {
+        const which = strings.Copy(name)
+        const s2 = strings.Copy(s)
+        const which2 = strings.Copy(which)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2, $which2) {
+            const len = cells.CharCount(s2)
+            var a = 0
+            var b = 0
+            if which2 == "substr" {
+                a = NormIndex(ArgNum(it2, args, 0, 0.0), len, 0)
+                b = numeric.MinInt(len, a + values.IntOfF64(ArgNum(it2, args, 1, f64.From(len))))
+            } else {
+                if which2 == "slice" {
+                    a = NormIndex(ArgNum(it2, args, 0, 0.0), len, 0)
+                    b = NormIndex(ArgNum(it2, args, 1, f64.From(len)), len, len)
+                } else {
+                    a = numeric.ClampInt(values.IntOfF64(ArgNum(it2, args, 0, 0.0)), 0, len)
+                    b = numeric.ClampInt(values.IntOfF64(ArgNum(it2, args, 1, f64.From(len))), 0, len)
+                    if a > b {
+                        const t = a
+                        a = b
+                        b = t
+                    }
+                }
+            }
+            if b <= a return .Ok(JsValueStringValue(""))
+            const ba = cells.CharOffset(s2, a)
+            const bb = cells.CharOffset(s2, b)
+            return .Ok(JsValueStringValue(cells.Substring(s2, ba, bb - ba)))
+        })))
+    }
+    if name == "split" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            const l = cells.Handles<JsValue>()
+            if args.Size() == 0 || args.At(0).Kind() == JsKind.Undefined {
+                l.Add(JsValueStringValue(s2))
+            } else {
+                const sep = it2.ToString(args.At(0))
+                if sep == "" {
+                    var idx = 0
+                    var ch u32 = 0
+                    while cells.NextChar(s2, &idx, &ch) {
+                        l.Add(JsValueStringValue(cells.CharText(ch)))
+                    }
+                } else {
+                    for part in cells.Split(s2, sep, 0).Items() {
+                        l.Add(JsValueStringValue(part))
+                    }
+                }
+            }
+            return .Ok(JsValueArray(l))
+        })))
+    }
+    if name == "replace" || name == "replaceAll" {
+        const all = name == "replaceAll"
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2, all) {
+            if args.Size() < 2 return .Ok(JsValueStringValue(s2))
+            const from = it2.ToString(args.At(0))
+            const to = it2.ToString(args.At(1))
+            if all return .Ok(JsValueStringValue(values.Replaced(s2, from, to)))
+            const i = cells.IndexOf(s2, from, 0)
+            if i < 0 return .Ok(JsValueStringValue(s2))
+            return .Ok(JsValueStringValue(cells.Substring(s2, 0, i) + to + cells.Substring(s2, i + cells.Length(from), -1)))
+        })))
+    }
+    if name == "repeat" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            const n = numeric.ClampInt(values.IntOfF64(ArgNum(it2, args, 0, 0.0)), 0, 10000)
+            const sb = cells.NewWriter()
+            for i in range(0, n, 1) {
+                sb.Append(s2)
+            }
+            return .Ok(JsValueStringValue(sb.Text()))
+        })))
+    }
+    if name == "padStart" || name == "padEnd" {
+        const start = name == "padStart"
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2, start) {
+            const target = values.IntOfF64(ArgNum(it2, args, 0, 0.0))
+            var pad = it2.ToString(args.At(1)) if args.Size() > 1 else " "
+            if pad == "" {
+                pad = " "
+            }
+            const sb = cells.NewWriter()
+            while cells.CharCount(sb.Text()) + cells.CharCount(s2) < target {
+                sb.Append(pad)
+            }
+            var fill = sb.Text()
+            const need = target - cells.CharCount(s2)
+            if need <= 0 return .Ok(JsValueStringValue(s2))
+            fill = cells.Substring(fill, 0, cells.CharOffset(fill, need))
+            return .Ok(JsValueStringValue(fill + s2 if start else s2 + fill))
+        })))
+    }
+    if name == "concat" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            const sb = cells.NewWriterWith(s2)
+            for a in args.Items() {
+                sb.Append(it2.ToString(a))
+            }
+            return .Ok(JsValueStringValue(sb.Text()))
+        })))
+    }
+    if name == "toString" || name == "valueOf" {
+        const s2 = strings.Copy(s)
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($s2) {
+            .Ok(JsValueStringValue(s2))
+        })))
+    }
+    return .Ok(JsValueUndefined())
+}
+
+fn ArrayMember(it Interpreter, o JsValue, name String) Result<JsValue, values.Fault> {
+    const a = o.Arr()
+    if name == "length" return .Ok(JsValueNumber(f64.From(a.Size())))
+    if name == "push" {
+        const a2 = a.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($a2) {
+            for x in args.Items() {
+                a2.Add(x.Clone())
+            }
+            return .Ok(JsValueNumber(f64.From(a2.Size())))
+        })))
+    }
+    if name == "pop" {
+        const a2 = a.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($a2) {
+            .Ok(a2.RemoveAt(a2.Size() - 1) if a2.Size() > 0 else JsValueUndefined())
+        })))
+    }
+    if name == "shift" {
+        const a2 = a.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($a2) {
+            .Ok(a2.RemoveAt(0) if a2.Size() > 0 else JsValueUndefined())
+        })))
+    }
+    if name == "unshift" {
+        const a2 = a.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($a2) {
+            for i in range(args.Size() - 1, 0 - 1, -1) {
+                a2.Insert(0, args.At(i))
+            }
+            return .Ok(JsValueNumber(f64.From(a2.Size())))
+        })))
+    }
+    if name == "slice" {
+        const a2 = a.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($a2) {
+            const s0 = NormIndex(ArgNum(it2, args, 0, 0.0), a2.Size(), 0)
+            const s1 = NormIndex(ArgNum(it2, args, 1, f64.From(a2.Size())), a2.Size(), a2.Size())
+            const l = cells.Handles<JsValue>()
+            for i in range(s0, s1, 1) {
+                l.Add(a2.At(i))
+            }
+            return .Ok(JsValueArray(l))
+        })))
+    }
+    if name == "splice" {
+        const a2 = a.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($a2) {
+            const s0 = NormIndex(ArgNum(it2, args, 0, 0.0), a2.Size(), 0)
+            const count = numeric.ClampInt(values.IntOfF64(ArgNum(it2, args, 1, 0.0)), 0, a2.Size() - s0) if args.Size() > 1 else a2.Size() - s0
+            const removed = cells.Handles<JsValue>()
+            for i in range(0, count, 1) {
+                removed.Add(a2.RemoveAt(s0))
+            }
+            for i in range(args.Size() - 1, 2 - 1, -1) {
+                a2.Insert(s0, args.At(i))
+            }
+            return .Ok(JsValueArray(removed))
+        })))
+    }
+    if name == "concat" {
+        const a2 = a.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($a2) {
+            const l = cells.Handles<JsValue>()
+            l.AddAll(a2)
+            for x in args.Items() {
+                if x.Kind() == JsKind.Array {
+                    l.AddAll(x.Arr())
+                } else {
+                    l.Add(x.Clone())
+                }
+            }
+            return .Ok(JsValueArray(l))
+        })))
+    }
+    if name == "join" {
+        const a2 = a.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($a2) {
+            const sep = it2.ToString(args.At(0)) if args.Size() > 0 && args.At(0).Kind() != JsKind.Undefined else ","
+            const parts = values.TextsFilled(a2.Size(), "")
+            for i in range(0, a2.Size(), 1) {
+                parts.Set(i, "" if a2.At(i).IsNullish() else it2.ToString(a2.At(i)))
+            }
+            return .Ok(JsValueStringValue(cells.Join(sep, parts)))
+        })))
+    }
+    if name == "indexOf" || name == "includes" {
+        const inc = name == "includes"
+        const a2 = a.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($a2, inc) {
+            const needle = args.At(0) if args.Size() > 0 else JsValueUndefined()
+            for i in range(0, a2.Size(), 1) {
+                if it2.StrictEquals(a2.At(i), needle) {
+                    return .Ok(JsValueBoolean(true) if inc else JsValueNumber(f64.From(i)))
+                }
+            }
+            return .Ok(JsValueBoolean(false) if inc else JsValueNumber(-1.0))
+        })))
+    }
+    if name == "reverse" {
+        const a2 = a.Clone()
+        const o2 = o.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($a2, $o2) {
+            var i = 0
+            var j = a2.Size() - 1
+            while i < j {
+                const t = a2.At(i)
+                a2.Set(i, a2.At(j))
+                a2.Set(j, t.Clone())
+                i += 1
+                j -= 1
+            }
+            return .Ok(o2.Clone())
+        })))
+    }
+    if name == "sort" {
+        const a2 = a.Clone()
+        const o2 = o.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($a2, $o2) {
+            const done = SortList(it2, a2, args.At(0) if args.Size() > 0 else NoJsValue()) else fault { return .Err(fault) }
+            discard done
+            return .Ok(o2.Clone())
+        })))
+    }
+    if name == "map" || name == "filter" || name == "forEach" || name == "some" || name == "every" || name == "find" || name == "findIndex" {
+        const which = strings.Copy(name)
+        const which2 = strings.Copy(which)
+        const a2 = a.Clone()
+        const o2 = o.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($which2, $a2, $o2) {
+            if args.Size() == 0 || !args.At(0).IsCallable() {
+                return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", which2 + " needs a function"))
+            }
+            const f = args.At(0)
+            const l = cells.Handles<JsValue>()
+            const snapshot = cells.Handles<JsValue>()
+            snapshot.AddAll(a2)
+            for i in range(0, snapshot.Size(), 1) {
+                const items = cells.Handles<JsValue>()
+                items.Add(snapshot.At(i))
+                items.Add(JsValueNumber(f64.From(i)))
+                items.Add(o2.Clone())
+                const got = it2.Call(f, JsValueUndefined(), items) else fault { return .Err(fault) }
+                const r = got.Clone()
+                if which2 == "map" {
+                    l.Add(r.Clone())
+                }
+                if which2 == "filter" {
+                    if it2.Truthy(r) {
+                        l.Add(snapshot.At(i))
+                    }
+                }
+                if which2 == "some" {
+                    if it2.Truthy(r) return .Ok(JsValueBoolean(true))
+                }
+                if which2 == "every" {
+                    if !it2.Truthy(r) return .Ok(JsValueBoolean(false))
+                }
+                if which2 == "find" {
+                    if it2.Truthy(r) return .Ok(snapshot.At(i))
+                }
+                if which2 == "findIndex" {
+                    if it2.Truthy(r) return .Ok(JsValueNumber(f64.From(i)))
+                }
+            }
+            if which2 == "map" || which2 == "filter" return .Ok(JsValueArray(l))
+            if which2 == "some" return .Ok(JsValueBoolean(false))
+            if which2 == "every" return .Ok(JsValueBoolean(true))
+            if which2 == "findIndex" return .Ok(JsValueNumber(-1.0))
+            return .Ok(JsValueUndefined())
+        })))
+    }
+    if name == "reduce" {
+        const a2 = a.Clone()
+        const o2 = o.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($a2, $o2) {
+            if args.Size() == 0 || !args.At(0).IsCallable() {
+                return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "reduce needs a function"))
+            }
+            var start = 0
+            var acc = NoJsValue()
+            if args.Size() > 1 {
+                acc = args.At(1)
+            } else {
+                if a2.Size() == 0 {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "reduce of an empty array"))
+                }
+                acc = a2.At(0)
+                start = 1
+            }
+            for i in range(start, a2.Size(), 1) {
+                const items = cells.Handles<JsValue>()
+                items.Add(acc.Clone())
+                items.Add(a2.At(i))
+                items.Add(JsValueNumber(f64.From(i)))
+                items.Add(o2.Clone())
+                const got = it2.Call(args.At(0), JsValueUndefined(), items) else fault { return .Err(fault) }
+                acc = got.Clone()
+            }
+            return .Ok(acc)
+        })))
+    }
+    if name == "toString" {
+        const o2 = o.Clone()
+        return .Ok(JsValueNative(name, NewJsNative(fn(it2 Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($o2) {
+            .Ok(JsValueStringValue(it2.ToString(o2)))
+        })))
+    }
+    return .Ok(JsValueUndefined())
+}

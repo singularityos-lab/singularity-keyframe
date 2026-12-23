@@ -1,0 +1,195 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.shapes
+import sinty.values
+
+fn Active(l KeyframeLayer) bool {
+    const m = l.Masks()
+    if m.IsNull() return false
+    for c in m.Children().Items() {
+        const g = c.AsPropGroup()
+        if !g.IsNull() && g.Enabled() && g.Attr("mode", "add") != "none" return true
+    }
+    return false
+}
+
+fn Combined(l KeyframeLayer, t f64, buf LayerBuffer) samples.Singles {
+    const group = l.Masks()
+    if group.IsNull() return samples.NoSingles()
+    var acc = samples.NoSingles()
+    const w = buf.Img().Width()
+    const h = buf.Img().Height()
+    const toPx = Mat4Scaling(buf.Scale(), buf.Scale(), 1.0).Multiply(Mat4Translation(-buf.X0(), -buf.Y0(), 0.0))
+    for c in group.Children().Items() {
+        const g = c.AsPropGroup()
+        if g.IsNull() || !g.Enabled() continue
+        const mode = g.Attr("mode", "add")
+        if mode == "none" continue
+        const m = Single(g, t, toPx, w, h, buf.Scale())
+        if acc.IsNull() {
+            acc = samples.NewSingles(values.IntOfU64(values.MulU64(values.UlongOfI32(w), values.UlongOfI32(h))))
+            const init = 1.0 if mode == "subtract" || mode == "intersect" || mode == "darken" else 0.0
+            var i u64 = 0
+            while i < values.UlongOfI32(acc.Size()) {
+                acc.Set(values.IntOfU64(i), init)
+                i = values.AddU64(i, 1)
+            }
+        }
+        Combine(acc, m, mode)
+    }
+    return acc.Copy()
+}
+
+fn Combine(acc samples.Singles, m samples.Singles, mode String) void {
+    var i u64 = 0
+    while i < values.UlongOfI32(acc.Size()) {
+        var a = acc.At(values.IntOfU64(i))
+        const b = m.At(values.IntOfU64(i))
+        if mode == "subtract" {
+            a = values.Single(a * values.Single(1.0 - b))
+        }
+        if mode == "intersect" {
+            a = values.Single(a * b)
+        }
+        if mode == "lighten" {
+            a = values.Single(numeric.Max(a, b))
+        }
+        if mode == "darken" {
+            a = values.Single(numeric.Min(a, b))
+        }
+        if mode == "difference" {
+            a = numeric.Abs(values.Single(a - b))
+        }
+        if mode != "subtract" && mode != "intersect" && mode != "lighten" && mode != "darken" && mode != "difference" {
+            a = values.Single(values.Single(a + b) - values.Single(a * b))
+        }
+        acc.Set(values.IntOfU64(i), a)
+        i = values.AddU64(i, 1)
+    }
+}
+
+fn Single(g PropGroup, t f64, toPx Mat4, w i32, h i32, scale f64) samples.Singles {
+    const pp = g.Prop("path")
+    const path = pp.PathAt(t) if !pp.IsNull() else NewBezPath()
+    const expansion = g.Num("expansion", t)
+    const feather = g.Vec("feather", t)
+    const opacity = g.Num("opacity", t) / 100.0
+    const inverted = g.Attr("inverted", "false") == "true"
+    const variable = g.Toggle("variable-feather", t)
+    const list = cells.Handles<BezPath>()
+    if numeric.Abs(expansion) > 1e-6 && !variable {
+        list.Add(Offset(path, -expansion, "round"))
+    } else {
+        list.Add(path.Clone())
+    }
+    var cov = samples.NoSingles()
+    if variable && feather.At(0) > 0.0 {
+        cov = VariableFeather(path, toPx, w, h, feather.At(0) * scale, expansion * scale)
+    } else {
+        cov = Coverage(list, toPx, w, h, false)
+        const fx = feather.At(0) * scale
+        const fy = (feather.At(1) if feather.Size() > 1 else feather.At(0)) * scale
+        if fx > 0.01 || fy > 0.01 {
+            GaussianPlane(cov, w, h, fx / 2.5, fy / 2.5)
+        }
+    }
+    var i u64 = 0
+    while i < values.UlongOfI32(cov.Size()) {
+        var v = numeric.Clamp(cov.At(values.IntOfU64(i)), 0.0, 1.0)
+        if inverted {
+            v = values.Single(1.0 - v)
+        }
+        cov.Set(values.IntOfU64(i), values.Single(v * values.Single(opacity)))
+        i = values.AddU64(i, 1)
+    }
+    return cov.Copy()
+}
+
+fn VariableFeather(path BezPath, toPx Mat4, w i32, h i32, baseFeather f64, expansionPx f64) samples.Singles {
+    const list = cells.Handles<BezPath>()
+    list.Add(path.Clone())
+    const hard = Coverage(list, toPx, w, h, false)
+    const sd = SignedDistance(hard, w, h)
+    const pxPath = path.Copy()
+    pxPath.Transform(toPx)
+    const samplesValue = values.NewVar<cells.List<shapes.Point>>(cells.NewList<shapes.Point>(fn(value shapes.Point) shapes.Point { value }, fn(left shapes.Point, right shapes.Point) bool { false }), fn(value cells.List<shapes.Point>) cells.List<shapes.Point> { value.Clone() })
+    const widths = values.NewVar<samples.Doubles>(samples.NewDoubles(0), fn(value samples.Doubles) samples.Doubles { value.Clone() })
+    var i = 0
+    while i < pxPath.SegmentCount() {
+        var b = shapes.ZeroBezier()
+        pxPath.Segment(i, &b)
+        const fa = pxPath.V().At(i).Feather
+        const fb = pxPath.V().At((i + 1) % pxPath.Count()).Feather
+        const k = numeric.MaxInt(2, values.IntOfF64(b.Length(0.01) / 4.0))
+        for s in range(0, k, 1) {
+            const u = f64.From(s) / f64.From(k)
+            samplesValue.Get().Add(b.At(u))
+            widths.Get().Add((fa + (fb - fa) * u) * baseFeather)
+        }
+        i += 1
+    }
+    const cell = 32
+    const gw = w / cell + 1
+    const gh = h / cell + 1
+    const grid = cells.Handles<cells.List<i32>>()
+    for i2 in range(0, gw * gh, 1) {
+        grid.Add(cells.Ints())
+    }
+    for i2 in range(0, samplesValue.Get().Size(), 1) {
+        const gx = numeric.ClampInt(values.IntOfF64(samplesValue.Get().At(i2).X / f64.From(cell)), 0, gw - 1)
+        const gy = numeric.ClampInt(values.IntOfF64(samplesValue.Get().At(i2).Y / f64.From(cell)), 0, gh - 1)
+        grid.At(gy * gw + gx).Add(i2)
+    }
+    const r = samples.NewSingles(values.IntOfU64(values.MulU64(values.UlongOfI32(w), values.UlongOfI32(h))))
+    const sd2 = sd.Clone()
+    const samplesValue2 = samplesValue.Clone()
+    const grid2 = grid.Clone()
+    const widths2 = widths.Clone()
+    const r2 = r.Clone()
+    rasters.Range(h, rasters.NewRangeFunc(fn(s i32, e i32) void capture(w, $sd2, expansionPx, baseFeather, $samplesValue2, cell, gw, gh, $grid2, $widths2, $r2) {
+        for y in range(s, e, 1) {
+            for x in range(0, w, 1) {
+                const i2 = values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(w)), values.UlongOfI32(x))
+                const d = sd2.At(values.IntOfU64(i2)) + expansionPx
+                var fw = baseFeather
+                if samplesValue2.Get().Size() > 0 {
+                    const gx = numeric.ClampInt(x / cell, 0, gw - 1)
+                    const gy = numeric.ClampInt(y / cell, 0, gh - 1)
+                    var best = numeric.MaxReal()
+                    var ring = 0
+                    while ring < numeric.MaxInt(gw, gh) && best == numeric.MaxReal() {
+                        for yy in range(gy - ring, gy + ring + 1, 1) {
+                            for xx in range(gx - ring, gx + ring + 1, 1) {
+                                if xx < 0 || yy < 0 || xx >= gw || yy >= gh continue
+                                if values.AbsI32(xx - gx) != ring && values.AbsI32(yy - gy) != ring continue
+                                for idx in grid2.At(yy * gw + xx).Items() {
+                                    const dd = numeric.Hypot(samplesValue2.Get().At(idx).X - f64.From(x), samplesValue2.Get().At(idx).Y - f64.From(y))
+                                    if dd < best {
+                                        best = dd
+                                        fw = widths2.Get().At(idx)
+                                    }
+                                }
+                            }
+                        }
+                        ring += 1
+                    }
+                }
+                if fw < 0.5 {
+                    r2.Set(values.IntOfU64(i2), 1.0 if d >= 0.0 else 0.0)
+                } else {
+                    r2.Set(values.IntOfU64(i2), values.Single(0.5 + 0.5 * numeric.Clamp(d / fw, -1.0, 1.0)))
+                }
+                if fw >= 0.5 {
+                    var u = (d / fw + 1.0) / 2.0
+                    u = numeric.Clamp(u, 0.0, 1.0)
+                    r2.Set(values.IntOfU64(i2), values.Single(u * u * (3.0 - 2.0 * u)))
+                }
+            }
+        }
+    }), 8)
+    return r.Copy()
+}

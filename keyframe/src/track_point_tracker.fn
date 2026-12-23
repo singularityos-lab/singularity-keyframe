@@ -1,0 +1,589 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.text as strings
+
+struct trackProgressData {
+    run fn(f64) bool
+}
+
+struct TrackProgress implements cells.Handle<TrackProgress> {
+    cell cells.Cell<trackProgressData>
+
+    fn Clone(self) TrackProgress { TrackProgress { cell = self.cell.Clone() } }
+
+    fn Same(self, other TrackProgress) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, fraction f64) bool { cells.Read(self.cell, fn(data trackProgressData) bool capture(fraction) { runTrackProgress(data.run, fraction) }) }
+}
+
+fn NoTrackProgress() TrackProgress { TrackProgress { cell = cells.NullCell<trackProgressData>() } }
+
+fn NewTrackProgress($run fn(f64) bool) TrackProgress { TrackProgress { cell = cells.NewCell<trackProgressData>(trackProgressData { run = run }) } }
+
+fn runTrackProgress(call fn(f64) bool, fraction f64) bool { call(fraction) }
+
+struct trackSourceData {
+    renderer KeyframeRenderer
+    layer KeyframeLayer
+    settings RenderSettings
+    cache cells.Map<i32, rasters.Pyramid>
+    images cells.Map<i32, rasters.FloatImage>
+}
+
+struct TrackSource implements cells.Handle<TrackSource> {
+    cell cells.Cell<trackSourceData>
+
+    fn Clone(self) TrackSource { TrackSource { cell = self.cell.Clone() } }
+
+    fn Same(self, other TrackSource) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Renderer(self) KeyframeRenderer { cells.Read(self.cell, fn(data trackSourceData) KeyframeRenderer { data.renderer.Clone() }) }
+
+    fn SetRenderer(self, value KeyframeRenderer) void { self.cell.Edit(fn(&data trackSourceData) void capture(value) { data.renderer = value.Clone() }) }
+
+    fn Layer(self) KeyframeLayer { cells.Read(self.cell, fn(data trackSourceData) KeyframeLayer { data.layer.Clone() }) }
+
+    fn SetLayer(self, value KeyframeLayer) void { self.cell.Edit(fn(&data trackSourceData) void capture(value) { data.layer = value.Clone() }) }
+
+    fn Settings(self) RenderSettings { cells.Read(self.cell, fn(data trackSourceData) RenderSettings { data.settings.Clone() }) }
+
+    fn SetSettings(self, value RenderSettings) void { self.cell.Edit(fn(&data trackSourceData) void capture(value) { data.settings = value.Clone() }) }
+
+    fn Cache(self) cells.Map<i32, rasters.Pyramid> { cells.Read(self.cell, fn(data trackSourceData) cells.Map<i32, rasters.Pyramid> { data.cache.Clone() }) }
+
+    fn SetCache(self, value cells.Map<i32, rasters.Pyramid>) void { self.cell.Edit(fn(&data trackSourceData) void capture(value) { data.cache = value.Clone() }) }
+
+    fn Images(self) cells.Map<i32, rasters.FloatImage> { cells.Read(self.cell, fn(data trackSourceData) cells.Map<i32, rasters.FloatImage> { data.images.Clone() }) }
+
+    fn SetImages(self, value cells.Map<i32, rasters.FloatImage>) void { self.cell.Edit(fn(&data trackSourceData) void capture(value) { data.images = value.Clone() }) }
+
+    fn Fps(self) f64 {
+        return self.Layer().Comp().Fps() if !self.Layer().Comp().IsNull() else 30.0
+    }
+
+    fn FrameOf(self, compT f64) i32 {
+        return values.IntOfF64(numeric.Round(compT * self.Fps()))
+    }
+
+    fn TimeOf(self, frame i32) f64 {
+        return f64.From(frame) / self.Fps()
+    }
+
+    fn Image(self, frame i32) rasters.FloatImage {
+        if self.Images().Has(frame) return values.ValueOr<rasters.FloatImage>(self.Images().Get(frame), rasters.NoFloatImage())
+        const buf = self.Renderer().LayerBufferUntil(self.Layer(), self.TimeOf(frame), self.Settings(), 0, 0, 1.0, true)
+        if buf.IsNull() return rasters.NoFloatImage()
+        if self.Images().Size() > 6 {
+            self.Images().Clear()
+        }
+        self.Images().Set(frame, buf.Img())
+        return buf.Img()
+    }
+
+    fn Pyramid(self, frame i32) rasters.Pyramid {
+        if self.Cache().Has(frame) return values.ValueOr<rasters.Pyramid>(self.Cache().Get(frame), rasters.NoPyramid())
+        const img = self.Image(frame)
+        if img.IsNull() return rasters.NoPyramid()
+        if self.Cache().Size() > 6 {
+            self.Cache().Clear()
+        }
+        const p = rasters.PyramidFromImage(img, 4)
+        self.Cache().Set(frame, p.Clone())
+        return p
+    }
+}
+
+fn NoTrackSource() TrackSource { TrackSource { cell = cells.NullCell<trackSourceData>() } }
+
+fn trackSourceFields() trackSourceData {
+
+    trackSourceData {
+        renderer = NoKeyframeRenderer()
+        layer = NoKeyframeLayer()
+        settings = NoRenderSettings()
+        cache = cells.IntMap<rasters.Pyramid>(fn(value rasters.Pyramid) rasters.Pyramid { value.Clone() })
+        images = cells.IntMap<rasters.FloatImage>(fn(value rasters.FloatImage) rasters.FloatImage { value.Clone() })
+    }
+}
+
+fn freshTrackSource() TrackSource {
+
+    TrackSource { cell = cells.NewCell(trackSourceFields()) }
+}
+
+fn NewTrackSource(renderer KeyframeRenderer, layer KeyframeLayer) TrackSource {
+    const made = freshTrackSource()
+    made.SetRenderer(renderer.Clone())
+    made.SetLayer(layer.Clone())
+    made.SetSettings(NewRenderSettings())
+    made.Settings().SetMotionBlur(false)
+    made.Settings().SetUseCache(true)
+    made
+}
+
+struct trackPointData {
+    name String
+    x f64
+    y f64
+    feature i32
+    search i32
+    xs samples.Doubles
+    ys samples.Doubles
+    confidence samples.Doubles
+}
+
+struct TrackPoint implements cells.Handle<TrackPoint> {
+    cell cells.Cell<trackPointData>
+
+    fn Clone(self) TrackPoint { TrackPoint { cell = self.cell.Clone() } }
+
+    fn Same(self, other TrackPoint) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data trackPointData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data trackPointData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data trackPointData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data trackPointData) void capture(value) { data.x = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data trackPointData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data trackPointData) void capture(value) { data.y = value }) }
+
+    fn Feature(self) i32 { cells.Read(self.cell, fn(data trackPointData) i32 { data.feature }) }
+
+    fn SetFeature(self, value i32) void { self.cell.Edit(fn(&data trackPointData) void capture(value) { data.feature = value }) }
+
+    fn Search(self) i32 { cells.Read(self.cell, fn(data trackPointData) i32 { data.search }) }
+
+    fn SetSearch(self, value i32) void { self.cell.Edit(fn(&data trackPointData) void capture(value) { data.search = value }) }
+
+    fn Xs(self) samples.Doubles { cells.Read(self.cell, fn(data trackPointData) samples.Doubles { data.xs.Clone() }) }
+
+    fn SetXs(self, value samples.Doubles) void { self.cell.Edit(fn(&data trackPointData) void capture(value) { data.xs = value.Clone() }) }
+
+    fn Ys(self) samples.Doubles { cells.Read(self.cell, fn(data trackPointData) samples.Doubles { data.ys.Clone() }) }
+
+    fn SetYs(self, value samples.Doubles) void { self.cell.Edit(fn(&data trackPointData) void capture(value) { data.ys = value.Clone() }) }
+
+    fn Confidence(self) samples.Doubles { cells.Read(self.cell, fn(data trackPointData) samples.Doubles { data.confidence.Clone() }) }
+
+    fn SetConfidence(self, value samples.Doubles) void { self.cell.Edit(fn(&data trackPointData) void capture(value) { data.confidence = value.Clone() }) }
+}
+
+fn NoTrackPoint() TrackPoint { TrackPoint { cell = cells.NullCell<trackPointData>() } }
+
+fn trackPointFields() trackPointData {
+
+    trackPointData {
+        name = ""
+        x = 0.0
+        y = 0.0
+        feature = 12
+        search = 24
+        xs = samples.NewDoubles(0)
+        ys = samples.NewDoubles(0)
+        confidence = samples.NewDoubles(0)
+    }
+}
+
+fn freshTrackPoint() TrackPoint {
+
+    TrackPoint { cell = cells.NewCell(trackPointFields()) }
+}
+
+fn NewTrackPoint(x f64, y f64, feature i32, search i32) TrackPoint {
+    const made = freshTrackPoint()
+    made.SetX(x)
+    made.SetY(y)
+    made.SetFeature(feature)
+    made.SetSearch(search)
+    made
+}
+
+struct trackResultData {
+    firstFrame i32
+    direction i32
+    fps f64
+    points cells.List<TrackPoint>
+}
+
+struct TrackResult implements cells.Handle<TrackResult> {
+    cell cells.Cell<trackResultData>
+
+    fn Clone(self) TrackResult { TrackResult { cell = self.cell.Clone() } }
+
+    fn Same(self, other TrackResult) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn FirstFrame(self) i32 { cells.Read(self.cell, fn(data trackResultData) i32 { data.firstFrame }) }
+
+    fn SetFirstFrame(self, value i32) void { self.cell.Edit(fn(&data trackResultData) void capture(value) { data.firstFrame = value }) }
+
+    fn Direction(self) i32 { cells.Read(self.cell, fn(data trackResultData) i32 { data.direction }) }
+
+    fn SetDirection(self, value i32) void { self.cell.Edit(fn(&data trackResultData) void capture(value) { data.direction = value }) }
+
+    fn Fps(self) f64 { cells.Read(self.cell, fn(data trackResultData) f64 { data.fps }) }
+
+    fn SetFps(self, value f64) void { self.cell.Edit(fn(&data trackResultData) void capture(value) { data.fps = value }) }
+
+    fn Points(self) cells.List<TrackPoint> { cells.Read(self.cell, fn(data trackResultData) cells.List<TrackPoint> { data.points.Clone() }) }
+
+    fn SetPoints(self, value cells.List<TrackPoint>) void { self.cell.Edit(fn(&data trackResultData) void capture(value) { data.points = value.Clone() }) }
+
+    fn Frames(self) i32 {
+        return self.Points().At(0).Xs().Size() if self.Points().Size() > 0 else 0
+    }
+
+    fn CompTime(self, i i32) f64 {
+        return f64.From(self.FirstFrame() + i * self.Direction()) / self.Fps()
+    }
+}
+
+fn NoTrackResult() TrackResult { TrackResult { cell = cells.NullCell<trackResultData>() } }
+
+fn trackResultFields() trackResultData {
+
+    trackResultData {
+        firstFrame = 0
+        direction = 1
+        fps = 0.0
+        points = cells.Handles<TrackPoint>()
+    }
+}
+
+fn freshTrackResult() TrackResult {
+
+    TrackResult { cell = cells.NewCell(trackResultFields()) }
+}
+
+fn NewTrackResult() TrackResult {
+    const made = freshTrackResult()
+    made
+}
+
+struct trackRegionData {
+    ax f64
+    ay f64
+    origin samples.Doubles
+    current samples.Doubles
+}
+
+struct TrackRegion implements cells.Handle<TrackRegion> {
+    cell cells.Cell<trackRegionData>
+
+    fn Clone(self) TrackRegion { TrackRegion { cell = self.cell.Clone() } }
+
+    fn Same(self, other TrackRegion) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Ax(self) f64 { cells.Read(self.cell, fn(data trackRegionData) f64 { data.ax }) }
+
+    fn SetAx(self, value f64) void { self.cell.Edit(fn(&data trackRegionData) void capture(value) { data.ax = value }) }
+
+    fn Ay(self) f64 { cells.Read(self.cell, fn(data trackRegionData) f64 { data.ay }) }
+
+    fn SetAy(self, value f64) void { self.cell.Edit(fn(&data trackRegionData) void capture(value) { data.ay = value }) }
+
+    fn Origin(self) samples.Doubles { cells.Read(self.cell, fn(data trackRegionData) samples.Doubles { data.origin.Clone() }) }
+
+    fn SetOrigin(self, value samples.Doubles) void { self.cell.Edit(fn(&data trackRegionData) void capture(value) { data.origin = value.Clone() }) }
+
+    fn Current(self) samples.Doubles { cells.Read(self.cell, fn(data trackRegionData) samples.Doubles { data.current.Clone() }) }
+
+    fn SetCurrent(self, value samples.Doubles) void { self.cell.Edit(fn(&data trackRegionData) void capture(value) { data.current = value.Clone() }) }
+}
+
+fn NoTrackRegion() TrackRegion { TrackRegion { cell = cells.NullCell<trackRegionData>() } }
+
+fn trackRegionFields() trackRegionData {
+
+    trackRegionData {
+        ax = 0.0
+        ay = 0.0
+        origin = samples.NewDoubles(0)
+        current = samples.NewDoubles(0)
+    }
+}
+
+fn freshTrackRegion() TrackRegion {
+
+    TrackRegion { cell = cells.NewCell(trackRegionFields()) }
+}
+
+fn NewTrackRegion() TrackRegion {
+    const made = freshTrackRegion()
+    made
+}
+
+fn TrackAppend(a samples.Doubles, v f64) samples.Doubles {
+    const r = samples.NewDoubles(a.Size() + 1)
+    for i in range(0, a.Size(), 1) {
+        r.Set(i, a.At(i))
+    }
+    r.Set(a.Size(), v)
+    return r.Copy()
+}
+
+@threadlocal
+var minConfidenceKept f64 = 0.6
+
+fn MinConfidence() f64 { minConfidenceKept.With(fn(value f64) f64 { value }) }
+
+fn SetMinConfidence(fresh f64) void {
+    minConfidenceKept.Edit(fn(&value f64) void capture(fresh) { value = fresh })
+}
+
+fn PointTrackerTrack(renderer KeyframeRenderer, source KeyframeLayer, start f64, end f64, points cells.List<TrackPoint>, adapt bool, progress TrackProgress) TrackResult {
+    const src = NewTrackSource(renderer, source)
+    const result = NewTrackResult()
+    result.SetFps(src.Fps())
+    const f0 = src.FrameOf(start)
+    const f1 = src.FrameOf(end)
+    const step = 1 if f1 >= f0 else -1
+    result.SetFirstFrame(f0)
+    result.SetDirection(step)
+    for p in points.Items() {
+        p.SetXs(samples.DoublesOf([p.X()]))
+        p.SetYs(samples.DoublesOf([p.Y()]))
+        p.SetConfidence(samples.DoublesOf([1.0]))
+        result.Points().Add(p.Clone())
+    }
+    const first = src.Image(f0)
+    if first.IsNull() return result
+    const items = cells.Handles<rasters.Plane>()
+    items.Resize(points.Size(), rasters.NoPlane())
+    const refPlanes = items.Clone()
+    const items2 = cells.Handles<rasters.Pyramid>()
+    items2.Resize(points.Size(), rasters.NoPyramid())
+    const refPyrs = items2.Clone()
+    const refX = samples.NewDoubles(points.Size())
+    const refY = samples.NewDoubles(points.Size())
+    const basePlane = rasters.PlaneFromImage(first)
+    for i in range(0, points.Size(), 1) {
+        refPlanes.Set(i, basePlane.Clone())
+        refX.Set(i, points.At(i).X())
+        refY.Set(i, points.At(i).Y())
+    }
+    var prevPyr = src.Pyramid(f0)
+    const items3 = cells.Handles<TrackRegion>()
+    items3.Resize(points.Size(), NoTrackRegion())
+    const regions = items3.Clone()
+    for i in range(0, points.Size(), 1) {
+        refPyrs.Set(i, prevPyr.Clone())
+        const rad = numeric.MaxInt(points.At(i).Feature() * 2, points.At(i).Search())
+        regions.Set(i, NewTrackRegion())
+        regions.At(i).SetAx(points.At(i).X())
+        regions.At(i).SetAy(points.At(i).Y())
+        regions.At(i).SetOrigin(rasters.GoodFeatures(basePlane, 40, 4.0, 0.02, samples.DoublesOf([points.At(i).X() - f64.From(rad), points.At(i).Y() - f64.From(rad), f64.From(rad * 2), f64.From(rad * 2)])))
+        regions.At(i).SetCurrent(regions.At(i).Origin().Copy())
+    }
+    const total = values.AbsI32(f1 - f0)
+    var done = 0
+    var f = f0 + step
+    while f <= f1 if step > 0 else f >= f1 {
+        const pyr = src.Pyramid(f)
+        if pyr.IsNull() break
+        const plane = pyr.Levels().At(0)
+        for i in range(0, points.Size(), 1) {
+            const p2 = points.At(i)
+            const n = p2.Xs().Size()
+            const px = p2.Xs().At(n - 1)
+            const py = p2.Ys().At(n - 1)
+            const vx = px - p2.Xs().At(n - 2) if n > 1 else 0.0
+            const vy = py - p2.Ys().At(n - 2) if n > 1 else 0.0
+            const gx = px + vx
+            const gy = py + vy
+            var lx = gx
+            var ly = gy
+            var err = 0.0
+            var mx = gx
+            var my = gy
+            var score = 0.0
+            var lk = false
+            const reg = regions.At(i)
+            var sim = samples.NoDoubles()
+            if reg.Origin().Size() >= 8 {
+                var ok = cells.NullList<bool>()
+                const moved = rasters.TrackFeatures(prevPyr, pyr, reg.Current(), 15, 0.25, &ok)
+                var no = samples.NewDoubles(0)
+                var nc = samples.NewDoubles(0)
+                for k in range(0, ok.Size(), 1) {
+                    if !ok.At(k) continue
+                    no.Add(reg.Origin().At(k * 2))
+                    no.Add(reg.Origin().At(k * 2 + 1))
+                    nc.Add(moved.At(k * 2))
+                    nc.Add(moved.At(k * 2 + 1))
+                }
+                reg.SetOrigin(no.Copy())
+                reg.SetCurrent(nc.Copy())
+                var inl = cells.Flags()
+                if no.Size() >= 8 {
+                    sim = rasters.Ransac(rasters.MotionModel.Similarity, no, nc, 1.0, 200, &inl, 7)
+                }
+            }
+            if !sim.IsNull() {
+                lk = true
+                rasters.TrackingApply(sim, reg.Ax(), reg.Ay(), &mx, &my)
+                var sx = 0.0
+                var sy = 0.0
+                score = rasters.NccMatch(refPlanes.At(i), refX.At(i), refY.At(i), p2.Feature(), plane, mx, my, 0, &sx, &sy)
+                if score < MinConfidence() {
+                    score = MinConfidence()
+                }
+            } else {
+                lk = rasters.LucasKanade(prevPyr, pyr, px, py, gx, gy, p2.Feature() * 2 + 1, &lx, &ly, &err)
+                score = -1.0
+            }
+            if sim.IsNull() && lk {
+                mx = lx
+                my = ly
+                var rx = mx
+                var ry = my
+                var rerr = 0.0
+                if !refPyrs.At(i).Same(prevPyr) && rasters.LucasKanade(refPyrs.At(i), pyr, refX.At(i), refY.At(i), mx, my, p2.Feature() * 2 + 1, &rx, &ry, &rerr) && numeric.Hypot(rx - mx, ry - my) < 3.0 {
+                    mx = rx
+                    my = ry
+                }
+                var sx = 0.0
+                var sy = 0.0
+                score = rasters.NccMatch(refPlanes.At(i), refX.At(i), refY.At(i), p2.Feature(), plane, mx, my, 0, &sx, &sy)
+            }
+            if score < MinConfidence() {
+                var wx = 0.0
+                var wy = 0.0
+                const wide = rasters.NccMatch(refPlanes.At(i), refX.At(i), refY.At(i), p2.Feature(), plane, px + vx, py + vy, p2.Search(), &wx, &wy)
+                if wide > score {
+                    score = wide
+                    mx = wx
+                    my = wy
+                }
+            }
+            p2.SetXs(TrackAppend(p2.Xs(), mx))
+            p2.SetYs(TrackAppend(p2.Ys(), my))
+            p2.SetConfidence(TrackAppend(p2.Confidence(), score))
+            if adapt && score < 0.9 && score > MinConfidence() {
+                refPlanes.Set(i, plane.Clone())
+                refPyrs.Set(i, pyr.Clone())
+                refX.Set(i, mx)
+                refY.Set(i, my)
+            }
+        }
+        prevPyr = pyr.Clone()
+        done += 1
+        if !progress.IsNull() && !progress.Call(f64.From(done) / f64.From(total) if total > 0 else 1.0) break
+        f += step
+    }
+    return result
+}
+
+fn ToComp(source KeyframeLayer, t f64, lx f64, ly f64) Vec3 {
+    return source.WorldMatrix(t, 0).TransformPoint(NewVec3(lx, ly, 0.0))
+}
+
+fn PointTrackerApply(res TrackResult, source KeyframeLayer, target KeyframeLayer, position bool, scale bool, rotation bool) void {
+    if res.Points().Size() == 0 || res.Frames() == 0 return
+    const tr = target.Transform()
+    const pos = tr.Prop("position")
+    const sc = tr.Prop("scale")
+    const rot = tr.Prop("rotation")
+    const baseScale = sc.ValueAt(target.LayerTime(res.CompTime(0))).At(0)
+    const baseScaleY = sc.ValueAt(target.LayerTime(res.CompTime(0))).At(1)
+    const baseRot = rot.ScalarAt(target.LayerTime(res.CompTime(0)))
+    const p1 = res.Points().At(0)
+    const p2 = res.Points().At(1) if res.Points().Size() > 1 else NoTrackPoint()
+    var d0 = 0.0
+    var a0 = 0.0
+    if !p2.IsNull() {
+        const c1 = ToComp(source, res.CompTime(0), p1.Xs().At(0), p1.Ys().At(0))
+        const c2 = ToComp(source, res.CompTime(0), p2.Xs().At(0), p2.Ys().At(0))
+        d0 = numeric.Hypot(c2.X - c1.X, c2.Y - c1.Y)
+        a0 = numeric.Atan2(c2.Y - c1.Y, c2.X - c1.X)
+    }
+    const parent = target.ParentLayer()
+    var i = 0
+    while i < res.Frames() {
+        const t = res.CompTime(i)
+        const lt = target.LayerTime(t)
+        const c = ToComp(source, t, p1.Xs().At(i), p1.Ys().At(i))
+        if position {
+            var pc = c
+            if !parent.IsNull() {
+                const inv = parent.WorldMatrix(t, 0).Inverted()
+                if !inv.IsNull() {
+                    pc = inv.TransformPoint(c)
+                }
+            }
+            const cur = pos.ValueAt(lt)
+            const v = samples.NewDoubles(cur.Size())
+            v.Set(0, pc.X)
+            v.Set(1, pc.Y)
+            for k in range(2, cur.Size(), 1) {
+                v.Set(k, cur.At(k))
+            }
+            const key = pos.SetKey(lt, v)
+            key.SetSpatialAuto(false)
+            key.SetTangentIn(samples.NewDoubles(cur.Size()))
+            key.SetTangentOut(samples.NewDoubles(cur.Size()))
+        }
+        if !p2.IsNull() && d0 > 1e-6 {
+            const c2 = ToComp(source, t, p2.Xs().At(i), p2.Ys().At(i))
+            const d = numeric.Hypot(c2.X - c.X, c2.Y - c.Y)
+            const a = numeric.Atan2(c2.Y - c.Y, c2.X - c.X)
+            if scale {
+                const cur = sc.ValueAt(lt)
+                const v = cur.Copy()
+                v.Set(0, baseScale * d / d0)
+                v.Set(1, baseScaleY * d / d0)
+                discard sc.SetKey(lt, v)
+            }
+            if rotation {
+                var da = (a - a0) * 180.0 / numeric.Pi()
+                while da > 180.0 {
+                    da = da - 360.0
+                }
+                while da < -180.0 {
+                    da = da + 360.0
+                }
+                discard rot.SetKey(lt, samples.DoublesOf([baseRot + da]))
+            }
+        }
+        i += 1
+    }
+    target.MarkChanged()
+}
+
+fn ApplyToNewNull(res TrackResult, source KeyframeLayer, scale bool, rotation bool) KeyframeLayer {
+    const comp = source.Comp()
+    const n = NullLayer(comp)
+    n.SetName(comp.UniqueLayerName(i18n.Tr("Track Null")))
+    comp.AddLayer(n, numeric.MaxInt(0, comp.Layers().IndexOf(source)))
+    PointTrackerApply(res, source, n, true, scale, rotation)
+    return n
+}

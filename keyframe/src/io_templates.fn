@@ -1,0 +1,290 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.jsondoc
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.text as strings
+
+struct templateParamData {
+    label String
+    layer KeyframeLayer
+    prop Property
+    entry EssentialProperty
+}
+
+struct TemplateParam implements cells.Handle<TemplateParam> {
+    cell cells.Cell<templateParamData>
+
+    fn Clone(self) TemplateParam { TemplateParam { cell = self.cell.Clone() } }
+
+    fn Same(self, other TemplateParam) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Label(self) String { cells.Read(self.cell, fn(data templateParamData) String { strings.Copy(data.label) }) }
+
+    fn SetLabel(self, value String) void { self.cell.Edit(fn(&data templateParamData) void capture(value) { data.label = strings.Copy(value) }) }
+
+    fn Layer(self) KeyframeLayer { cells.Read(self.cell, fn(data templateParamData) KeyframeLayer { data.layer.Clone() }) }
+
+    fn SetLayer(self, value KeyframeLayer) void { self.cell.Edit(fn(&data templateParamData) void capture(value) { data.layer = value.Clone() }) }
+
+    fn Prop(self) Property { cells.Read(self.cell, fn(data templateParamData) Property { data.prop.Clone() }) }
+
+    fn SetProp(self, value Property) void { self.cell.Edit(fn(&data templateParamData) void capture(value) { data.prop = value.Clone() }) }
+
+    fn Entry(self) EssentialProperty { cells.Read(self.cell, fn(data templateParamData) EssentialProperty { data.entry.Clone() }) }
+
+    fn SetEntry(self, value EssentialProperty) void { self.cell.Edit(fn(&data templateParamData) void capture(value) { data.entry = value.Clone() }) }
+}
+
+fn NoTemplateParam() TemplateParam { TemplateParam { cell = cells.NullCell<templateParamData>() } }
+
+fn templateParamFields() templateParamData {
+
+    templateParamData {
+        label = ""
+        layer = NoKeyframeLayer()
+        prop = NoProperty()
+        entry = NoEssentialProperty()
+    }
+}
+
+fn freshTemplateParam() TemplateParam {
+
+    TemplateParam { cell = cells.NewCell(templateParamFields()) }
+}
+
+fn NewTemplateParam(label String, layer KeyframeLayer, prop Property, entry EssentialProperty) TemplateParam {
+    const made = freshTemplateParam()
+    made.SetLabel(strings.Copy(label))
+    made.SetLayer(layer.Clone())
+    made.SetProp(prop.Clone())
+    made.SetEntry(entry.Clone())
+    made
+}
+
+fn Expose(comp Composition, layer KeyframeLayer, prop Property, label String) EssentialProperty {
+    const path = prop.base.PathString()
+    for e in comp.Essential().Items() {
+        if e.LayerId() == layer.IdValue() && e.Path() == path {
+            e.SetLabel(strings.Copy(label))
+            return e.Clone()
+        }
+    }
+    const e2 = NewEssentialProperty(layer.IdValue(), path, label)
+    comp.Essential().Add(e2.Clone())
+    comp.LayerChanged(NoKeyframeLayer())
+    return e2
+}
+
+fn Remove(comp Composition, entry EssentialProperty) void {
+    discard comp.Essential().Remove(entry)
+    comp.LayerChanged(NoKeyframeLayer())
+}
+
+fn Params(comp Composition) cells.List<TemplateParam> {
+    const r = cells.Handles<TemplateParam>()
+    for e in comp.Essential().Items() {
+        const l = comp.LayerById(e.LayerId())
+        if l.IsNull() continue
+        const p = l.Root().Find(e.Path()).AsProperty()
+        if p.IsNull() continue
+        r.Add(NewTemplateParam(e.Label(), l, p, e))
+    }
+    return r
+}
+
+fn MainComposition(p Project) Composition {
+    for c in p.Compositions().Items() {
+        if c.Essential().Size() > 0 return c.Clone()
+    }
+    const used = cells.TextSet()
+    for c2 in p.Compositions().Items() {
+        for l in c2.Layers().Items() {
+            if l.Kind() == LayerKind.Precomp {
+                discard used.Add(l.SourceId())
+            }
+        }
+    }
+    var last = NoComposition()
+    for c3 in p.Compositions().Items() {
+        if !used.Has(c3.base.IdValue()) {
+            last = c3.Clone()
+        }
+    }
+    if !last.IsNull() return last
+    const all = p.Compositions()
+    return all.At(0) if all.Size() > 0 else NoComposition()
+}
+
+fn SetValue(tp TemplateParam, v jsondoc.Node) bool {
+    const p = tp.Prop()
+    if p.Kind() == PropKind.Text {
+        var text Option<String> = .None
+        if v.GetValueKind() == jsondoc.ValueKind.Text {
+            text = v.GetString()
+        } else {
+            return false
+        }
+        if p.Keys().Size() > 0 {
+            for k in p.Keys().Items() {
+                if !k.Text().IsNull() {
+                    k.Text().SetText(cells.OrEmpty(text))
+                }
+            }
+        } else {
+            const found = p.Text()
+            const d = (found.Clone() if !found.IsNull() else NewTextDocument()).Copy()
+            d.SetText(cells.OrEmpty(text))
+            p.SetText(d.Clone())
+        }
+        p.base.Touch()
+        return true
+    }
+    var vals = samples.NoDoubles()
+    if v.GetNodeType() == jsondoc.NodeType.Array {
+        vals = NodeArray(v)
+    } else {
+        if v.GetValueKind() == jsondoc.ValueKind.Bool {
+            vals = samples.DoublesOf([1.0 if v.GetBoolean() else 0.0])
+        } else {
+            if v.GetValueKind() == jsondoc.ValueKind.Int {
+                vals = samples.DoublesOf([values.RealOfI64(v.GetInt())])
+            } else {
+                if v.GetValueKind() == jsondoc.ValueKind.Real {
+                    vals = samples.DoublesOf([v.GetDouble()])
+                } else {
+                    if v.GetValueKind() == jsondoc.ValueKind.Text && p.Kind() == PropKind.Color {
+                        vals = ParseHex(cells.OrEmpty(v.GetString()))
+                    } else {
+                        return false
+                    }
+                }
+            }
+        }
+    }
+    const full = samples.NewDoubles(p.Dims())
+    var i = 0
+    while i < p.Dims() {
+        full.Set(i, vals.At(i) if i < vals.Size() else (p.Value().At(i) if i < p.Value().Size() else 0.0))
+        i += 1
+    }
+    if p.Keys().Size() > 0 {
+        const baseV = p.Keys().At(0).Value().Copy()
+        for k in p.Keys().Items() {
+            var i2 = 0
+            while i2 < p.Dims() && i2 < k.Value().Size() {
+                k.Value().Set(i2, k.Value().At(i2) - baseV.At(i2) + full.At(i2))
+                i2 += 1
+            }
+        }
+    } else {
+        p.SetValue(p.ClampValue(full))
+    }
+    p.base.Touch()
+    return true
+}
+
+fn ParseHex(s String) samples.Doubles {
+    const h = cells.Substring(s, 1, -1) if strings.StartsWith(s, "#") else strings.Copy(s)
+    const r = samples.DoublesOf([0.0, 0.0, 0.0, 1.0])
+    var i = 0
+    while i < 4 && i * 2 + 2 <= cells.Length(h) {
+        var v u64 = 0
+        discard values.TryUlongIn(cells.Substring(h, i * 2, 2), 16, &v)
+        r.Set(i, rasters.SrgbToLinear(values.Single(values.RealOfU64(v) / 255.0)) if i < 3 else values.RealOfU64(v) / 255.0)
+        i += 1
+    }
+    return r.Copy()
+}
+
+fn ApplyOverrides(comp Composition, jsonValue String) Result<i32, values.Fault> {
+    if cells.Strip(jsonValue) == "" return .Ok(0)
+    const got = JsonUtilParse(jsonValue) else fault { return .Err(fault) }
+    const root = got.Clone()
+    if root.GetNodeType() != jsondoc.NodeType.Object {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", i18n.Tr("Template values must be a JSON object")))
+    }
+    const o = root.GetObject()
+    var applied = 0
+    for tp in Params(comp).Items() {
+        if !o.HasMember(tp.Label()) continue
+        if SetValue(tp, o.GetMember(tp.Label())) {
+            applied += 1
+        }
+    }
+    return .Ok(applied)
+}
+
+fn ValuesJson(comp Composition, t f64) String {
+    const b = jsondoc.NewBuilder()
+    b.BeginObject()
+    for tp in Params(comp).Items() {
+        b.SetMemberName(tp.Label())
+        if tp.Prop().Kind() == PropKind.Text {
+            b.AddStringValue(tp.Prop().TextAt(tp.Layer().LayerTime(t)).Text())
+        } else {
+            if tp.Prop().Dims() == 1 {
+                b.AddDoubleValue(tp.Prop().ValueAt(tp.Layer().LayerTime(t)).At(0))
+            } else {
+                AddArray(b, tp.Prop().ValueAt(tp.Layer().LayerTime(t)))
+            }
+        }
+    }
+    b.EndObject()
+    return ToString(b.GetRoot(), false)
+}
+
+fn Collect(p Project, c Composition, ids cells.Set<String>, depth i32) void {
+    if depth > 16 || ids.Has(c.base.IdValue()) return
+    discard ids.Add(c.base.IdValue())
+    for l in c.Layers().Items() {
+        if l.SourceId() == "" continue
+        discard ids.Add(l.SourceId())
+        const nested = p.CompById(l.SourceId())
+        if !nested.IsNull() {
+            Collect(p, nested, ids, depth + 1)
+        }
+    }
+}
+
+fn SaveTemplate(p Project, comp Composition, path String) Result<bool, values.Fault> {
+    const got = Restore(Snapshot(p), p.BaseDir()) else fault { return .Err(fault) }
+    const copy = got.Clone()
+    const ids = cells.TextSet()
+    Collect(copy, copy.CompById(comp.base.IdValue()), ids, 0)
+    const drop = cells.Handles<KeyframeItem>()
+    for i in copy.Items().Items() {
+        if !ids.Has(i.IdValue()) && !i.IsFolder() {
+            drop.Add(i.Clone())
+        }
+    }
+    for i2 in drop.Items() {
+        discard copy.Items().Remove(i2)
+    }
+    copy.RenderQueue().Clear()
+    const mainValue = copy.CompById(comp.base.IdValue())
+    if !mainValue.IsNull() {
+        discard copy.Items().Remove(mainValue.base)
+        copy.Items().Insert(0, mainValue.base.Clone())
+    }
+    const done = NativeFormatSave(copy, path) else fault { return .Err(fault) }
+    discard done
+    .Ok(true)
+}
+
+fn Instantiate(templatePath String, overrides String) Result<Project, values.Fault> {
+    const got = NativeFormatLoad(templatePath) else fault { return .Err(fault) }
+    const p = got.Clone()
+    const mainValue = MainComposition(p)
+    if !mainValue.IsNull() {
+        const got2 = ApplyOverrides(mainValue, overrides) else fault { return .Err(fault) }
+    }
+    return .Ok(p)
+}

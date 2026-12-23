@@ -1,0 +1,354 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.format
+
+struct puppetMeshData {
+    rx samples.Doubles
+    ry samples.Doubles
+    tris cells.List<i32>
+    vertexCount i32
+}
+
+struct PuppetMesh implements cells.Handle<PuppetMesh> {
+    cell cells.Cell<puppetMeshData>
+
+    fn Clone(self) PuppetMesh { PuppetMesh { cell = self.cell.Clone() } }
+
+    fn Same(self, other PuppetMesh) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Rx(self) samples.Doubles { cells.Read(self.cell, fn(data puppetMeshData) samples.Doubles { data.rx.Clone() }) }
+
+    fn SetRx(self, value samples.Doubles) void { self.cell.Edit(fn(&data puppetMeshData) void capture(value) { data.rx = value.Clone() }) }
+
+    fn Ry(self) samples.Doubles { cells.Read(self.cell, fn(data puppetMeshData) samples.Doubles { data.ry.Clone() }) }
+
+    fn SetRy(self, value samples.Doubles) void { self.cell.Edit(fn(&data puppetMeshData) void capture(value) { data.ry = value.Clone() }) }
+
+    fn Tris(self) cells.List<i32> { cells.Read(self.cell, fn(data puppetMeshData) cells.List<i32> { data.tris.Clone() }) }
+
+    fn SetTris(self, value cells.List<i32>) void { self.cell.Edit(fn(&data puppetMeshData) void capture(value) { data.tris = value.Clone() }) }
+
+    fn VertexCount(self) i32 { cells.Read(self.cell, fn(data puppetMeshData) i32 { data.vertexCount }) }
+
+    fn SetVertexCount(self, value i32) void { self.cell.Edit(fn(&data puppetMeshData) void capture(value) { data.vertexCount = value }) }
+}
+
+fn NoPuppetMesh() PuppetMesh { PuppetMesh { cell = cells.NullCell<puppetMeshData>() } }
+
+fn puppetMeshFields() puppetMeshData {
+
+    puppetMeshData {
+        rx = samples.NewDoubles(0)
+        ry = samples.NewDoubles(0)
+        tris = cells.Ints()
+        vertexCount = 0
+    }
+}
+
+fn freshPuppetMesh() PuppetMesh {
+
+    PuppetMesh { cell = cells.NewCell(puppetMeshFields()) }
+}
+
+fn NewPuppetMesh() PuppetMesh {
+    const made = freshPuppetMesh()
+    made
+}
+
+fn PinsGroup(fx PropGroup) PropGroup {
+    var g = fx.Group("pins")
+    if g.IsNull() {
+        g = NewPropGroup("puppet.pins", "pins", i18n.Tr("Pins"))
+        discard fx.AddGroup(g)
+    }
+    return g
+}
+
+fn AddPin(fx PropGroup, x f64, y f64, starch bool) PropGroup {
+    const pins = PinsGroup(fx)
+    const pin = NewPropGroup("puppet.pin", pins.UniqueKey("pin"), i18n.Fill1(i18n.Tr("Starch %d"), format.I32(pins.Children().Size() + 1)) if starch else i18n.Fill1(i18n.Tr("Puppet Pin %d"), format.I32(pins.Children().Size() + 1)))
+    pin.Attrs().Set("rest-x", BezPathFmt(x))
+    pin.Attrs().Set("rest-y", BezPathFmt(y))
+    pin.Attrs().Set("kind", "starch" if starch else "deform")
+    discard pin.AddProp(Point("position", i18n.Tr("Position"), samples.DoublesOf([x, y])))
+    if starch {
+        discard pin.AddProp(Scalar("amount", i18n.Tr("Amount"), 50.0).Range(0.0, 100.0))
+    }
+    discard pins.AddGroup(pin)
+    fx.base.Touch()
+    return pin
+}
+
+fn Pins(fx PropGroup) cells.List<PropGroup> {
+    const r = cells.Handles<PropGroup>()
+    const g = fx.Group("pins")
+    if g.IsNull() return r
+    for c in g.Children().Items() {
+        const p = c.AsPropGroup()
+        if !p.IsNull() && p.Type() == "puppet.pin" {
+            r.Add(p.Clone())
+        }
+    }
+    return r
+}
+
+fn BuildMesh(buf LayerBuffer, triangles i32, expansionUnits f64) PuppetMesh {
+    const img = buf.Img()
+    const w = img.Width()
+    const h = img.Height()
+    var opaque = 0
+    var i u64 = 0
+    while i < img.PixelCount() {
+        if img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) > 0.009999999776482582 {
+            opaque += 1
+        }
+        i = values.AddU64(i, 1)
+    }
+    const mesh = NewPuppetMesh()
+    if opaque == 0 return mesh
+    const step = numeric.Max(2.0, numeric.Sqrt(f64.From(opaque) / numeric.Max(2.0, f64.From(triangles) / 2.0)))
+    const cols = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(f64.From(w) / step)))
+    const rows = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(f64.From(h) / step)))
+    const expPx = expansionUnits * buf.Scale()
+    const used = values.FlagsFilled((cols + 1) * (rows + 1), false)
+    const cellOn = values.FlagsFilled(cols * rows, false)
+    for r in range(0, rows, 1) {
+        for c in range(0, cols, 1) {
+            const x0 = values.IntOfF64(numeric.Floor(f64.From(c) * step - expPx))
+            const x1 = values.IntOfF64(numeric.Ceil(f64.From(c + 1) * step + expPx))
+            const y0 = values.IntOfF64(numeric.Floor(f64.From(r) * step - expPx))
+            const y1 = values.IntOfF64(numeric.Ceil(f64.From(r + 1) * step + expPx))
+            var on = false
+            var y = numeric.MaxInt(0, y0)
+            while y < numeric.MinInt(h, y1) && !on {
+                var x = numeric.MaxInt(0, x0)
+                while x < numeric.MinInt(w, x1) {
+                    if img.Data().At(values.IntOfU64(values.AddU64(img.Offset(x, y), 3))) > 0.009999999776482582 {
+                        on = true
+                        break
+                    }
+                    x += 1
+                }
+                y += 1
+            }
+            cellOn.Set(r * cols + c, on)
+            if on {
+                used.Set(r * (cols + 1) + c, true)
+                used.Set(r * (cols + 1) + c + 1, true)
+                used.Set((r + 1) * (cols + 1) + c, true)
+                used.Set((r + 1) * (cols + 1) + c + 1, true)
+            }
+        }
+    }
+    var vrx = samples.NewDoubles(0)
+    var vry = samples.NewDoubles(0)
+    var vtris = cells.Ints()
+    const index = values.IntsFilled((cols + 1) * (rows + 1), 0)
+    for r in range(0, rows + 1, 1) {
+        for c in range(0, cols + 1, 1) {
+            const k = r * (cols + 1) + c
+            index.Set(k, -1)
+            if !used.At(k) continue
+            var lx = 0.0
+            var ly = 0.0
+            buf.ToLayer(numeric.Min(f64.From(c) * step, f64.From(w)), numeric.Min(f64.From(r) * step, f64.From(h)), &lx, &ly)
+            const before = mesh.VertexCount()
+            mesh.SetVertexCount(mesh.VertexCount() + 1)
+            index.Set(k, before)
+            vrx.Add(lx)
+            vry.Add(ly)
+        }
+    }
+    for r in range(0, rows, 1) {
+        for c in range(0, cols, 1) {
+            if !cellOn.At(r * cols + c) continue
+            const a = index.At(r * (cols + 1) + c)
+            const b = index.At(r * (cols + 1) + c + 1)
+            const d = index.At((r + 1) * (cols + 1) + c)
+            const e = index.At((r + 1) * (cols + 1) + c + 1)
+            vtris.Add(a)
+            vtris.Add(b)
+            vtris.Add(e)
+            vtris.Add(a)
+            vtris.Add(e)
+            vtris.Add(d)
+        }
+    }
+    mesh.SetRx(vrx.Copy())
+    mesh.SetRy(vry.Copy())
+    mesh.SetTris(vtris.Copy())
+    return mesh
+}
+
+fn DeformPoint(vx f64, vy f64, px samples.Doubles, py samples.Doubles, qx samples.Doubles, qy samples.Doubles, wk samples.Doubles, &ox f64, &oy f64) void {
+    const n = px.Size()
+    if n == 0 {
+        ox = vx
+        oy = vy
+        return
+    }
+    var sw = 0.0
+    var psx = 0.0
+    var psy = 0.0
+    var qsx = 0.0
+    var qsy = 0.0
+    const w = samples.NewDoubles(n)
+    for i in range(0, n, 1) {
+        const d2 = (px.At(i) - vx) * (px.At(i) - vx) + (py.At(i) - vy) * (py.At(i) - vy)
+        if d2 < 1e-12 {
+            ox = qx.At(i)
+            oy = qy.At(i)
+            return
+        }
+        w.Set(i, wk.At(i) / d2)
+        sw += w.At(i)
+        psx += w.At(i) * px.At(i)
+        psy += w.At(i) * py.At(i)
+        qsx += w.At(i) * qx.At(i)
+        qsy += w.At(i) * qy.At(i)
+    }
+    psx /= sw
+    psy /= sw
+    qsx /= sw
+    qsy /= sw
+    var sr = 0.0
+    var si = 0.0
+    for i in range(0, n, 1) {
+        const ax = px.At(i) - psx
+        const ay = py.At(i) - psy
+        const bx = qx.At(i) - qsx
+        const by = qy.At(i) - qsy
+        sr += w.At(i) * (bx * ax + by * ay)
+        si += w.At(i) * (by * ax - bx * ay)
+    }
+    const mag = numeric.Hypot(sr, si)
+    var cr = 1.0
+    var ci = 0.0
+    if mag > 1e-12 {
+        cr = sr / mag
+        ci = si / mag
+    }
+    const dx = vx - psx
+    const dy = vy - psy
+    ox = qsx + dx * cr - dy * ci
+    oy = qsy + dx * ci + dy * cr
+}
+
+fn RasterTriangle(src rasters.FloatImage, dst rasters.FloatImage, d samples.Doubles, s samples.Doubles) void {
+    const minx = numeric.Min(d.At(0), numeric.Min(d.At(2), d.At(4)))
+    const maxx = numeric.Max(d.At(0), numeric.Max(d.At(2), d.At(4)))
+    const miny = numeric.Min(d.At(1), numeric.Min(d.At(3), d.At(5)))
+    const maxy = numeric.Max(d.At(1), numeric.Max(d.At(3), d.At(5)))
+    const x0 = numeric.MaxInt(0, values.IntOfF64(numeric.Floor(minx)))
+    const x1 = numeric.MinInt(dst.Width() - 1, values.IntOfF64(numeric.Ceil(maxx)))
+    const y0 = numeric.MaxInt(0, values.IntOfF64(numeric.Floor(miny)))
+    const y1 = numeric.MinInt(dst.Height() - 1, values.IntOfF64(numeric.Ceil(maxy)))
+    const den = (d.At(3) - d.At(5)) * (d.At(0) - d.At(4)) + (d.At(4) - d.At(2)) * (d.At(1) - d.At(5))
+    if numeric.Abs(den) < 1e-12 return
+    for y in range(y0, y1 + 1, 1) {
+        for x in range(x0, x1 + 1, 1) {
+            const px = f64.From(x) + 0.5
+            const py = f64.From(y) + 0.5
+            const l0 = ((d.At(3) - d.At(5)) * (px - d.At(4)) + (d.At(4) - d.At(2)) * (py - d.At(5))) / den
+            const l1 = ((d.At(5) - d.At(1)) * (px - d.At(4)) + (d.At(0) - d.At(4)) * (py - d.At(5))) / den
+            const l2 = 1.0 - l0 - l1
+            if l0 < -1e-6 || l1 < -1e-6 || l2 < -1e-6 continue
+            const sx = l0 * s.At(0) + l1 * s.At(2) + l2 * s.At(4)
+            const sy = l0 * s.At(1) + l1 * s.At(3) + l2 * s.At(5)
+            var r = 0.0
+            var g = 0.0
+            var b = 0.0
+            var a = 0.0
+            SamplePremul(src, sx, sy, &r, &g, &b, &a)
+            const o = dst.Offset(x, y)
+            dst.Data().Set(values.IntOfU64(o), r)
+            dst.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
+            dst.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
+            dst.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+        }
+    }
+}
+
+fn MaxDisplacement(fx PropGroup, t f64) f64 {
+    var m = 0.0
+    for pin in Pins(fx).Items() {
+        const p = pin.Vec("position", t)
+        const rx = values.ParseReal(pin.Attr("rest-x", "0"))
+        const ry = values.ParseReal(pin.Attr("rest-y", "0"))
+        m = numeric.Max(m, numeric.Hypot(p.At(0) - rx, p.At(1) - ry))
+    }
+    return m
+}
+
+fn PuppetRegister() void {
+    EffectRegistryAdd(NewEffectDef("puppet", i18n.Tr("Puppet"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("expansion", i18n.Tr("Expansion"), 3.0).Range(-100.0, 100.0).UiRange(0.0, 20.0))
+        discard g.AddProp(Scalar("triangles", i18n.Tr("Triangles"), 350.0).Range(10.0, 5000.0).UiRange(20.0, 2000.0))
+        discard g.AddGroup(NewPropGroup("puppet.pins", "pins", i18n.Tr("Pins")))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const plist = Pins(fx)
+        if plist.Size() == 0 return
+        var px = samples.NewDoubles(0)
+        var py = samples.NewDoubles(0)
+        var qx = samples.NewDoubles(0)
+        var qy = samples.NewDoubles(0)
+        var wk = samples.NewDoubles(0)
+        for pin in plist.Items() {
+            const p = pin.Vec("position", t)
+            px.Add(values.ParseReal(pin.Attr("rest-x", "0")))
+            py.Add(values.ParseReal(pin.Attr("rest-y", "0")))
+            const starch = pin.Attr("kind", "deform") == "starch"
+            qx.Add(px.At(px.Size() - 1) if starch else p.At(0))
+            qy.Add(py.At(py.Size() - 1) if starch else p.At(1))
+            wk.Add(0.2 + pin.Num("amount", t) / 50.0 if starch else 1.0)
+        }
+        const mesh = BuildMesh(ctx.Buf(), values.IntOfF64(fx.Num("triangles", t)), fx.Num("expansion", t))
+        if mesh.VertexCount() == 0 return
+        const dx = samples.NewDoubles(mesh.VertexCount())
+        const dy = samples.NewDoubles(mesh.VertexCount())
+        var i = 0
+        while i < mesh.VertexCount() {
+            var result f64 = 0.0
+            var result2 f64 = 0.0
+            DeformPoint(mesh.Rx().At(i), mesh.Ry().At(i), px, py, qx, qy, wk, &result, &result2)
+            dx.Set(i, result)
+            dy.Set(i, result2)
+            i += 1
+        }
+        const src = ctx.Buf().Img()
+        const dst = rasters.NewFloatImage(src.Width(), src.Height())
+        var k = 0
+        while k + 2 < mesh.Tris().Size() {
+            const dd = samples.NewDoubles(6)
+            const ss = samples.NewDoubles(6)
+            for j in range(0, 3, 1) {
+                const vi = mesh.Tris().At(k + j)
+                var result f64 = 0.0
+                var result2 f64 = 0.0
+                ctx.Buf().ToPixel(dx.At(vi), dy.At(vi), &result, &result2)
+                dd.Set(j * 2, result)
+                dd.Set(j * 2 + 1, result2)
+                var result3 f64 = 0.0
+                var result4 f64 = 0.0
+                ctx.Buf().ToPixel(mesh.Rx().At(vi), mesh.Ry().At(vi), &result3, &result4)
+                ss.Set(j * 2, result3)
+                ss.Set(j * 2 + 1, result4)
+            }
+            RasterTriangle(src, dst, dd, ss)
+            k += 3
+        }
+        ctx.Buf().SetImg(dst.Clone())
+    }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
+        MaxDisplacement(fx, t)
+    })))
+}

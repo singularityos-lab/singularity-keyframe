@@ -1,0 +1,674 @@
+package keyframe
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.shapes
+import sinty.values
+import sit
+import std.format
+
+fn BlendLabels() cells.List<String> {
+    return cells.TextsOf([i18n.Tr("None"), i18n.Tr("Normal"), i18n.Tr("Add"), i18n.Tr("Multiply"), i18n.Tr("Screen"), i18n.Tr("Overlay"), i18n.Tr("Soft Light"), i18n.Tr("Stencil Alpha")])
+}
+
+fn Compose(ctx EffectContext, gen rasters.FloatImage, opacity f64, mode i32) void {
+    const orig = ctx.Buf().Img()
+    const op = values.Single(numeric.Clamp(opacity, 0.0, 1.0))
+    if mode == 0 {
+        const n = values.MulU64(orig.PixelCount(), 4)
+        var i u64 = 0
+        while i < n {
+            gen.Data().Set(values.IntOfU64(i), values.Single(values.Single(gen.Data().At(values.IntOfU64(i)) * op) + values.Single(orig.Data().At(values.IntOfU64(i)) * values.Single(1.0 - op))))
+            i = values.AddU64(i, 1)
+        }
+        ctx.Buf().SetImg(gen.Clone())
+        return
+    }
+    if mode == 7 {
+        const n = orig.PixelCount()
+        var i u64 = 0
+        while i < n {
+            const a = orig.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+            for c in range(0, 4, 1) {
+                gen.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(values.Single(values.Single(gen.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * a) * op) + values.Single(orig.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * values.Single(1.0 - op))))
+            }
+            i = values.AddU64(i, 1)
+        }
+        ctx.Buf().SetImg(gen.Clone())
+        return
+    }
+    ScaleAlpha(gen, op)
+    var bm = rasters.BlendMode.Normal
+    if mode == 2 {
+        bm = rasters.BlendMode.LinearDodge
+    }
+    if mode == 3 {
+        bm = rasters.BlendMode.Multiply
+    }
+    if mode == 4 {
+        bm = rasters.BlendMode.Screen
+    }
+    if mode == 5 {
+        bm = rasters.BlendMode.Overlay
+    }
+    if mode == 6 {
+        bm = rasters.BlendMode.SoftLight
+    }
+    if mode != 2 && mode != 3 && mode != 4 && mode != 5 && mode != 6 {
+        bm = rasters.BlendMode.Normal
+    }
+    Blend(orig, NewCompImage(gen, 0, 0), bm, true, false)
+}
+
+fn SetPremul(img rasters.FloatImage, i u64, r f64, g f64, b f64, a f64) void {
+    img.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r * a))
+    img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g * a))
+    img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b * a))
+    img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(a))
+}
+
+fn Smoothstep(e0 f64, e1 f64, x f64) f64 {
+    if e1 <= e0 {
+        return 1.0 if x >= e1 else 0.0
+    }
+    const u = numeric.Clamp((x - e0) / (e1 - e0), 0.0, 1.0)
+    return u * u * (3.0 - 2.0 * u)
+}
+
+fn FractalValue(x f64, y f64, evo f64, typeValue i32, octaves i32, subInfl f64, subScale f64, subRot f64, subOx f64, subOy f64, seed i32) f64 {
+    var sum = 0.0
+    var amp = 1.0
+    var norm = 0.0
+    var px = x
+    var py = y
+    const cr = numeric.Cos(subRot)
+    const sr = numeric.Sin(subRot)
+    var o = 0
+    while o < numeric.MaxInt(1, octaves) {
+        var n = Perlin3(px, py, evo + f64.From(o) * 3.7, seed + o * 17)
+        if typeValue == 1 {
+            n = numeric.Abs(n) * 2.0 - 1.0
+        } else {
+            if typeValue == 2 {
+                n = (1.0 - numeric.Abs(n)) * 2.0 - 1.0
+            }
+        }
+        sum += n * amp
+        norm += amp
+        amp *= subInfl
+        const nx = (px * cr - py * sr) * subScale + subOx
+        const ny = (px * sr + py * cr) * subScale + subOy
+        px = nx
+        py = ny
+        o += 1
+    }
+    var v = sum / norm if norm > 0.0 else 0.0
+    if typeValue == 2 {
+        v = numeric.Pow(numeric.Clamp(v * 0.5 + 0.5, 0.0, 1.0), 2.0) * 2.0 - 1.0
+    }
+    return v * 0.5 + 0.5
+}
+
+fn EffectsGenerateRegister() void {
+    EffectRegistryAdd(NewEffectDef("fractal-noise", i18n.Tr("Fractal Noise"), i18n.Tr("Noise & Grain"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Choice("type", i18n.Tr("Fractal Type"), cells.TextsOf([i18n.Tr("Basic"), i18n.Tr("Turbulent Smooth"), i18n.Tr("Turbulent Sharp")]), 1))
+        discard g.AddProp(Toggle("invert", i18n.Tr("Invert"), false))
+        discard g.AddProp(Scalar("contrast", i18n.Tr("Contrast"), 100.0).Range(0.0, 10000.0).UiRange(0.0, 400.0))
+        discard g.AddProp(Scalar("brightness", i18n.Tr("Brightness"), 0.0).Range(-10000.0, 10000.0).UiRange(-200.0, 200.0))
+        discard g.AddProp(Choice("overflow", i18n.Tr("Overflow"), cells.TextsOf([i18n.Tr("Clip"), i18n.Tr("Soft Clamp"), i18n.Tr("Wrap Back")]), 0))
+        discard g.AddProp(Angle("rotation", i18n.Tr("Rotation"), 0.0))
+        discard g.AddProp(Scalar("scale", i18n.Tr("Scale"), 100.0).Range(1.0, 10000.0).UiRange(10.0, 600.0))
+        discard g.AddProp(Point("offset", i18n.Tr("Offset Turbulence"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("complexity", i18n.Tr("Complexity"), 6.0).Range(1.0, 20.0).UiRange(1.0, 10.0))
+        discard g.AddProp(Scalar("sub-influence", i18n.Tr("Sub Influence (%)"), 70.0).Range(0.0, 100.0))
+        discard g.AddProp(Scalar("sub-scaling", i18n.Tr("Sub Scaling"), 56.0).Range(10.0, 100.0))
+        discard g.AddProp(Angle("sub-rotation", i18n.Tr("Sub Rotation"), 0.0))
+        discard g.AddProp(Point("sub-offset", i18n.Tr("Sub Offset"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Angle("evolution", i18n.Tr("Evolution"), 0.0))
+        discard g.AddProp(Toggle("cycle", i18n.Tr("Cycle Evolution"), false))
+        discard g.AddProp(Scalar("cycle-revolutions", i18n.Tr("Cycle (in Revolutions)"), 1.0).Range(1.0, 100.0))
+        discard g.AddProp(Scalar("seed", i18n.Tr("Random Seed"), 0.0).Range(0.0, 100000.0))
+        discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("blend", i18n.Tr("Blending Mode"), BlendLabels(), 0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const gen = rasters.NewFloatImage(img.Width(), img.Height())
+        const typeValue = fx.Choice("type", t)
+        const inv = fx.Toggle("invert", t)
+        const contrast = fx.Num("contrast", t) / 100.0
+        const bright = fx.Num("brightness", t) / 100.0
+        const overflow = fx.Choice("overflow", t)
+        const rot = fx.Num("rotation", t) * numeric.Pi() / 180.0
+        const scale = ctx.Px(numeric.Max(1.0, fx.Num("scale", t)))
+        const off = fx.Vec("offset", t)
+        const offx = ctx.Px(off.At(0))
+        const offy = ctx.Px(off.At(1))
+        const octaves = values.IntOfF64(numeric.Round(fx.Num("complexity", t)))
+        const infl = fx.Num("sub-influence", t) / 100.0
+        const ssc = 100.0 / numeric.Max(10.0, fx.Num("sub-scaling", t))
+        const srot = fx.Num("sub-rotation", t) * numeric.Pi() / 180.0
+        const so = fx.Vec("sub-offset", t)
+        const evo = fx.Num("evolution", t) / 360.0
+        const cycle = fx.Toggle("cycle", t)
+        const cyc = numeric.Max(1.0, fx.Num("cycle-revolutions", t))
+        const seed = values.IntOfF64(fx.Num("seed", t))
+        const cr = numeric.Cos(-rot)
+        const sr = numeric.Sin(-rot)
+        const cx = f64.From(img.Width()) / 2.0
+        const cy = f64.From(img.Height()) / 2.0
+        const img2 = img.Clone()
+        const so2 = so.Clone()
+        const gen2 = gen.Clone()
+        rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, cx, offx, cy, offy, cr, sr, scale, cycle, evo, cyc, typeValue, octaves, infl, ssc, srot, $so2, seed, contrast, bright, overflow, inv, $gen2) {
+            for y in range(s, e, 1) {
+                var x = 0
+                while x < img2.Width() {
+                    const dx = f64.From(x) + 0.5 - cx - offx
+                    const dy = f64.From(y) + 0.5 - cy - offy
+                    const u = (dx * cr - dy * sr) / scale * 4.0
+                    const v = (dx * sr + dy * cr) / scale * 4.0
+                    var val = 0.0
+                    if cycle {
+                        const ep = evo - numeric.Floor(evo / cyc) * cyc
+                        const a = FractalValue(u, v, ep, typeValue, octaves, infl, ssc, srot, so2.At(0) / 100.0, so2.At(1) / 100.0, seed)
+                        const b = FractalValue(u, v, ep - cyc, typeValue, octaves, infl, ssc, srot, so2.At(0) / 100.0, so2.At(1) / 100.0, seed)
+                        val = a + (b - a) * (ep / cyc)
+                    } else {
+                        val = FractalValue(u, v, evo, typeValue, octaves, infl, ssc, srot, so2.At(0) / 100.0, so2.At(1) / 100.0, seed)
+                    }
+                    val = (val - 0.5) * contrast + 0.5 + bright
+                    if overflow == 1 {
+                        val = 1.0 / (1.0 + numeric.Exp(-(val - 0.5) * 6.0))
+                    } else {
+                        if overflow == 2 {
+                            const m = val - numeric.Floor(val / 2.0) * 2.0
+                            val = 2.0 - m if m > 1.0 else m
+                        }
+                    }
+                    val = numeric.Clamp(val, 0.0, 1.0)
+                    if inv {
+                        val = 1.0 - val
+                    }
+                    const lin = rasters.SrgbToLinear(values.Single(val))
+                    SetPremul(gen2, values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(img2.Width())), values.UlongOfI32(x)), lin, lin, lin, 1.0)
+                    x += 1
+                }
+            }
+        }), 8)
+        Compose(ctx, gen, fx.Num("opacity", t) / 100.0, fx.Choice("blend", t))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("light-rays", i18n.Tr("Light Rays"), i18n.Tr("Stylize"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("intensity", i18n.Tr("Intensity"), 100.0).Range(0.0, 600.0).UiRange(0.0, 300.0))
+        discard g.AddProp(Point("center", i18n.Tr("Center"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("radius", i18n.Tr("Radius"), 40.0).Range(0.0, 100.0))
+        discard g.AddProp(Scalar("warmth", i18n.Tr("Warmth"), 50.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("transfer", i18n.Tr("Transfer Mode"), cells.TextsOf([i18n.Tr("Add"), i18n.Tr("None")]), 0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const c = PointInPixels(ctx, fx, "center")
+        const reach = fx.Num("radius", t) / 100.0
+        const inten = fx.Num("intensity", t) / 100.0
+        const warm = fx.Num("warmth", t) / 100.0
+        const add = fx.Choice("transfer", t) == 0
+        const steps = 24
+        const src = img.Copy()
+        const rays = rasters.NewFloatImage(img.Width(), img.Height())
+        const img2 = img.Clone()
+        const c2 = c.Clone()
+        const src2 = src.Clone()
+        const rays2 = rays.Clone()
+        rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, steps, reach, $c2, $src2, $rays2, inten, warm) {
+            for y in range(s, e, 1) {
+                var x = 0
+                while x < img2.Width() {
+                    var r = 0.0
+                    var g2 = 0.0
+                    var b = 0.0
+                    var a = 0.0
+                    for k in range(0, steps, 1) {
+                        const f = 1.0 - reach * f64.From(k) / f64.From(steps)
+                        const sx = c2.At(0) + (f64.From(x) + 0.5 - c2.At(0)) * f
+                        const sy = c2.At(1) + (f64.From(y) + 0.5 - c2.At(1)) * f
+                        var pr = 0.0
+                        var pg = 0.0
+                        var pb = 0.0
+                        var pa = 0.0
+                        SamplePremul(src2, sx, sy, &pr, &pg, &pb, &pa)
+                        r = values.Single(r + pr)
+                        g2 = values.Single(g2 + pg)
+                        b = values.Single(b + pb)
+                        a = values.Single(a + pa)
+                    }
+                    const o = rays2.Offset(x, y)
+                    const k2 = values.Single(inten / f64.From(steps))
+                    rays2.Data().Set(values.IntOfU64(o), values.Single(values.Single(r * k2) * values.Single(1.0 + warm * 0.2)))
+                    rays2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(values.Single(g2 * k2) * values.Single(1.0 - warm * 0.1)))
+                    rays2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(values.Single(b * k2) * values.Single(1.0 - warm * 0.4)))
+                    rays2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), numeric.Clamp(values.Single(a * k2), 0.0, 1.0))
+                    x += 1
+                }
+            }
+        }), 8)
+        if add {
+            const n = img.PixelCount()
+            var i u64 = 0
+            while i < n {
+                for ch in range(0, 3, 1) {
+                    img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(ch))), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(ch)))) + rays.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(ch))))))
+                }
+                const ra = rays.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) + ra) - values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * ra)))
+                i = values.AddU64(i, 1)
+            }
+        } else {
+            ctx.Buf().SetImg(rays.Clone())
+        }
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("lightning", i18n.Tr("Advanced Lightning"), i18n.Tr("Generate"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("origin", i18n.Tr("Origin"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Point("direction", i18n.Tr("Direction"), samples.DoublesOf([300.0, 300.0])))
+        discard g.AddProp(Scalar("segments", i18n.Tr("Segments"), 7.0).Range(1.0, 12.0))
+        discard g.AddProp(Scalar("amplitude", i18n.Tr("Amplitude"), 10.0).Range(0.0, 100.0))
+        discard g.AddProp(Percent("branching", i18n.Tr("Branching"), 30.0).Range(0.0, 100.0))
+        discard g.AddProp(Percent("rebranching", i18n.Tr("Rebranching"), 30.0).Range(0.0, 100.0))
+        discard g.AddProp(Scalar("core-radius", i18n.Tr("Core Radius"), 2.0).Range(0.0, 100.0).UiRange(0.0, 20.0))
+        discard g.AddProp(Color("core-color", i18n.Tr("Core Color"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard g.AddProp(Scalar("glow-radius", i18n.Tr("Glow Radius"), 20.0).Range(0.0, 400.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Color("glow-color", i18n.Tr("Glow Color"), samples.DoublesOf([0.35, 0.45, 1.0, 1.0])))
+        discard g.AddProp(Angle("conductivity", i18n.Tr("Conductivity State"), 0.0))
+        discard g.AddProp(Scalar("seed", i18n.Tr("Random Seed"), 1.0).Range(0.0, 100000.0))
+        discard g.AddProp(Toggle("composite", i18n.Tr("Composite on Original"), true))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const o = PointInPixels(ctx, fx, "origin")
+        const d = PointInPixels(ctx, fx, "direction")
+        const depth = values.IntOfF64(numeric.Round(fx.Num("segments", t)))
+        const amp = fx.Num("amplitude", t) / 100.0
+        const branch = fx.Num("branching", t) / 100.0
+        const rebranch = fx.Num("rebranching", t) / 100.0
+        const evo = fx.Num("conductivity", t) / 360.0
+        const seed = values.IntOfF64(fx.Num("seed", t))
+        const surface = drawing.NewPictureOf(sit.SurfaceFormat.A8, img.Width(), img.Height())
+        const cr = surface.Canvas()
+        cr.SetLineCap(sit.LineCap.Round)
+        cr.SetLineJoin(sit.LineJoin.Round)
+        var counter = 0
+        Bolt(cr, o.At(0), o.At(1), d.At(0), d.At(1), depth, amp, branch, rebranch, evo, seed, 1.0, ctx.Px(numeric.Max(0.5, fx.Num("core-radius", t))), &counter)
+        const core = ReadA8(surface)
+        const glow = core.Copy()
+        const gr = ctx.Px(fx.Num("glow-radius", t)) / 2.0
+        if gr > 0.3 {
+            GaussianPlane(glow, img.Width(), img.Height(), gr, gr)
+        }
+        const cc = fx.Vec("core-color", t)
+        const gc = fx.Vec("glow-color", t)
+        const gen = rasters.NewFloatImage(img.Width(), img.Height())
+        const n = gen.PixelCount()
+        var i u64 = 0
+        while i < n {
+            const ga = numeric.Min(1.0, values.Single(glow.At(values.IntOfU64(i)) * 3.0))
+            const ca = core.At(values.IntOfU64(i))
+            const r = gc.At(0) * ga * (1.0 - ca) + cc.At(0) * ca
+            const g2 = gc.At(1) * ga * (1.0 - ca) + cc.At(1) * ca
+            const b = gc.At(2) * ga * (1.0 - ca) + cc.At(2) * ca
+            const a = numeric.Min(1.0, ca + ga * (1.0 - ca))
+            gen.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r))
+            gen.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g2))
+            gen.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b))
+            gen.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(a))
+            i = values.AddU64(i, 1)
+        }
+        if fx.Toggle("composite", t) {
+            Blend(img, NewCompImage(gen, 0, 0), rasters.BlendMode.LinearDodge, true, false)
+        } else {
+            ctx.Buf().SetImg(gen.Clone())
+        }
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("grid", i18n.Tr("Grid"), i18n.Tr("Generate"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("anchor", i18n.Tr("Anchor"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("width", i18n.Tr("Width"), 64.0).Range(1.0, 10000.0).UiRange(2.0, 500.0))
+        discard g.AddProp(Scalar("height", i18n.Tr("Height"), 64.0).Range(1.0, 10000.0).UiRange(2.0, 500.0))
+        discard g.AddProp(Scalar("border", i18n.Tr("Border"), 2.0).Range(0.0, 1000.0).UiRange(0.0, 50.0))
+        discard g.AddProp(Scalar("feather", i18n.Tr("Feather"), 0.0).Range(0.0, 100.0))
+        discard g.AddProp(Toggle("invert", i18n.Tr("Invert Grid"), false))
+        discard g.AddProp(Color("color", i18n.Tr("Color"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("blend", i18n.Tr("Blending Mode"), BlendLabels(), 1))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const gen = rasters.NewFloatImage(img.Width(), img.Height())
+        const anc = PointInPixels(ctx, fx, "anchor")
+        const cw = ctx.Px(numeric.Max(1.0, fx.Num("width", t)))
+        const ch = ctx.Px(numeric.Max(1.0, fx.Num("height", t)))
+        const border = ctx.Px(fx.Num("border", t)) / 2.0
+        const feather = ctx.Px(fx.Num("feather", t))
+        const inv = fx.Toggle("invert", t)
+        const colValue = fx.Vec("color", t)
+        const img2 = img.Clone()
+        const anc2 = anc.Clone()
+        const gen2 = gen.Clone()
+        const colValue2 = colValue.Clone()
+        rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, $anc2, cw, ch, border, feather, inv, $gen2, $colValue2) {
+            for y in range(s, e, 1) {
+                var x = 0
+                while x < img2.Width() {
+                    const mx = f64.From(x) + 0.5 - anc2.At(0)
+                    const my = f64.From(y) + 0.5 - anc2.At(1)
+                    const dx = numeric.Abs(mx - numeric.Round(mx / cw) * cw)
+                    const dy = numeric.Abs(my - numeric.Round(my / ch) * ch)
+                    const dmin = numeric.Min(dx, dy)
+                    var a = 1.0 - Smoothstep(border - feather / 2.0 - 0.5, border + feather / 2.0 + 0.5, dmin)
+                    if inv {
+                        a = 1.0 - a
+                    }
+                    SetPremul(gen2, values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(img2.Width())), values.UlongOfI32(x)), colValue2.At(0), colValue2.At(1), colValue2.At(2), a * colValue2.At(3))
+                    x += 1
+                }
+            }
+        }), 8)
+        Compose(ctx, gen, fx.Num("opacity", t) / 100.0, fx.Choice("blend", t))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("cell-pattern", i18n.Tr("Cell Pattern"), i18n.Tr("Generate"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Choice("pattern", i18n.Tr("Cell Pattern"), cells.TextsOf([i18n.Tr("Bubbles"), i18n.Tr("Crystals"), i18n.Tr("Plates"), i18n.Tr("Static"), i18n.Tr("Mixed Crystals"), i18n.Tr("Tubular")]), 0))
+        discard g.AddProp(Toggle("invert", i18n.Tr("Invert"), false))
+        discard g.AddProp(Scalar("contrast", i18n.Tr("Contrast"), 100.0).Range(0.0, 10000.0).UiRange(0.0, 400.0))
+        discard g.AddProp(Scalar("disperse", i18n.Tr("Disperse"), 1.0).Range(0.0, 1.5))
+        discard g.AddProp(Scalar("size", i18n.Tr("Size"), 60.0).Range(2.0, 10000.0).UiRange(5.0, 400.0))
+        discard g.AddProp(Point("offset", i18n.Tr("Offset"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Angle("evolution", i18n.Tr("Evolution"), 0.0))
+        discard g.AddProp(Scalar("seed", i18n.Tr("Random Seed"), 0.0).Range(0.0, 100000.0))
+        discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("blend", i18n.Tr("Blending Mode"), BlendLabels(), 0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const gen = rasters.NewFloatImage(img.Width(), img.Height())
+        const pattern = fx.Choice("pattern", t)
+        const inv = fx.Toggle("invert", t)
+        const contrast = fx.Num("contrast", t) / 100.0
+        const disperse = fx.Num("disperse", t)
+        const size = ctx.Px(numeric.Max(2.0, fx.Num("size", t)))
+        const off = fx.Vec("offset", t)
+        const evo = fx.Num("evolution", t) / 360.0 * 2.0 * numeric.Pi()
+        const seed = values.IntOfF64(fx.Num("seed", t))
+        const img2 = img.Clone()
+        const ctx2 = ctx.Clone()
+        const off2 = off.Clone()
+        const gen2 = gen.Clone()
+        rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, $ctx2, $off2, size, seed, disperse, evo, pattern, contrast, inv, $gen2) {
+            for y in range(s, e, 1) {
+                var x = 0
+                while x < img2.Width() {
+                    const u = (f64.From(x) + 0.5 + ctx2.Px(off2.At(0))) / size
+                    const v = (f64.From(y) + 0.5 + ctx2.Px(off2.At(1))) / size
+                    const ix = values.IntOfF64(numeric.Floor(u))
+                    const iy = values.IntOfF64(numeric.Floor(v))
+                    var f1 = 1e9
+                    var f2 = 1e9
+                    var bestX = 0
+                    var bestY = 0
+                    for j in range(-1, 1 + 1, 1) {
+                        for i in range(-1, 1 + 1, 1) {
+                            const cx = ix + i
+                            const cy = iy + j
+                            const ph = Hash01(cx, cy, seed + 5) * 2.0 * numeric.Pi()
+                            const jx = 0.5 + (Hash01(cx, cy, seed) - 0.5) * disperse + numeric.Cos(evo + ph) * 0.15 * disperse
+                            const jy = 0.5 + (Hash01(cx, cy, seed + 1) - 0.5) * disperse + numeric.Sin(evo + ph) * 0.15 * disperse
+                            const d = numeric.Hypot(f64.From(cx) + jx - u, f64.From(cy) + jy - v)
+                            if d < f1 {
+                                f2 = f1
+                                f1 = d
+                                bestX = cx
+                                bestY = cy
+                            } else {
+                                if d < f2 {
+                                    f2 = d
+                                }
+                            }
+                        }
+                    }
+                    var val = 0.0
+                    if pattern == 1 {
+                        val = numeric.Clamp((f2 - f1) * 2.0, 0.0, 1.0)
+                    }
+                    if pattern == 2 {
+                        val = Hash01(bestX, bestY, seed + 9) * Smoothstep(0.0, 0.06, f2 - f1)
+                    }
+                    if pattern == 3 {
+                        val = Hash01(bestX, bestY, seed + 9)
+                    }
+                    if pattern == 4 {
+                        val = numeric.Clamp((f2 - f1) * 2.0, 0.0, 1.0) * 0.5 + Hash01(bestX, bestY, seed + 9) * 0.5
+                    }
+                    if pattern == 5 {
+                        val = numeric.Abs(numeric.Sin((f2 - f1) * numeric.Pi() * 4.0))
+                    }
+                    if pattern != 1 && pattern != 2 && pattern != 3 && pattern != 4 && pattern != 5 {
+                        val = numeric.Clamp(1.0 - f1 * 1.4, 0.0, 1.0)
+                    }
+                    val = numeric.Clamp((val - 0.5) * contrast + 0.5, 0.0, 1.0)
+                    if inv {
+                        val = 1.0 - val
+                    }
+                    const lin = rasters.SrgbToLinear(values.Single(val))
+                    SetPremul(gen2, values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(img2.Width())), values.UlongOfI32(x)), lin, lin, lin, 1.0)
+                    x += 1
+                }
+            }
+        }), 8)
+        Compose(ctx, gen, fx.Num("opacity", t) / 100.0, fx.Choice("blend", t))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("checkerboard", i18n.Tr("Checkerboard"), i18n.Tr("Generate"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("anchor", i18n.Tr("Anchor"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("width", i18n.Tr("Width"), 64.0).Range(1.0, 10000.0).UiRange(2.0, 500.0))
+        discard g.AddProp(Scalar("height", i18n.Tr("Height"), 64.0).Range(1.0, 10000.0).UiRange(2.0, 500.0))
+        discard g.AddProp(Color("color", i18n.Tr("Color"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("blend", i18n.Tr("Blending Mode"), BlendLabels(), 0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const gen = rasters.NewFloatImage(img.Width(), img.Height())
+        const anc = PointInPixels(ctx, fx, "anchor")
+        const cw = ctx.Px(numeric.Max(1.0, fx.Num("width", t)))
+        const ch = ctx.Px(numeric.Max(1.0, fx.Num("height", t)))
+        const colValue = fx.Vec("color", t)
+        var y = 0
+        while y < img.Height() {
+            var x = 0
+            while x < img.Width() {
+                const cx = values.IntOfF64(numeric.Floor((f64.From(x) + 0.5 - anc.At(0)) / cw))
+                const cy = values.IntOfF64(numeric.Floor((f64.From(y) + 0.5 - anc.At(1)) / ch))
+                const on = ((cx + cy) & 1) == 0
+                SetPremul(gen, values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(img.Width())), values.UlongOfI32(x)), colValue.At(0), colValue.At(1), colValue.At(2), colValue.At(3) if on else 0.0)
+                x += 1
+            }
+            y += 1
+        }
+        Compose(ctx, gen, fx.Num("opacity", t) / 100.0, fx.Choice("blend", t))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("circle", i18n.Tr("Circle"), i18n.Tr("Generate"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("center", i18n.Tr("Center"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("radius", i18n.Tr("Radius"), 75.0).Range(0.0, 10000.0).UiRange(0.0, 1000.0))
+        discard g.AddProp(Choice("edge", i18n.Tr("Edge"), cells.TextsOf([i18n.Tr("None"), i18n.Tr("Thickness")]), 0))
+        discard g.AddProp(Scalar("thickness", i18n.Tr("Thickness"), 10.0).Range(0.0, 10000.0).UiRange(0.0, 200.0))
+        discard g.AddProp(Scalar("feather-outer", i18n.Tr("Feather Outer Edge"), 0.0).Range(0.0, 1000.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Scalar("feather-inner", i18n.Tr("Feather Inner Edge"), 0.0).Range(0.0, 1000.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Toggle("invert", i18n.Tr("Invert Circle"), false))
+        discard g.AddProp(Color("color", i18n.Tr("Color"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("blend", i18n.Tr("Blending Mode"), BlendLabels(), 1))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const gen = rasters.NewFloatImage(img.Width(), img.Height())
+        const c = PointInPixels(ctx, fx, "center")
+        const r = ctx.Px(fx.Num("radius", t))
+        const ring = fx.Choice("edge", t) == 1
+        const th = ctx.Px(fx.Num("thickness", t))
+        const fo = ctx.Px(fx.Num("feather-outer", t))
+        const fi = ctx.Px(fx.Num("feather-inner", t))
+        const inv = fx.Toggle("invert", t)
+        const colValue = fx.Vec("color", t)
+        var y = 0
+        while y < img.Height() {
+            var x = 0
+            while x < img.Width() {
+                const d = numeric.Hypot(f64.From(x) + 0.5 - c.At(0), f64.From(y) + 0.5 - c.At(1))
+                var a = 1.0 - Smoothstep(r - fo / 2.0 - 0.5, r + fo / 2.0 + 0.5, d)
+                if ring {
+                    a *= Smoothstep(r - th - fi / 2.0 - 0.5, r - th + fi / 2.0 + 0.5, d)
+                }
+                if inv {
+                    a = 1.0 - a
+                }
+                SetPremul(gen, values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(img.Width())), values.UlongOfI32(x)), colValue.At(0), colValue.At(1), colValue.At(2), a * colValue.At(3))
+                x += 1
+            }
+            y += 1
+        }
+        Compose(ctx, gen, fx.Num("opacity", t) / 100.0, fx.Choice("blend", t))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("ellipse", i18n.Tr("Ellipse"), i18n.Tr("Generate"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("center", i18n.Tr("Center"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("width", i18n.Tr("Width"), 200.0).Range(0.0, 10000.0).UiRange(0.0, 1000.0))
+        discard g.AddProp(Scalar("height", i18n.Tr("Height"), 120.0).Range(0.0, 10000.0).UiRange(0.0, 1000.0))
+        discard g.AddProp(Scalar("thickness", i18n.Tr("Thickness"), 8.0).Range(0.0, 1000.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Percent("softness", i18n.Tr("Softness"), 20.0).Range(0.0, 100.0))
+        discard g.AddProp(Color("inside", i18n.Tr("Inside Color"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard g.AddProp(Color("outside", i18n.Tr("Outside Color"), samples.DoublesOf([0.2, 0.5, 1.0, 1.0])))
+        discard g.AddProp(Toggle("composite", i18n.Tr("Composite On Original"), true))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const gen = rasters.NewFloatImage(img.Width(), img.Height())
+        const c = PointInPixels(ctx, fx, "center")
+        const rx = numeric.Max(0.5, ctx.Px(fx.Num("width", t)) / 2.0)
+        const ry = numeric.Max(0.5, ctx.Px(fx.Num("height", t)) / 2.0)
+        const th = numeric.Max(0.5, ctx.Px(fx.Num("thickness", t)))
+        const soft = fx.Num("softness", t) / 100.0
+        const ic = fx.Vec("inside", t)
+        const oc = fx.Vec("outside", t)
+        var y = 0
+        while y < img.Height() {
+            var x = 0
+            while x < img.Width() {
+                const u = (f64.From(x) + 0.5 - c.At(0)) / rx
+                const v = (f64.From(y) + 0.5 - c.At(1)) / ry
+                const d = (numeric.Sqrt(u * u + v * v) - 1.0) * numeric.Min(rx, ry)
+                const dist = numeric.Abs(d)
+                const half = th / 2.0
+                const core = 1.0 - Smoothstep(half * (1.0 - soft) - 0.5, half + 0.5, dist)
+                const glow = (1.0 - Smoothstep(half, half + th * (0.5 + soft * 2.0), dist)) * 0.8
+                const a = numeric.Max(core, glow)
+                const r = oc.At(0) + (ic.At(0) - oc.At(0)) * core
+                const g2 = oc.At(1) + (ic.At(1) - oc.At(1)) * core
+                const b = oc.At(2) + (ic.At(2) - oc.At(2)) * core
+                SetPremul(gen, values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(img.Width())), values.UlongOfI32(x)), r, g2, b, a)
+                x += 1
+            }
+            y += 1
+        }
+        if fx.Toggle("composite", t) {
+            Blend(img, NewCompImage(gen, 0, 0), rasters.BlendMode.Normal, true, false)
+        } else {
+            ctx.Buf().SetImg(gen.Clone())
+        }
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("four-color-gradient", i18n.Tr("4-Color Gradient"), i18n.Tr("Generate"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("point1", i18n.Tr("Point 1"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Color("color1", i18n.Tr("Color 1"), samples.DoublesOf([1.0, 1.0, 0.0, 1.0])))
+        discard g.AddProp(Point("point2", i18n.Tr("Point 2"), samples.DoublesOf([400.0, 0.0])))
+        discard g.AddProp(Color("color2", i18n.Tr("Color 2"), samples.DoublesOf([0.0, 1.0, 0.0, 1.0])))
+        discard g.AddProp(Point("point3", i18n.Tr("Point 3"), samples.DoublesOf([0.0, 300.0])))
+        discard g.AddProp(Color("color3", i18n.Tr("Color 3"), samples.DoublesOf([1.0, 0.0, 1.0, 1.0])))
+        discard g.AddProp(Point("point4", i18n.Tr("Point 4"), samples.DoublesOf([400.0, 300.0])))
+        discard g.AddProp(Color("color4", i18n.Tr("Color 4"), samples.DoublesOf([0.0, 0.0, 1.0, 1.0])))
+        discard g.AddProp(Scalar("blend-amount", i18n.Tr("Blend"), 100.0).Range(1.0, 1000.0).UiRange(1.0, 400.0))
+        discard g.AddProp(Scalar("jitter", i18n.Tr("Jitter"), 0.0).Range(0.0, 100.0))
+        discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("blend", i18n.Tr("Blending Mode"), BlendLabels(), 0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const gen = rasters.NewFloatImage(img.Width(), img.Height())
+        const pts = values.NewGrid<f64>(samples.NewDoubles(0), 4, 2, 0.0)
+        const cols = values.NewGrid<f64>(samples.NewDoubles(0), 4, 3, 0.0)
+        for k in range(0, 4, 1) {
+            const p = PointInPixels(ctx, fx, "point" + format.I32(k + 1))
+            const cv = fx.Vec("color" + format.I32(k + 1), t)
+            pts.Set(k, 0, p.At(0))
+            pts.Set(k, 1, p.At(1))
+            for ch in range(0, 3, 1) {
+                cols.Set(k, ch, cv.At(ch))
+            }
+        }
+        const power = 1.0 + fx.Num("blend-amount", t) / 50.0
+        const jitter = fx.Num("jitter", t) / 100.0
+        var y = 0
+        while y < img.Height() {
+            var x = 0
+            while x < img.Width() {
+                var wsum = 0.0
+                var r = 0.0
+                var g2 = 0.0
+                var b = 0.0
+                for k in range(0, 4, 1) {
+                    const d = numeric.Hypot(f64.From(x) + 0.5 - pts.At(k, 0), f64.From(y) + 0.5 - pts.At(k, 1))
+                    const w = 1.0 / numeric.Pow(numeric.Max(1e-3, d), power)
+                    wsum += w
+                    r += cols.At(k, 0) * w
+                    g2 += cols.At(k, 1) * w
+                    b += cols.At(k, 2) * w
+                }
+                const jt = (Hash01(x, y, 77) - 0.5) * jitter * 0.1 if jitter > 0.0 else 0.0
+                SetPremul(gen, values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(img.Width())), values.UlongOfI32(x)), r / wsum + jt, g2 / wsum + jt, b / wsum + jt, 1.0)
+                x += 1
+            }
+            y += 1
+        }
+        Compose(ctx, gen, fx.Num("opacity", t) / 100.0, fx.Choice("blend", t))
+    }), NoEffectMargin()))
+}
+
+fn Bolt(cr sit.Canvas, x0 f64, y0 f64, x1 f64, y1 f64, depth i32, amp f64, branch f64, rebranch f64, evo f64, seed i32, widthK f64, core f64, &counter i32) void {
+    const items = cells.NewList<shapes.Point>(fn(value shapes.Point) shapes.Point { value }, fn(left shapes.Point, right shapes.Point) bool { false })
+    items.Add(shapes.NewPoint(x0, y0))
+    items.Add(shapes.NewPoint(x1, y1))
+    var pts = items.Clone()
+    const len = numeric.Hypot(x1 - x0, y1 - y0)
+    var disp = len * amp
+    for level in range(0, depth, 1) {
+        var next = cells.NewList<shapes.Point>(fn(value shapes.Point) shapes.Point { value }, fn(left shapes.Point, right shapes.Point) bool { false })
+        for i in range(0, pts.Size() - 1, 1) {
+            const a = pts.At(i)
+            const b = pts.At(i + 1)
+            const mx = (a.X + b.X) / 2.0
+            const my = (a.Y + b.Y) / 2.0
+            const dx = b.X - a.X
+            const dy = b.Y - a.Y
+            const l = numeric.Hypot(dx, dy)
+            const nx = -dy / l if l > 0.0 else 0.0
+            const ny = dx / l if l > 0.0 else 0.0
+            const n = Perlin2(f64.From(i) * 1.37 + f64.From(level) * 11.1, evo * 3.0, seed + counter)
+            next.Add(a)
+            next.Add(shapes.NewPoint(mx + nx * n * disp, my + ny * n * disp))
+        }
+        next.Add(pts.At(pts.Size() - 1))
+        pts = next.Copy()
+        disp *= 0.55
+    }
+    cr.SetLineWidth(core * widthK)
+    cr.MoveTo(pts.At(0).X, pts.At(0).Y)
+    for i in range(1, pts.Size(), 1) {
+        cr.LineTo(pts.At(i).X, pts.At(i).Y)
+    }
+    cr.Stroke()
+    counter += 1
+    if widthK < 0.2 || counter > 64 return
+    for i in range(1, pts.Size() - 1, 1) {
+        if Hash01(i, seed + counter, 313) >= branch * 0.25 continue
+        const ang = numeric.Atan2(y1 - y0, x1 - x0) + (Hash01(i, seed, 7) - 0.5) * 1.6
+        const bl = len * (0.2 + Hash01(i, seed, 9) * 0.3)
+        Bolt(cr, pts.At(i).X, pts.At(i).Y, pts.At(i).X + numeric.Cos(ang) * bl, pts.At(i).Y + numeric.Sin(ang) * bl, numeric.MaxInt(1, depth - 2), amp, rebranch, rebranch * 0.5, evo, seed + i * 7, widthK * 0.5, core, &counter)
+    }
+}

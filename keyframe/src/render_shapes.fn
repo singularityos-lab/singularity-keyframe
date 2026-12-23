@@ -1,0 +1,609 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.shapes
+import sinty.values
+import std.text as strings
+
+struct shapeNodeData {
+    paths cells.List<BezPath>
+}
+
+struct ShapeNode implements cells.Handle<ShapeNode> {
+    cell cells.Cell<shapeNodeData>
+
+    fn Clone(self) ShapeNode { ShapeNode { cell = self.cell.Clone() } }
+
+    fn Same(self, other ShapeNode) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Paths(self) cells.List<BezPath> { cells.Read(self.cell, fn(data shapeNodeData) cells.List<BezPath> { data.paths.Clone() }) }
+
+    fn SetPaths(self, value cells.List<BezPath>) void { self.cell.Edit(fn(&data shapeNodeData) void capture(value) { data.paths = value.Clone() }) }
+}
+
+fn NoShapeNode() ShapeNode { ShapeNode { cell = cells.NullCell<shapeNodeData>() } }
+
+fn shapeNodeFields() shapeNodeData {
+
+    shapeNodeData {
+        paths = cells.Handles<BezPath>()
+    }
+}
+
+fn freshShapeNode() ShapeNode {
+
+    ShapeNode { cell = cells.NewCell(shapeNodeFields()) }
+}
+
+fn NewShapeNode() ShapeNode {
+    const made = freshShapeNode()
+    made
+}
+
+struct drawOpData {
+    style PropGroup
+    targets cells.List<ShapeNode>
+    space Mat4
+    opacity f64
+}
+
+struct DrawOp implements cells.Handle<DrawOp> {
+    cell cells.Cell<drawOpData>
+
+    fn Clone(self) DrawOp { DrawOp { cell = self.cell.Clone() } }
+
+    fn Same(self, other DrawOp) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Style(self) PropGroup { cells.Read(self.cell, fn(data drawOpData) PropGroup { data.style.Clone() }) }
+
+    fn SetStyle(self, value PropGroup) void { self.cell.Edit(fn(&data drawOpData) void capture(value) { data.style = value.Clone() }) }
+
+    fn Targets(self) cells.List<ShapeNode> { cells.Read(self.cell, fn(data drawOpData) cells.List<ShapeNode> { data.targets.Clone() }) }
+
+    fn SetTargets(self, value cells.List<ShapeNode>) void { self.cell.Edit(fn(&data drawOpData) void capture(value) { data.targets = value.Clone() }) }
+
+    fn Space(self) Mat4 { cells.Read(self.cell, fn(data drawOpData) Mat4 { data.space.Clone() }) }
+
+    fn SetSpace(self, value Mat4) void { self.cell.Edit(fn(&data drawOpData) void capture(value) { data.space = value.Clone() }) }
+
+    fn Opacity(self) f64 { cells.Read(self.cell, fn(data drawOpData) f64 { data.opacity }) }
+
+    fn SetOpacity(self, value f64) void { self.cell.Edit(fn(&data drawOpData) void capture(value) { data.opacity = value }) }
+
+    fn AllPaths(self) cells.List<BezPath> {
+        const r = cells.Handles<BezPath>()
+        for n in self.Targets().Items() {
+            r.AddAll(n.Paths())
+        }
+        return r
+    }
+}
+
+fn NoDrawOp() DrawOp { DrawOp { cell = cells.NullCell<drawOpData>() } }
+
+fn drawOpFields() drawOpData {
+
+    drawOpData {
+        style = NoPropGroup()
+        targets = cells.Handles<ShapeNode>()
+        space = NoMat4()
+        opacity = 0.0
+    }
+}
+
+fn freshDrawOp() DrawOp {
+
+    DrawOp { cell = cells.NewCell(drawOpFields()) }
+}
+
+fn NewDrawOp(style PropGroup, space Mat4, opacity f64) DrawOp {
+    const made = freshDrawOp()
+    made.SetStyle(style.Clone())
+    made.SetSpace(space.Clone())
+    made.SetOpacity(opacity)
+    made
+}
+
+struct shapeSceneData {
+    nodes cells.List<ShapeNode>
+    ops cells.List<DrawOp>
+}
+
+struct ShapeScene implements cells.Handle<ShapeScene> {
+    cell cells.Cell<shapeSceneData>
+
+    fn Clone(self) ShapeScene { ShapeScene { cell = self.cell.Clone() } }
+
+    fn Same(self, other ShapeScene) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Nodes(self) cells.List<ShapeNode> { cells.Read(self.cell, fn(data shapeSceneData) cells.List<ShapeNode> { data.nodes.Clone() }) }
+
+    fn SetNodes(self, value cells.List<ShapeNode>) void { self.cell.Edit(fn(&data shapeSceneData) void capture(value) { data.nodes = value.Clone() }) }
+
+    fn Ops(self) cells.List<DrawOp> { cells.Read(self.cell, fn(data shapeSceneData) cells.List<DrawOp> { data.ops.Clone() }) }
+
+    fn SetOps(self, value cells.List<DrawOp>) void { self.cell.Edit(fn(&data shapeSceneData) void capture(value) { data.ops = value.Clone() }) }
+
+    fn Bounds(self) shapes.Rect {
+        var r = shapes.NewRectEmpty()
+        var any = false
+        for op in self.Ops().Items() {
+            var grow = 0.0
+            if op.Style().Type() == "shape.stroke" || op.Style().Type() == "shape.gradient-stroke" {
+                const w = op.Style().Num("width", 0.0) * op.Space().MaxScale2d()
+                grow = w / 2.0 * (numeric.Max(1.0, op.Style().Num("miter-limit", 0.0) * 0.5) if op.Style().Attr("join", "miter") == "miter" else 1.0) + 1.0
+            }
+            for p in op.AllPaths().Items() {
+                var pr = shapes.NewRectEmpty()
+                p.Bounds(&pr)
+                if pr.IsEmpty() continue
+                pr = pr.Inflate(grow)
+                r = r.Union(pr) if any else pr
+                any = true
+            }
+        }
+        return r
+    }
+}
+
+fn NoShapeScene() ShapeScene { ShapeScene { cell = cells.NullCell<shapeSceneData>() } }
+
+fn shapeSceneFields() shapeSceneData {
+
+    shapeSceneData {
+        nodes = cells.Handles<ShapeNode>()
+        ops = cells.Handles<DrawOp>()
+    }
+}
+
+fn freshShapeScene() ShapeScene {
+
+    ShapeScene { cell = cells.NewCell(shapeSceneFields()) }
+}
+
+fn NewShapeScene() ShapeScene {
+    const made = freshShapeScene()
+    made
+}
+
+struct shapeRendererData {
+    time f64
+    depth i32
+}
+
+struct ShapeRenderer implements cells.Handle<ShapeRenderer> {
+    cell cells.Cell<shapeRendererData>
+
+    fn Clone(self) ShapeRenderer { ShapeRenderer { cell = self.cell.Clone() } }
+
+    fn Same(self, other ShapeRenderer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Time(self) f64 { cells.Read(self.cell, fn(data shapeRendererData) f64 { data.time }) }
+
+    fn SetTime(self, value f64) void { self.cell.Edit(fn(&data shapeRendererData) void capture(value) { data.time = value }) }
+
+    fn Depth(self) i32 { cells.Read(self.cell, fn(data shapeRendererData) i32 { data.depth }) }
+
+    fn SetDepth(self, value i32) void { self.cell.Edit(fn(&data shapeRendererData) void capture(value) { data.depth = value }) }
+
+    fn Build(self, contents PropGroup, baseMatrix Mat4) ShapeScene {
+        const scene = NewShapeScene()
+        self.Process(contents.Children(), 0, contents.Children().Size(), baseMatrix, 1.0, scene)
+        return scene
+    }
+
+    fn Process(self, items cells.List<PropNode>, from i32, to i32, m Mat4, opacity f64, scene ShapeScene) void {
+        if self.Depth() > 64 return
+        self.SetDepth(self.Depth() + 1)
+        for idx in range(from, to, 1) {
+            const g = items.At(idx).AsPropGroup()
+            if g.IsNull() || !g.Enabled() continue
+            const subject = g.Type()
+            if subject == "shape.repeater" {
+                self.ApplyRepeater(items, from, idx, g, m, opacity, scene)
+            }
+            if subject == "shape.group" {
+                const tr = g.Group("transform")
+                const gm = m.Multiply(ShapeRendererGroupMatrix(tr, self.Time())) if !tr.IsNull() else m.Clone()
+                const go = tr.Num("opacity", self.Time()) / 100.0 if !tr.IsNull() else 1.0
+                const sub = NewShapeScene()
+                const c = g.Group("contents")
+                if !c.IsNull() {
+                    self.Process(c.Children(), 0, c.Children().Size(), gm, opacity * go, sub)
+                }
+                scene.Nodes().AddAll(sub.Nodes())
+                scene.Ops().AddAll(sub.Ops())
+            }
+            if subject == "shape.rect" || subject == "shape.ellipse" || subject == "shape.star" || subject == "shape.path" {
+                const node = NewShapeNode()
+                var p = self.Generate(g)
+                if !p.IsNull() {
+                    if g.Attr("direction", "1") == "3" {
+                        p = p.Reversed()
+                    }
+                    p.Transform(m)
+                    node.Paths().Add(p.Clone())
+                }
+                scene.Nodes().Add(node.Clone())
+            }
+            if subject == "shape.fill" || subject == "shape.stroke" || subject == "shape.gradient-fill" || subject == "shape.gradient-stroke" {
+                const op = NewDrawOp(g, m, opacity)
+                op.Targets().AddAll(scene.Nodes())
+                scene.Ops().Add(op.Clone())
+            }
+            if subject == "shape.merge" {
+                self.Merge(scene, g.Attr("mode", "add"))
+            }
+            if subject != "shape.repeater" && subject != "shape.group" && subject != "shape.rect" && subject != "shape.ellipse" && subject != "shape.star" && subject != "shape.path" && subject != "shape.fill" && subject != "shape.stroke" && subject != "shape.gradient-fill" && subject != "shape.gradient-stroke" && subject != "shape.merge" {
+                if strings.StartsWith(g.Type(), "shape.") {
+                    self.Modify(scene, g, m)
+                }
+            }
+        }
+        self.SetDepth(self.Depth() - 1)
+    }
+
+    fn ApplyRepeater(self, items cells.List<PropNode>, from i32, idx i32, rep PropGroup, m Mat4, opacity f64, scene ShapeScene) void {
+        const copies = rep.Num("copies", self.Time())
+        const offset = rep.Num("offset", self.Time())
+        const tr = rep.Group("transform")
+        const n = values.IntOfF64(numeric.Ceil(copies))
+        scene.Nodes().Clear()
+        scene.Ops().Clear()
+        if n <= 0 || tr.IsNull() return
+        const a = tr.Vec("anchor", self.Time())
+        const p = tr.Vec("position", self.Time())
+        const s = tr.Vec("scale", self.Time())
+        const rot = tr.Num("rotation", self.Time())
+        const so = tr.Num("start-opacity", self.Time()) / 100.0
+        const eo = tr.Num("end-opacity", self.Time()) / 100.0
+        const copiesScenes = cells.Handles<ShapeScene>()
+        for k in range(0, n, 1) {
+            const step = f64.From(k) + offset
+            var cm = Mat4Translation(a.At(0), a.At(1), 0.0)
+            cm = cm.Multiply(Mat4Translation(p.At(0) * step, p.At(1) * step, 0.0))
+            cm = cm.Multiply(Mat4RotationZ(rot * step))
+            cm = cm.Multiply(Mat4Scaling(numeric.Pow(s.At(0) / 100.0, step), numeric.Pow(s.At(1) / 100.0, step), 1.0))
+            cm = cm.Multiply(Mat4Translation(-a.At(0), -a.At(1), 0.0))
+            const frac = f64.From(k) / f64.From(n - 1) if n > 1 else 0.0
+            const o = so + (eo - so) * frac
+            const partial = copies - f64.From(n - 1) if k == n - 1 && copies < f64.From(n) else 1.0
+            const sub = NewShapeScene()
+            self.Process(items, from, idx, m.Multiply(cm), opacity * o * partial, sub)
+            copiesScenes.Add(sub.Clone())
+        }
+        const above = rep.Attr("composite", "below") == "above"
+        for k in range(0, copiesScenes.Size(), 1) {
+            const sub = copiesScenes.At(copiesScenes.Size() - 1 - k if above else k)
+            scene.Nodes().AddAll(sub.Nodes())
+        }
+        for k in range(0, copiesScenes.Size(), 1) {
+            const sub = copiesScenes.At(k if above else copiesScenes.Size() - 1 - k)
+            scene.Ops().AddAll(sub.Ops())
+        }
+    }
+
+    fn Generate(self, g PropGroup) BezPath {
+        const t = self.Time()
+        const subject = g.Type()
+        if subject == "shape.rect" {
+            const size = g.Vec("size", t)
+            const pos = g.Vec("position", t)
+            const r = g.Num("roundness", t)
+            return ShapeRendererRoundRect(pos.At(0) - size.At(0) / 2.0, pos.At(1) - size.At(1) / 2.0, size.At(0), size.At(1), r)
+        }
+        if subject == "shape.ellipse" {
+            const size = g.Vec("size", t)
+            const pos = g.Vec("position", t)
+            return BezPathEllipse(pos.At(0), pos.At(1), size.At(0) / 2.0, size.At(1) / 2.0)
+        }
+        if subject == "shape.star" {
+            const pos = g.Vec("position", t)
+            const star = g.Attr("star", "true") == "true"
+            return BezPathPolystar(pos.At(0), pos.At(1), values.IntOfF64(numeric.Round(g.Num("points", t))), g.Num("outer-radius", t), g.Num("inner-radius", t), g.Num("outer-roundness", t), g.Num("inner-roundness", t), g.Num("rotation", t), star)
+        }
+        if subject == "shape.path" {
+            const p = g.Prop("path")
+            return p.PathAt(t).Copy() if !p.IsNull() else NoBezPath()
+        }
+        return NoBezPath()
+    }
+
+    fn Merge(self, scene ShapeScene, mode String) void {
+        if scene.Nodes().Size() == 0 return
+        const all = cells.Handles<BezPath>()
+        for n in scene.Nodes().Items() {
+            all.AddAll(n.Paths())
+        }
+        const merged = NewShapeNode()
+        if mode == "merge" || all.Size() < 2 {
+            merged.Paths().AddAll(all)
+        } else {
+            var acc = all.At(0).ToPathData()
+            var op = shapes.BoolOp.Union
+            if mode == "subtract" {
+                op = shapes.BoolOp.Subtract
+            }
+            if mode == "intersect" {
+                op = shapes.BoolOp.Intersect
+            }
+            if mode == "exclude" {
+                op = shapes.BoolOp.Exclude
+            }
+            if mode != "subtract" && mode != "intersect" && mode != "exclude" {
+                op = shapes.BoolOp.Union
+            }
+            for i in range(1, all.Size(), 1) {
+                acc = shapes.PathBooleanApply(acc, all.At(i).ToPathData(), op)
+            }
+            merged.Paths().AddAll(BezPathFromPathData(acc))
+        }
+        for n2 in scene.Nodes().Items() {
+            n2.Paths().Clear()
+        }
+        scene.Nodes().Clear()
+        scene.Nodes().Add(merged.Clone())
+    }
+
+    fn Modify(self, scene ShapeScene, g PropGroup, m Mat4) void {
+        const t = self.Time()
+        const sc = m.MaxScale2d()
+        const subject = g.Type()
+        if subject == "shape.trim" {
+            const start = g.Num("start", t) / 100.0
+            const end = g.Num("end", t) / 100.0
+            const off = g.Num("offset", t) / 360.0
+            if g.Attr("mode", "simultaneous") == "individually" {
+                const all = cells.Handles<BezPath>()
+                for n in scene.Nodes().Items() {
+                    all.AddAll(n.Paths())
+                }
+                var total = 0.0
+                for p in all.Items() {
+                    total += p.Length()
+                }
+                var acc = 0.0
+                for n2 in scene.Nodes().Items() {
+                    const res = cells.Handles<BezPath>()
+                    for p2 in n2.Paths().Items() {
+                        const len = p2.Length()
+                        const s0 = acc / total if total > 0.0 else 0.0
+                        const s1 = (acc + len) / total if total > 0.0 else 1.0
+                        acc += len
+                        const gs = start + off
+                        const ge = end + off
+                        for piece in TrimWindow(p2, s0, s1, gs, ge).Items() {
+                            res.Add(piece.Clone())
+                        }
+                    }
+                    n2.SetPaths(res.Clone())
+                }
+            } else {
+                for n in scene.Nodes().Items() {
+                    const res = cells.Handles<BezPath>()
+                    for p in n.Paths().Items() {
+                        res.AddAll(PathOpsTrim(p, start, end, off))
+                    }
+                    n.SetPaths(res.Clone())
+                }
+            }
+        }
+        if subject == "shape.round" {
+            const radius = g.Num("radius", t) * sc
+            for n in scene.Nodes().Items() {
+                for i in range(0, n.Paths().Size(), 1) {
+                    n.Paths().Set(i, PathOpsRoundCorners(n.Paths().At(i), radius))
+                }
+            }
+        }
+        if subject == "shape.wiggle" {
+            var pi = 0
+            for n in scene.Nodes().Items() {
+                var i = 0
+                while i < n.Paths().Size() {
+                    const before = pi
+                    pi += 1
+                    n.Paths().Set(i, PathOpsWiggle(n.Paths().At(i), g.Num("size", t) * sc, g.Num("detail", t), g.Choice("points", t) == 1, g.Num("wiggles", t), g.Num("correlation", t) / 100.0, g.Num("temporal-phase", t), g.Num("spatial-phase", t), values.IntOfF64(g.Num("seed", t)) + before * 31, t))
+                    i += 1
+                }
+            }
+        }
+        if subject == "shape.zigzag" {
+            for n in scene.Nodes().Items() {
+                var i = 0
+                while i < n.Paths().Size() {
+                    n.Paths().Set(i, PathOpsZigzag(n.Paths().At(i), g.Num("size", t) * sc, values.IntOfF64(numeric.Round(g.Num("ridges", t))), g.Choice("points", t) == 1))
+                    i += 1
+                }
+            }
+        }
+        if subject == "shape.offset" {
+            for n in scene.Nodes().Items() {
+                var i = 0
+                while i < n.Paths().Size() {
+                    n.Paths().Set(i, Offset(n.Paths().At(i), g.Num("amount", t) * sc, g.Attr("join", "miter")))
+                    i += 1
+                }
+            }
+        }
+        if subject == "shape.pucker" {
+            for n in scene.Nodes().Items() {
+                var i = 0
+                while i < n.Paths().Size() {
+                    n.Paths().Set(i, PathOpsPuckerBloat(n.Paths().At(i), g.Num("amount", t) / 100.0))
+                    i += 1
+                }
+            }
+        }
+        if subject == "shape.twist" {
+            const c = g.Vec("center", t)
+            const cc = m.TransformPoint(NewVec3(c.At(0), c.At(1), 0.0))
+            for n in scene.Nodes().Items() {
+                var i = 0
+                while i < n.Paths().Size() {
+                    n.Paths().Set(i, PathOpsTwist(n.Paths().At(i), g.Num("angle", t), cc.X, cc.Y))
+                    i += 1
+                }
+            }
+        }
+    }
+
+    fn Draw(self, scene ShapeScene, buf LayerBuffer, layerOpacity f64) void {
+        const toPx = Mat4Scaling(buf.Scale(), buf.Scale(), 1.0).Multiply(Mat4Translation(-buf.X0(), -buf.Y0(), 0.0))
+        const pxToLayer = buf.PixelToLayer()
+        for i in range(scene.Ops().Size() - 1, 0 - 1, -1) {
+            const op = scene.Ops().At(i)
+            const paths = op.AllPaths()
+            if paths.Size() == 0 continue
+            const st = op.Style()
+            const opacity = st.Num("opacity", self.Time()) / 100.0 * op.Opacity() * layerOpacity
+            if opacity <= 0.0 continue
+            const mode = rasters.BlendModeFromKey(st.Attr("blend", "normal"))
+            const stroke = st.Type() == "shape.stroke" || st.Type() == "shape.gradient-stroke"
+            var cov = samples.NoSingles()
+            if stroke {
+                const sc = op.Space().MaxScale2d()
+                const ss = NewStrokeStyle()
+                ss.SetWidth(st.Num("width", self.Time()) * sc)
+                if ss.Width() <= 0.0 continue
+                ss.SetCap(StrokeStyleCapFrom(st.Attr("cap", "butt")))
+                ss.SetJoin(StrokeStyleJoinFrom(st.Attr("join", "miter")))
+                ss.SetMiter(st.Num("miter-limit", self.Time()))
+                const dash = st.Num("dash", self.Time()) * sc
+                const gap = st.Num("gap", self.Time()) * sc
+                if dash > 0.0 {
+                    ss.SetDashes(samples.DoublesOf([dash, gap if gap > 0.0 else dash]))
+                    ss.SetDashOffset(st.Num("dash-offset", self.Time()) * sc)
+                }
+                const taperS = st.Num("taper-start", self.Time())
+                const taperE = st.Num("taper-end", self.Time())
+                if taperS > 0.0 || taperE > 0.0 {
+                    cov = self.Tapered(paths, toPx, buf, ss.Width(), taperS / 100.0, taperE / 100.0, st.Num("taper-start-width", self.Time()) / 100.0, st.Num("taper-end-width", self.Time()) / 100.0)
+                } else {
+                    cov = StrokeCoverage(paths, toPx, buf.Img().Width(), buf.Img().Height(), ss)
+                }
+            } else {
+                cov = Coverage(paths, toPx, buf.Img().Width(), buf.Img().Height(), st.Attr("rule", "nonzero") == "evenodd")
+            }
+            if st.Type() == "shape.fill" || st.Type() == "shape.stroke" {
+                ShadeSolid(buf.Img(), cov, st.Vec("color", self.Time()), opacity, mode)
+            } else {
+                const gs = NewGradientSpec()
+                gs.SetRadial(st.Attr("gradient", "linear") == "radial")
+                const sp = op.Space().TransformPoint(NewVec3(st.Vec("start", self.Time()).At(0), st.Vec("start", self.Time()).At(1), 0.0))
+                const ep = op.Space().TransformPoint(NewVec3(st.Vec("end", self.Time()).At(0), st.Vec("end", self.Time()).At(1), 0.0))
+                gs.SetSx(sp.X)
+                gs.SetSy(sp.Y)
+                gs.SetEx(ep.X)
+                gs.SetEy(ep.Y)
+                gs.SetHighlight(st.Num("highlight-length", self.Time()) / 100.0)
+                gs.SetHighlightAngle(st.Num("highlight-angle", self.Time()))
+                gs.SetStops(st.Vec("stops", self.Time()))
+                ShadeGradient(buf.Img(), cov, gs, pxToLayer, opacity, mode)
+            }
+        }
+    }
+
+    fn Tapered(self, paths cells.List<BezPath>, toPx Mat4, buf LayerBuffer, width f64, ts f64, te f64, ws f64, we f64) samples.Singles {
+        const total = samples.NewSingles(values.IntOfU64(buf.Img().PixelCount()))
+        for p in paths.Items() {
+            const pts = Flatten(p, 0.5 / buf.Scale())
+            if pts.Size() < 2 continue
+            const len = shapes.Length(pts, false)
+            const widths = samples.NewDoubles(pts.Size())
+            var acc = 0.0
+            for i in range(0, pts.Size(), 1) {
+                if i > 0 {
+                    acc += pts.At(i).Distance(pts.At(i - 1))
+                }
+                const f = acc / len if len > 0.0 else 0.0
+                var w = width
+                if ts > 0.0 && f < ts {
+                    w = width * (ws + (1.0 - ws) * (f / ts))
+                }
+                if te > 0.0 && f > 1.0 - te {
+                    w = numeric.Min(w, width * (we + (1.0 - we) * ((1.0 - f) / te)))
+                }
+                widths.Set(i, w)
+            }
+            const outline = shapes.StrokeOutlineBuild(pts, widths, false)
+            const cov = PolygonCoverage(outline, toPx, buf.Img().Width(), buf.Img().Height())
+            var i u64 = 0
+            while i < values.UlongOfI32(total.Size()) {
+                total.Set(values.IntOfU64(i), values.Single(numeric.Min(1.0, values.Single(values.Single(total.At(values.IntOfU64(i)) + cov.At(values.IntOfU64(i))) - values.Single(total.At(values.IntOfU64(i)) * cov.At(values.IntOfU64(i)))))))
+                i = values.AddU64(i, 1)
+            }
+        }
+        return total.Copy()
+    }
+}
+
+fn NoShapeRenderer() ShapeRenderer { ShapeRenderer { cell = cells.NullCell<shapeRendererData>() } }
+
+fn shapeRendererFields() shapeRendererData {
+
+    shapeRendererData {
+        time = 0.0
+        depth = 0
+    }
+}
+
+fn freshShapeRenderer() ShapeRenderer {
+
+    ShapeRenderer { cell = cells.NewCell(shapeRendererFields()) }
+}
+
+fn NewShapeRenderer(time f64) ShapeRenderer {
+    const made = freshShapeRenderer()
+    made.SetTime(time)
+    made
+}
+
+fn ShapeRendererGroupMatrix(tr PropGroup, t f64) Mat4 {
+    const a = tr.Vec("anchor", t)
+    const p = tr.Vec("position", t)
+    const s = tr.Vec("scale", t)
+    const rot = tr.Num("rotation", t)
+    var m = Mat4Translation(p.At(0), p.At(1), 0.0)
+    m = m.Multiply(Mat4RotationZ(rot))
+    m = m.Multiply(Mat4Skew(tr.Num("skew", t), tr.Num("skew-axis", t)))
+    m = m.Multiply(Mat4Scaling(s.At(0) / 100.0, s.At(1) / 100.0, 1.0))
+    m = m.Multiply(Mat4Translation(-a.At(0), -a.At(1), 0.0))
+    return m
+}
+
+fn ShapeRendererRoundRect(x f64, y f64, w f64, h f64, r f64) BezPath {
+    var r2 = r
+    r2 = numeric.Min(r2, numeric.Min(numeric.Abs(w), numeric.Abs(h)) / 2.0)
+    if r2 <= 0.0001 return BezPathRect(x, y, w, h)
+    const k = shapes.PathDataKappa() * r2
+    const p = NewBezPath()
+    p.Add(x + r2, y, -k, 0.0, 0.0, 0.0)
+    p.Add(x + w - r2, y, 0.0, 0.0, k, 0.0)
+    p.Add(x + w, y + r2, 0.0, -k, 0.0, 0.0)
+    p.Add(x + w, y + h - r2, 0.0, 0.0, 0.0, k)
+    p.Add(x + w - r2, y + h, k, 0.0, 0.0, 0.0)
+    p.Add(x + r2, y + h, 0.0, 0.0, -k, 0.0)
+    p.Add(x, y + h - r2, 0.0, k, 0.0, 0.0)
+    p.Add(x, y + r2, 0.0, 0.0, 0.0, -k)
+    return p
+}

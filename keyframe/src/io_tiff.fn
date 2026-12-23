@@ -1,0 +1,525 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.format
+
+struct inData {
+    d values.Octets
+    le bool
+}
+
+struct In implements cells.Handle<In> {
+    cell cells.Cell<inData>
+
+    fn Clone(self) In { In { cell = self.cell.Clone() } }
+
+    fn Same(self, other In) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn D(self) values.Octets { cells.Read(self.cell, fn(data inData) values.Octets { data.d.Clone() }) }
+
+    fn SetD(self, value values.Octets) void { self.cell.Edit(fn(&data inData) void capture(value) { data.d = value.Clone() }) }
+
+    fn Le(self) bool { cells.Read(self.cell, fn(data inData) bool { data.le }) }
+
+    fn SetLe(self, value bool) void { self.cell.Edit(fn(&data inData) void capture(value) { data.le = value }) }
+
+    fn U16(self, p u64) Result<u16, values.Fault> {
+        if p > values.UlongOfI32(self.D().Size()) || values.SubU64(values.UlongOfI32(self.D().Size()), p) < 2 {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Truncated TIFF"))
+        }
+        return .Ok(values.UshortOfI32(i32.From(self.D().At(values.IntOfU64(p))) | (i32.From(self.D().At(values.IntOfU64(values.AddU64(p, 1)))) << 8)) if self.Le() else values.UshortOfI32((i32.From(self.D().At(values.IntOfU64(p))) << 8) | i32.From(self.D().At(values.IntOfU64(values.AddU64(p, 1))))))
+    }
+
+    fn U32(self, p u64) Result<u32, values.Fault> {
+        if p > values.UlongOfI32(self.D().Size()) || values.SubU64(values.UlongOfI32(self.D().Size()), p) < 4 {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Truncated TIFF"))
+        }
+        if self.Le() return .Ok(((u32.From(self.D().At(values.IntOfU64(p))) | (u32.From(self.D().At(values.IntOfU64(values.AddU64(p, 1)))) << 8)) | (u32.From(self.D().At(values.IntOfU64(values.AddU64(p, 2)))) << 16)) | (u32.From(self.D().At(values.IntOfU64(values.AddU64(p, 3)))) << 24))
+        return .Ok((((u32.From(self.D().At(values.IntOfU64(p))) << 24) | (u32.From(self.D().At(values.IntOfU64(values.AddU64(p, 1)))) << 16)) | (u32.From(self.D().At(values.IntOfU64(values.AddU64(p, 2)))) << 8)) | u32.From(self.D().At(values.IntOfU64(values.AddU64(p, 3)))))
+    }
+
+    fn Values(self, entry u64) Result<cells.List<u32>, values.Fault> {
+        const got = self.U16(values.AddU64(entry, 2)) else fault { return .Err(fault) }
+        const typeValue = got
+        const got2 = self.U32(values.AddU64(entry, 4)) else fault { return .Err(fault) }
+        const count = got2
+        const size = 2 if i32.From(typeValue) == 3 else 4
+        if values.MulU64(u64.From(count), values.UlongOfI32(size)) > values.UlongOfI32(self.D().Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Bad TIFF tag"))
+        }
+        var chosen u64 = 0
+        if values.MulU32(count, values.UintOfI32(size)) <= 4 {
+            chosen = values.AddU64(entry, 8)
+        } else {
+            const got3 = self.U32(values.AddU64(entry, 8)) else fault { return .Err(fault) }
+            chosen = u64.From(got3)
+        }
+        const p u64 = chosen
+        const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        items.Resize(values.IntOfU32(count), 0)
+        const r = items.Clone()
+        var i u32 = 0
+        while i < count {
+            var chosen2 u32 = 0
+            if i32.From(typeValue) == 3 {
+                const got4 = self.U16(values.AddU64(p, u64.From(values.MulU32(i, 2)))) else fault { return .Err(fault) }
+                chosen2 = u32.From(got4)
+            } else {
+                const got5 = self.U32(values.AddU64(p, u64.From(values.MulU32(i, 4)))) else fault { return .Err(fault) }
+                chosen2 = got5
+            }
+            r.Set(values.IntOfU32(i), chosen2)
+            i = values.AddU32(i, 1)
+        }
+        return .Ok(r.Copy())
+    }
+}
+
+fn NoIn() In { In { cell = cells.NullCell<inData>() } }
+
+fn inFields() inData {
+
+    inData {
+        d = values.NoOctets()
+        le = true
+    }
+}
+
+fn freshIn() In {
+
+    In { cell = cells.NewCell(inFields()) }
+}
+
+fn NewIn(d values.Octets) In {
+    const made = freshIn()
+    made.SetD(d.Clone())
+    made
+}
+
+@threadlocal
+var lastWasFloatKept bool = false
+
+fn LastWasFloat() bool { lastWasFloatKept.With(fn(value bool) bool { value }) }
+
+fn SetLastWasFloat(fresh bool) void {
+    lastWasFloatKept.Edit(fn(&value bool) void capture(fresh) { value = fresh })
+}
+
+fn TiffDecode(data values.Octets) Result<rasters.FloatImage, values.Fault> {
+    const r = NewIn(data)
+    if data.Size() < 8 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Not a TIFF file"))
+    }
+    if i32.From(data.At(0)) == 77 && i32.From(data.At(1)) == 77 {
+        r.SetLe(false)
+    } else {
+        if !(i32.From(data.At(0)) == 73 && i32.From(data.At(1)) == 73) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Not a TIFF file"))
+        }
+    }
+    const got = r.U16(2) else fault { return .Err(fault) }
+    if i32.From(got) != 42 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.UNSUPPORTED", "BigTIFF is not supported"))
+    }
+    const got2 = r.U32(4) else fault { return .Err(fault) }
+    const ifd = u64.From(got2)
+    const got3 = r.U16(ifd) else fault { return .Err(fault) }
+    const n = i32.From(got3)
+    var width u32 = 0
+    var height u32 = 0
+    var compression u32 = 1
+    var photometric u32 = 2
+    var spp u32 = 1
+    var rowsPerStrip u32 = 0
+    var predictor u32 = 1
+    var planar u32 = 1
+    const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items.Add(8)
+    var bps = items.Clone()
+    var offsets = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    var counts = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    var sampleFormat u32 = 1
+    var extra u32 = 0
+    for i in range(0, n, 1) {
+        const e = values.AddU64(values.AddU64(ifd, 2), values.UlongOfI32(i * 12))
+        const got4 = r.U16(e) else fault { return .Err(fault) }
+        const tag = got4
+        const got5 = r.Values(e) else fault { return .Err(fault) }
+        const v = got5.Clone()
+        if v.Size() == 0 continue
+        if tag == 256 {
+            width = v.At(0)
+        }
+        if tag == 257 {
+            height = v.At(0)
+        }
+        if tag == 258 {
+            bps = v.Copy()
+        }
+        if tag == 259 {
+            compression = v.At(0)
+        }
+        if tag == 262 {
+            photometric = v.At(0)
+        }
+        if tag == 273 {
+            offsets = v.Copy()
+        }
+        if tag == 277 {
+            spp = v.At(0)
+        }
+        if tag == 278 {
+            rowsPerStrip = v.At(0)
+        }
+        if tag == 279 {
+            counts = v.Copy()
+        }
+        if tag == 284 {
+            planar = v.At(0)
+        }
+        if tag == 317 {
+            predictor = v.At(0)
+        }
+        if tag == 338 {
+            extra = v.At(0)
+        }
+        if tag == 339 {
+            sampleFormat = v.At(0)
+        }
+    }
+    if width == 0 || height == 0 || offsets.Size() == 0 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Bad TIFF"))
+    }
+    if width > 32768 || height > 32768 || spp == 0 || spp > 16 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Bad TIFF size"))
+    }
+    if counts.Size() < offsets.Size() {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Bad TIFF strips"))
+    }
+    if planar != 1 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.UNSUPPORTED", "Planar TIFF is not supported"))
+    }
+    const bits = values.IntOfU32(bps.At(0))
+    const bytes = bits / 8
+    if bits != 8 && bits != 16 && bits != 32 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.UNSUPPORTED", "TIFF bit depth " + format.I32(bits) + " is not supported"))
+    }
+    if rowsPerStrip == 0 {
+        rowsPerStrip = height
+    }
+    const rowBytes = values.MulU64(values.MulU64(u64.From(width), u64.From(spp)), values.UlongOfI32(bytes))
+    const pixels = values.NewOctets(0)
+    for s in range(0, offsets.Size(), 1) {
+        if values.AddU64(u64.From(offsets.At(s)), u64.From(counts.At(s))) > values.UlongOfI32(data.Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Truncated TIFF strip"))
+        }
+        const chunk = data.Slice(values.IntOfU32(offsets.At(s)), values.IntOfU32(values.AddU32(offsets.At(s), counts.At(s))))
+        var raw = values.NoOctets()
+        if compression == 1 {
+            raw = chunk.Copy()
+        }
+        if compression == 8 || compression == 32946 {
+            const got4 = InflateZlib(chunk, 0) else fault { return .Err(fault) }
+            raw = got4.Clone()
+        }
+        if compression == 32773 {
+            raw = Unpackbits(chunk)
+        }
+        if compression == 5 {
+            raw = Unlzw(chunk)
+        }
+        if compression != 1 && compression != 8 && compression != 32946 && compression != 32773 && compression != 5 {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.UNSUPPORTED", "TIFF compression " + format.U32(compression) + " is not supported"))
+        }
+        pixels.AddAll(raw)
+    }
+    const px = pixels.Copy()
+    if values.UlongOfI32(px.Size()) < values.MulU64(rowBytes, u64.From(height)) {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Truncated TIFF data"))
+    }
+    if predictor == 2 {
+        var y u32 = 0
+        while y < height {
+            const row = values.MulU64(u64.From(y), rowBytes)
+            var x = u64.From(spp)
+            while x < values.MulU64(u64.From(width), u64.From(spp)) {
+                if bytes == 1 {
+                    px.Set(values.IntOfU64(values.AddU64(row, x)), values.ByteOfI32(i32.From(px.At(values.IntOfU64(values.AddU64(row, x)))) + i32.From(px.At(values.IntOfU64(values.SubU64(values.AddU64(row, x), u64.From(spp)))))))
+                } else {
+                    if bytes == 2 {
+                        const a = values.AddU64(row, values.MulU64(x, 2))
+                        const b = values.AddU64(row, values.MulU64(values.SubU64(x, u64.From(spp)), 2))
+                        const va = values.UshortOfI32(i32.From(px.At(values.IntOfU64(a))) | (i32.From(px.At(values.IntOfU64(values.AddU64(a, 1)))) << 8)) if r.Le() else values.UshortOfI32((i32.From(px.At(values.IntOfU64(a))) << 8) | i32.From(px.At(values.IntOfU64(values.AddU64(a, 1)))))
+                        const vb = values.UshortOfI32(i32.From(px.At(values.IntOfU64(b))) | (i32.From(px.At(values.IntOfU64(values.AddU64(b, 1)))) << 8)) if r.Le() else values.UshortOfI32((i32.From(px.At(values.IntOfU64(b))) << 8) | i32.From(px.At(values.IntOfU64(values.AddU64(b, 1)))))
+                        const s = values.UshortOfI32(i32.From(va) + i32.From(vb))
+                        if r.Le() {
+                            px.Set(values.IntOfU64(a), values.ByteOfU16(s))
+                            px.Set(values.IntOfU64(values.AddU64(a, 1)), values.ByteOfU16(s >> 8))
+                        } else {
+                            px.Set(values.IntOfU64(a), values.ByteOfU16(s >> 8))
+                            px.Set(values.IntOfU64(values.AddU64(a, 1)), values.ByteOfU16(s))
+                        }
+                    }
+                }
+                x = values.AddU64(x, 1)
+            }
+            y = values.AddU32(y, 1)
+        }
+    }
+    const img = rasters.NewFloatImage(values.IntOfU32(width), values.IntOfU32(height))
+    SetLastWasFloat(sampleFormat == 3)
+    var y u32 = 0
+    while y < height {
+        var x u32 = 0
+        while x < width {
+            const basePos = values.AddU64(values.MulU64(u64.From(y), rowBytes), values.MulU64(values.MulU64(u64.From(x), u64.From(spp)), values.UlongOfI32(bytes)))
+            const c = samples.NewSingles(4)
+            var k = 0
+            while k < values.IntOfU32(spp) && k < 4 {
+                const p = values.AddU64(basePos, values.UlongOfI32(k * bytes))
+                var v = 0.0
+                if bytes == 1 {
+                    v = values.Single(f64.From(px.At(values.IntOfU64(p))) / 255.0)
+                } else {
+                    if bytes == 2 {
+                        v = values.Single(f64.From(i32.From(px.At(values.IntOfU64(p))) | (i32.From(px.At(values.IntOfU64(values.AddU64(p, 1)))) << 8) if r.Le() else (i32.From(px.At(values.IntOfU64(p))) << 8) | i32.From(px.At(values.IntOfU64(values.AddU64(p, 1))))) / 65535.0)
+                    } else {
+                        const u u32 = ((u32.From(px.At(values.IntOfU64(p))) | (u32.From(px.At(values.IntOfU64(values.AddU64(p, 1)))) << 8)) | (u32.From(px.At(values.IntOfU64(values.AddU64(p, 2)))) << 16)) | (u32.From(px.At(values.IntOfU64(values.AddU64(p, 3)))) << 24) if r.Le() else (((u32.From(px.At(values.IntOfU64(p))) << 24) | (u32.From(px.At(values.IntOfU64(values.AddU64(p, 1)))) << 16)) | (u32.From(px.At(values.IntOfU64(values.AddU64(p, 2)))) << 8)) | u32.From(px.At(values.IntOfU64(values.AddU64(p, 3))))
+                        v = singleOfBits(u) if sampleFormat == 3 else values.Single(f64.From(u) / 4294967295.0)
+                    }
+                }
+                c.Set(k, v)
+                k += 1
+            }
+            const o = img.Offset(values.IntOfU32(x), values.IntOfU32(y))
+            if spp < 3 {
+                const g = values.Single(1.0 - c.At(0)) if photometric == 0 else c.At(0)
+                img.Data().Set(values.IntOfU64(values.AddU64(o, 2)), g)
+                img.Data().Set(values.IntOfU64(values.AddU64(o, 1)), img.Data().At(values.IntOfU64(values.AddU64(o, 2))))
+                img.Data().Set(values.IntOfU64(o), img.Data().At(values.IntOfU64(values.AddU64(o, 1))))
+                img.Data().Set(values.IntOfU64(values.AddU64(o, 3)), c.At(1) if spp == 2 else 1.0)
+            } else {
+                img.Data().Set(values.IntOfU64(o), c.At(0))
+                img.Data().Set(values.IntOfU64(values.AddU64(o, 1)), c.At(1))
+                img.Data().Set(values.IntOfU64(values.AddU64(o, 2)), c.At(2))
+                img.Data().Set(values.IntOfU64(values.AddU64(o, 3)), c.At(3) if spp >= 4 else 1.0)
+            }
+            x = values.AddU32(x, 1)
+        }
+        y = values.AddU32(y, 1)
+    }
+    if extra == 1 && spp >= 4 {
+        Unpremultiply(img)
+    }
+    return .Ok(img)
+}
+
+fn Unpackbits(src values.Octets) values.Octets {
+    const outData = values.NewOctets(0)
+    var i u64 = 0
+    while i < values.UlongOfI32(src.Size()) {
+        const before = i
+        i = values.AddU64(i, 1)
+        const n = values.SmallOfU8(src.At(values.IntOfU64(before)))
+        if i32.From(n) >= 0 {
+            if values.AddU64(values.AddU64(i, values.UlongOfI8(n)), 1) > values.UlongOfI32(src.Size()) break
+            outData.AddAll(src.Slice(values.IntOfU64(i), values.IntOfU64(values.AddU64(values.AddU64(i, values.UlongOfI8(n)), 1))))
+            i = values.AddU64(i, values.UlongOfI32(i32.From(n) + 1))
+        } else {
+            if i32.From(n) != -128 {
+                if i >= values.UlongOfI32(src.Size()) break
+                const rep = values.NewOctets(1 - i32.From(n))
+                for k in range(0, rep.Size(), 1) {
+                    rep.Set(k, src.At(values.IntOfU64(i)))
+                }
+                outData.AddAll(rep)
+                i = values.AddU64(i, 1)
+            }
+        }
+    }
+    return outData.Clone()
+}
+
+fn Unlzw(src values.Octets) values.Octets {
+    const outData = values.NewOctets(0)
+    const table = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+    var bitpos = 0
+    var codeLen = 9
+    var prev = values.NoOctets()
+    for i in range(0, 256, 1) {
+        table.Add(values.OctetsOfInts([i32.From(values.ByteOfI32(i))]))
+    }
+    table.Add(values.NewOctets(0))
+    table.Add(values.NewOctets(0))
+    while true {
+        if (bitpos + codeLen) / 8 >= src.Size() + 1 break
+        var code = 0
+        for k in range(0, codeLen, 1) {
+            const byteIndex = (bitpos + k) / 8
+            const bit = (i32.From(src.At(byteIndex)) >> (7 - (bitpos + k) % 8)) & 1 if byteIndex < src.Size() else 0
+            code = values.ShlI32(code, 1) | bit
+        }
+        bitpos += codeLen
+        if code == 257 break
+        if code == 256 {
+            while table.Size() > 258 {
+                discard table.RemoveAt(table.Size() - 1)
+            }
+            codeLen = 9
+            prev = values.NoOctets()
+            continue
+        }
+        var entry = values.NoOctets()
+        if code < table.Size() {
+            entry = table.At(code)
+            if !prev.IsNull() && table.Size() < 4096 {
+                const nb = values.NewOctets(0)
+                nb.AddAll(prev)
+                nb.AddAll(values.OctetsOfInts([i32.From(entry.At(0))]))
+                table.Add(nb.Copy())
+            }
+        } else {
+            if !prev.IsNull() {
+                const nb = values.NewOctets(0)
+                nb.AddAll(prev)
+                nb.AddAll(values.OctetsOfInts([i32.From(prev.At(0))]))
+                entry = nb.Copy()
+                if table.Size() < 4096 {
+                    table.Add(entry.Clone())
+                }
+            } else {
+                break
+            }
+        }
+        outData.AddAll(entry)
+        prev = entry.Clone()
+        if table.Size() >= 511 && codeLen == 9 {
+            codeLen = 10
+        } else {
+            if table.Size() >= 1023 && codeLen == 10 {
+                codeLen = 11
+            } else {
+                if table.Size() >= 2047 && codeLen == 11 {
+                    codeLen = 12
+                }
+            }
+        }
+    }
+    return outData.Clone()
+}
+
+fn P16(b values.Octets, v u32) void {
+    b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfU32(v)), i32.From(values.ByteOfU32(v >> 8))]))
+}
+
+fn P32(b values.Octets, v u32) void {
+    b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfU32(v)), i32.From(values.ByteOfU32(v >> 8)), i32.From(values.ByteOfU32(v >> 16)), i32.From(values.ByteOfU32(v >> 24))]))
+}
+
+fn TiffEncode(premul rasters.FloatImage, bitDepth i32, alpha bool, deflate bool) Result<values.Octets, values.Fault> {
+    const img = Unpremultiplied(premul)
+    const w = img.Width()
+    const h = img.Height()
+    const spp = 4 if alpha else 3
+    const bytes = 4 if bitDepth >= 32 else (2 if bitDepth >= 16 else 1)
+    const raw = values.NewOctets(values.IntOfU64(values.MulU64(values.MulU64(values.MulU64(values.UlongOfI32(w), values.UlongOfI32(h)), values.UlongOfI32(spp)), values.UlongOfI32(bytes))))
+    var p u64 = 0
+    for y in range(0, h, 1) {
+        for x in range(0, w, 1) {
+            const i = img.Offset(x, y)
+            for c in range(0, spp, 1) {
+                var v = img.Data().At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))))
+                if bytes == 4 {
+                    const u = singleBits(v)
+                    const before = p
+                    p = values.AddU64(p, 1)
+                    raw.Set(values.IntOfU64(before), values.ByteOfU32(u))
+                    const before2 = p
+                    p = values.AddU64(p, 1)
+                    raw.Set(values.IntOfU64(before2), values.ByteOfU32(u >> 8))
+                    const before3 = p
+                    p = values.AddU64(p, 1)
+                    raw.Set(values.IntOfU64(before3), values.ByteOfU32(u >> 16))
+                    const before4 = p
+                    p = values.AddU64(p, 1)
+                    raw.Set(values.IntOfU64(before4), values.ByteOfU32(u >> 24))
+                    continue
+                }
+                if c < 3 {
+                    v = rasters.LinearToSrgb(numeric.Clamp(v, 0.0, 1.0))
+                }
+                v = numeric.Clamp(v, 0.0, 1.0)
+                if bytes == 2 {
+                    const s = values.UshortOfF64(values.Single(numeric.Round(values.Single(v * 65535.0))))
+                    const before = p
+                    p = values.AddU64(p, 1)
+                    raw.Set(values.IntOfU64(before), values.ByteOfU16(s))
+                    const before2 = p
+                    p = values.AddU64(p, 1)
+                    raw.Set(values.IntOfU64(before2), values.ByteOfU16(s >> 8))
+                } else {
+                    const before = p
+                    p = values.AddU64(p, 1)
+                    raw.Set(values.IntOfU64(before), values.ByteOfF64(values.Single(numeric.Round(values.Single(v * 255.0)))))
+                }
+            }
+        }
+    }
+    var chosen values.Octets = values.NoOctets()
+    if deflate {
+        const got = DeflateZlib(raw, 6) else fault { return .Err(fault) }
+        chosen = got.Clone()
+    } else {
+        chosen = raw.Copy()
+    }
+    const payload = chosen.Clone()
+    const b = values.NewOctets(0)
+    b.AddAll(values.OctetsOfInts([73, 73]))
+    P16(b, 42)
+    P32(b, 8)
+    const entries = 12 if alpha else 11
+    const ifdSize = values.UintOfI32(2 + entries * 12 + 4)
+    const bpsPos = values.AddU32(u32.From(8), ifdSize)
+    const dataPos = values.AddU32(bpsPos, values.UintOfI32(spp * 2))
+    P16(b, values.UintOfI32(entries))
+    Tag(b, 256, 4, 1, values.UintOfI32(w))
+    Tag(b, 257, 4, 1, values.UintOfI32(h))
+    Tag(b, 258, 3, values.UintOfI32(spp), bpsPos)
+    Tag(b, 259, 3, 1, 8 if deflate else 1)
+    Tag(b, 262, 3, 1, 2)
+    Tag(b, 273, 4, 1, dataPos)
+    Tag(b, 277, 3, 1, values.UintOfI32(spp))
+    Tag(b, 278, 4, 1, values.UintOfI32(h))
+    Tag(b, 279, 4, 1, values.UintOfI32(payload.Size()))
+    Tag(b, 284, 3, 1, 1)
+    if alpha {
+        Tag(b, 338, 3, 1, 2)
+    }
+    Tag(b, 339, 3, 1, 3 if bytes == 4 else 1)
+    P32(b, 0)
+    for i in range(0, spp, 1) {
+        P16(b, values.UintOfI32(bytes * 8))
+    }
+    b.AddAll(payload)
+    return .Ok(b.Clone())
+}
+
+fn Tag(b values.Octets, id u16, typeValue u16, count u32, valueValue u32) void {
+    P16(b, u32.From(id))
+    P16(b, u32.From(typeValue))
+    P32(b, count)
+    if i32.From(typeValue) == 3 && count == 1 {
+        P16(b, valueValue)
+        P16(b, 0)
+    } else {
+        P32(b, valueValue)
+    }
+}

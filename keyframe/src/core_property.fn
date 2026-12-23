@@ -1,0 +1,1864 @@
+package keyframe
+
+import sinty
+import sinty.cells
+import sinty.jsondoc
+import sinty.numeric
+import sinty.samples
+import sinty.shapes
+import sinty.values
+import std.format
+import std.text as strings
+
+enum Interp {
+    Linear
+    Bezier
+    Hold
+}
+
+methods Interp {
+    fn Value(self) i32 {
+        match self {
+            Linear: 0
+            Bezier: 1
+            Hold: 2
+        }
+    }
+
+    fn ToId(self) String {
+        match self {
+            Bezier: {
+                return "bezier"
+            }
+            Hold: {
+                return "hold"
+            }
+            _: {
+                return "linear"
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn InterpOf(value i32) Interp {
+    if value == 1 return Interp.Bezier
+    if value == 2 return Interp.Hold
+    Interp.Linear
+}
+
+fn InterpFromId(s Option<String>) Interp {
+    if cells.IsText(s, "bezier") return Interp.Bezier
+    if cells.IsText(s, "hold") return Interp.Hold
+    return Interp.Linear
+}
+
+enum PropKind {
+    Scalar
+    Angle
+    Percent
+    Vector
+    Point
+    Color
+    Path
+    Text
+    Choice
+    Toggle
+    Layer
+}
+
+methods PropKind {
+    fn Value(self) i32 {
+        match self {
+            Scalar: 0
+            Angle: 1
+            Percent: 2
+            Vector: 3
+            Point: 4
+            Color: 5
+            Path: 6
+            Text: 7
+            Choice: 8
+            Toggle: 9
+            Layer: 10
+        }
+    }
+
+    fn ToId(self) String {
+        match self {
+            Angle: {
+                return "angle"
+            }
+            Percent: {
+                return "percent"
+            }
+            Vector: {
+                return "vector"
+            }
+            Point: {
+                return "point"
+            }
+            Color: {
+                return "color"
+            }
+            Path: {
+                return "path"
+            }
+            Text: {
+                return "text"
+            }
+            Choice: {
+                return "choice"
+            }
+            Toggle: {
+                return "toggle"
+            }
+            Layer: {
+                return "layer"
+            }
+            _: {
+                return "scalar"
+            }
+        }
+    }
+
+    fn HoldsOnly(self) bool {
+        return self.Value() == PropKind.Text.Value() || self.Value() == PropKind.Choice.Value() || self.Value() == PropKind.Toggle.Value() || self.Value() == PropKind.Layer.Value()
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn PropKindOf(value i32) PropKind {
+    if value == 1 return PropKind.Angle
+    if value == 2 return PropKind.Percent
+    if value == 3 return PropKind.Vector
+    if value == 4 return PropKind.Point
+    if value == 5 return PropKind.Color
+    if value == 6 return PropKind.Path
+    if value == 7 return PropKind.Text
+    if value == 8 return PropKind.Choice
+    if value == 9 return PropKind.Toggle
+    if value == 10 return PropKind.Layer
+    PropKind.Scalar
+}
+
+fn PropKindFromId(s Option<String>) PropKind {
+    if cells.IsText(s, "angle") return PropKind.Angle
+    if cells.IsText(s, "percent") return PropKind.Percent
+    if cells.IsText(s, "vector") return PropKind.Vector
+    if cells.IsText(s, "point") return PropKind.Point
+    if cells.IsText(s, "color") return PropKind.Color
+    if cells.IsText(s, "path") return PropKind.Path
+    if cells.IsText(s, "text") return PropKind.Text
+    if cells.IsText(s, "choice") return PropKind.Choice
+    if cells.IsText(s, "toggle") return PropKind.Toggle
+    if cells.IsText(s, "layer") return PropKind.Layer
+    return PropKind.Scalar
+}
+
+struct expressionHookData {
+    run fn(Property, f64, samples.Doubles) samples.Doubles
+}
+
+struct ExpressionHook implements cells.Handle<ExpressionHook> {
+    cell cells.Cell<expressionHookData>
+
+    fn Clone(self) ExpressionHook { ExpressionHook { cell = self.cell.Clone() } }
+
+    fn Same(self, other ExpressionHook) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, prop Property, time f64, pre samples.Doubles) samples.Doubles { cells.Read(self.cell, fn(data expressionHookData) samples.Doubles capture(prop, time, pre) { runExpressionHook(data.run, prop, time, pre) }) }
+}
+
+fn NoExpressionHook() ExpressionHook { ExpressionHook { cell = cells.NullCell<expressionHookData>() } }
+
+fn NewExpressionHook($run fn(Property, f64, samples.Doubles) samples.Doubles) ExpressionHook { ExpressionHook { cell = cells.NewCell<expressionHookData>(expressionHookData { run = run }) } }
+
+fn runExpressionHook(call fn(Property, f64, samples.Doubles) samples.Doubles, prop Property, time f64, pre samples.Doubles) samples.Doubles { call(prop, time, pre) }
+
+struct pathExpressionHookData {
+    run fn(Property, f64, BezPath) BezPath
+}
+
+struct PathExpressionHook implements cells.Handle<PathExpressionHook> {
+    cell cells.Cell<pathExpressionHookData>
+
+    fn Clone(self) PathExpressionHook { PathExpressionHook { cell = self.cell.Clone() } }
+
+    fn Same(self, other PathExpressionHook) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, prop Property, time f64, pre BezPath) BezPath { cells.Read(self.cell, fn(data pathExpressionHookData) BezPath capture(prop, time, pre) { runPathExpressionHook(data.run, prop, time, pre) }) }
+}
+
+fn NoPathExpressionHook() PathExpressionHook { PathExpressionHook { cell = cells.NullCell<pathExpressionHookData>() } }
+
+fn NewPathExpressionHook($run fn(Property, f64, BezPath) BezPath) PathExpressionHook { PathExpressionHook { cell = cells.NewCell<pathExpressionHookData>(pathExpressionHookData { run = run }) } }
+
+fn runPathExpressionHook(call fn(Property, f64, BezPath) BezPath, prop Property, time f64, pre BezPath) BezPath { call(prop, time, pre) }
+
+struct textExpressionHookData {
+    run fn(Property, f64) Option<String>
+}
+
+struct TextExpressionHook implements cells.Handle<TextExpressionHook> {
+    cell cells.Cell<textExpressionHookData>
+
+    fn Clone(self) TextExpressionHook { TextExpressionHook { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextExpressionHook) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, prop Property, time f64) Option<String> { cells.Read(self.cell, fn(data textExpressionHookData) Option<String> capture(prop, time) { runTextExpressionHook(data.run, prop, time) }) }
+}
+
+fn NoTextExpressionHook() TextExpressionHook { TextExpressionHook { cell = cells.NullCell<textExpressionHookData>() } }
+
+fn NewTextExpressionHook($run fn(Property, f64) Option<String>) TextExpressionHook { TextExpressionHook { cell = cells.NewCell<textExpressionHookData>(textExpressionHookData { run = run }) } }
+
+fn runTextExpressionHook(call fn(Property, f64) Option<String>, prop Property, time f64) Option<String> { call(prop, time) }
+
+struct keyframeData {
+    time f64
+    value samples.Doubles
+    path BezPath
+    text TextDocument
+    inInterp Interp
+    outInterp Interp
+    easeInX f64
+    easeInY f64
+    easeOutX f64
+    easeOutY f64
+    autoBezier bool
+    continuous bool
+    roving bool
+    tangentIn samples.Doubles
+    tangentOut samples.Doubles
+    spatialAuto bool
+    selected bool
+}
+
+struct Keyframe implements cells.Handle<Keyframe> {
+    cell cells.Cell<keyframeData>
+
+    fn Clone(self) Keyframe { Keyframe { cell = self.cell.Clone() } }
+
+    fn Same(self, other Keyframe) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Time(self) f64 { cells.Read(self.cell, fn(data keyframeData) f64 { data.time }) }
+
+    fn SetTime(self, value f64) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.time = value }) }
+
+    fn Value(self) samples.Doubles { cells.Read(self.cell, fn(data keyframeData) samples.Doubles { data.value.Clone() }) }
+
+    fn SetValue(self, value samples.Doubles) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.value = value.Clone() }) }
+
+    fn Path(self) BezPath { cells.Read(self.cell, fn(data keyframeData) BezPath { data.path.Clone() }) }
+
+    fn SetPath(self, value BezPath) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.path = value.Clone() }) }
+
+    fn Text(self) TextDocument { cells.Read(self.cell, fn(data keyframeData) TextDocument { data.text.Clone() }) }
+
+    fn SetText(self, value TextDocument) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.text = value.Clone() }) }
+
+    fn InInterp(self) Interp { cells.Read(self.cell, fn(data keyframeData) Interp { data.inInterp }) }
+
+    fn SetInInterp(self, value Interp) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.inInterp = value }) }
+
+    fn OutInterp(self) Interp { cells.Read(self.cell, fn(data keyframeData) Interp { data.outInterp }) }
+
+    fn SetOutInterp(self, value Interp) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.outInterp = value }) }
+
+    fn EaseInX(self) f64 { cells.Read(self.cell, fn(data keyframeData) f64 { data.easeInX }) }
+
+    fn SetEaseInX(self, value f64) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.easeInX = value }) }
+
+    fn EaseInY(self) f64 { cells.Read(self.cell, fn(data keyframeData) f64 { data.easeInY }) }
+
+    fn SetEaseInY(self, value f64) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.easeInY = value }) }
+
+    fn EaseOutX(self) f64 { cells.Read(self.cell, fn(data keyframeData) f64 { data.easeOutX }) }
+
+    fn SetEaseOutX(self, value f64) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.easeOutX = value }) }
+
+    fn EaseOutY(self) f64 { cells.Read(self.cell, fn(data keyframeData) f64 { data.easeOutY }) }
+
+    fn SetEaseOutY(self, value f64) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.easeOutY = value }) }
+
+    fn AutoBezier(self) bool { cells.Read(self.cell, fn(data keyframeData) bool { data.autoBezier }) }
+
+    fn SetAutoBezier(self, value bool) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.autoBezier = value }) }
+
+    fn Continuous(self) bool { cells.Read(self.cell, fn(data keyframeData) bool { data.continuous }) }
+
+    fn SetContinuous(self, value bool) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.continuous = value }) }
+
+    fn Roving(self) bool { cells.Read(self.cell, fn(data keyframeData) bool { data.roving }) }
+
+    fn SetRoving(self, value bool) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.roving = value }) }
+
+    fn TangentIn(self) samples.Doubles { cells.Read(self.cell, fn(data keyframeData) samples.Doubles { data.tangentIn.Clone() }) }
+
+    fn SetTangentIn(self, value samples.Doubles) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.tangentIn = value.Clone() }) }
+
+    fn TangentOut(self) samples.Doubles { cells.Read(self.cell, fn(data keyframeData) samples.Doubles { data.tangentOut.Clone() }) }
+
+    fn SetTangentOut(self, value samples.Doubles) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.tangentOut = value.Clone() }) }
+
+    fn SpatialAuto(self) bool { cells.Read(self.cell, fn(data keyframeData) bool { data.spatialAuto }) }
+
+    fn SetSpatialAuto(self, value bool) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.spatialAuto = value }) }
+
+    fn Selected(self) bool { cells.Read(self.cell, fn(data keyframeData) bool { data.selected }) }
+
+    fn SetSelected(self, value bool) void { self.cell.Edit(fn(&data keyframeData) void capture(value) { data.selected = value }) }
+
+    fn Copy(self) Keyframe {
+        const k = NewKeyframe(self.Time())
+        k.SetValue(self.Value().Copy())
+        k.SetPath(self.Path().Copy() if !self.Path().IsNull() else NoBezPath())
+        k.SetText(self.Text().Copy() if !self.Text().IsNull() else NoTextDocument())
+        k.SetInInterp(self.InInterp())
+        k.SetOutInterp(self.OutInterp())
+        k.SetEaseInX(self.EaseInX())
+        k.SetEaseInY(self.EaseInY())
+        k.SetEaseOutX(self.EaseOutX())
+        k.SetEaseOutY(self.EaseOutY())
+        k.SetAutoBezier(self.AutoBezier())
+        k.SetContinuous(self.Continuous())
+        k.SetRoving(self.Roving())
+        k.SetTangentIn(self.TangentIn().Copy())
+        k.SetTangentOut(self.TangentOut().Copy())
+        k.SetSpatialAuto(self.SpatialAuto())
+        return k
+    }
+
+    fn SetEasyEase(self) void {
+        self.SetInInterp(Interp.Bezier)
+        self.SetOutInterp(Interp.Bezier)
+        self.SetEaseInX(1.0 - 0.3333)
+        self.SetEaseInY(1.0)
+        self.SetEaseOutX(0.3333)
+        self.SetEaseOutY(0.0)
+        self.SetAutoBezier(false)
+    }
+}
+
+fn NoKeyframe() Keyframe { Keyframe { cell = cells.NullCell<keyframeData>() } }
+
+fn keyframeFields() keyframeData {
+
+    keyframeData {
+        time = 0.0
+        value = samples.NewDoubles(0)
+        path = NoBezPath()
+        text = NoTextDocument()
+        inInterp = Interp.Linear
+        outInterp = Interp.Linear
+        easeInX = 2.0 / 3.0
+        easeInY = 1.0
+        easeOutX = 1.0 / 3.0
+        easeOutY = 0.0
+        autoBezier = false
+        continuous = false
+        roving = false
+        tangentIn = samples.NewDoubles(0)
+        tangentOut = samples.NewDoubles(0)
+        spatialAuto = true
+        selected = false
+    }
+}
+
+fn freshKeyframe() Keyframe {
+
+    Keyframe { cell = cells.NewCell(keyframeFields()) }
+}
+
+fn NewKeyframe(time f64) Keyframe {
+    const made = freshKeyframe()
+    made.SetTime(time)
+    made
+}
+
+struct weakPropNode {
+    cell cells.Weak<propNodeData>
+    sort weakPropNodeSort
+
+    fn Clone(self) weakPropNode { weakPropNode { cell = self.cell.Clone() sort = self.sort.Clone() } }
+
+    fn Get(self) PropNode { PropNode { cell = self.cell.Get() sort = self.sort.Get() } }
+}
+
+enum weakPropNodeSort {
+    Plain
+    Property(cells.Weak<propertyData>)
+    PropGroup(cells.Weak<propGroupData>)
+}
+
+methods weakPropNodeSort {
+    fn Clone(self) weakPropNodeSort {
+        match self {
+            Plain: .Plain
+            Property(held): .Property(held.Clone())
+            PropGroup(held): .PropGroup(held.Clone())
+        }
+    }
+
+    fn Get(self) propNodeSort {
+        match self {
+            Plain: .Plain
+            Property(held): .Property(held.Get())
+            PropGroup(held): .PropGroup(held.Get())
+        }
+    }
+}
+
+fn weakenPropNodeSort(sort propNodeSort) weakPropNodeSort {
+    match sort {
+        Plain: .Plain
+        Property(held): .Property(held.Weak())
+        PropGroup(held): .PropGroup(held.Weak())
+    }
+}
+
+struct propNodeData {
+    key String
+    name String
+    parent weakPropGroup
+}
+
+enum propNodeSort {
+    Plain
+    Property(cells.Cell<propertyData>)
+    PropGroup(cells.Cell<propGroupData>)
+}
+
+methods propNodeSort {
+    fn Clone(self) propNodeSort {
+        match self {
+            Plain: .Plain
+            Property(held): .Property(held.Clone())
+            PropGroup(held): .PropGroup(held.Clone())
+        }
+    }
+
+    fn asProperty(self, node PropNode) Property {
+        match self {
+            Property(held): Property { base = node.Clone() cell = held.Clone() }
+            _: NoProperty()
+        }
+    }
+
+    fn isProperty(self) bool {
+        match self {
+            Property(_held): true
+            _: false
+        }
+    }
+
+    fn asPropGroup(self, node PropNode) PropGroup {
+        match self {
+            PropGroup(held): PropGroup { base = node.Clone() cell = held.Clone() }
+            _: NoPropGroup()
+        }
+    }
+
+    fn isPropGroup(self) bool {
+        match self {
+            PropGroup(_held): true
+            _: false
+        }
+    }
+}
+
+struct PropNode implements cells.Handle<PropNode> {
+    cell cells.Cell<propNodeData>
+    sort propNodeSort
+
+    fn Clone(self) PropNode { PropNode { cell = self.cell.Clone() sort = self.sort.Clone() } }
+
+    fn Same(self, other PropNode) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Weak(self) weakPropNode { weakPropNode { cell = self.cell.Weak() sort = weakenPropNodeSort(self.sort) } }
+
+    fn Key(self) String { cells.Read(self.cell, fn(data propNodeData) String { strings.Copy(data.key) }) }
+
+    fn SetKey(self, value String) void { self.cell.Edit(fn(&data propNodeData) void capture(value) { data.key = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data propNodeData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data propNodeData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Parent(self) PropGroup { cells.Read(self.cell, fn(data propNodeData) PropGroup { data.parent.Get() }) }
+
+    fn SetParent(self, value PropGroup) void { self.cell.Edit(fn(&data propNodeData) void capture(value) { data.parent = value.Weak() }) }
+
+    fn OwnerLayer(self) KeyframeLayer {
+        var n = self.Clone()
+        while !n.IsNull() {
+            const g = n.AsPropGroup()
+            if !g.IsNull() && !g.Layer().IsNull() return g.Layer()
+            n = n.Parent().base.Clone()
+        }
+        return NoKeyframeLayer()
+    }
+
+    fn Touch(self) void {
+        const l = self.OwnerLayer()
+        if !l.IsNull() {
+            l.MarkChanged()
+        }
+    }
+
+    fn PathString(self) String {
+        const parts = cells.Texts()
+        var n = self.Clone()
+        while !n.IsNull() && !n.Parent().IsNull() {
+            parts.Insert(0, n.Key())
+            n = n.Parent().base.Clone()
+        }
+        return cells.Join("/", parts.Copy())
+    }
+
+    fn Duplicate(self) PropNode {
+        if self.IsPropGroup() return self.AsPropGroup().Duplicate()
+        if self.IsProperty() return self.AsProperty().Duplicate()
+        panic("abstract")
+    }
+
+    fn AsProperty(self) Property { self.sort.asProperty(self) }
+
+    fn IsProperty(self) bool { self.sort.isProperty() }
+
+    fn AsPropGroup(self) PropGroup { self.sort.asPropGroup(self) }
+
+    fn IsPropGroup(self) bool { self.sort.isPropGroup() }
+}
+
+fn NoPropNode() PropNode { PropNode { cell = cells.NullCell<propNodeData>() sort = .Plain } }
+
+fn propNodeFields() propNodeData {
+
+    propNodeData {
+        key = ""
+        name = ""
+        parent = NoPropGroup().Weak()
+    }
+}
+
+struct propertyData {
+    kind PropKind
+    dims i32
+    value samples.Doubles
+    path BezPath
+    text TextDocument
+    keys cells.List<Keyframe>
+    expression String
+    expressionEnabled bool
+    expressionError String
+    min f64
+    max f64
+    uiMin f64
+    uiMax f64
+    choices cells.List<String>
+    animatable bool
+    spatial bool
+    unit String
+    inExpression bool
+}
+
+struct Property implements cells.Handle<Property> {
+    base PropNode
+    cell cells.Cell<propertyData>
+
+    fn Clone(self) Property { Property { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other Property) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) PropKind { cells.Read(self.cell, fn(data propertyData) PropKind { data.kind }) }
+
+    fn SetKind(self, value PropKind) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.kind = value }) }
+
+    fn Dims(self) i32 { cells.Read(self.cell, fn(data propertyData) i32 { data.dims }) }
+
+    fn SetDims(self, value i32) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.dims = value }) }
+
+    fn Value(self) samples.Doubles { cells.Read(self.cell, fn(data propertyData) samples.Doubles { data.value.Clone() }) }
+
+    fn SetValue(self, value samples.Doubles) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.value = value.Clone() }) }
+
+    fn Path(self) BezPath { cells.Read(self.cell, fn(data propertyData) BezPath { data.path.Clone() }) }
+
+    fn SetPath(self, value BezPath) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.path = value.Clone() }) }
+
+    fn Text(self) TextDocument { cells.Read(self.cell, fn(data propertyData) TextDocument { data.text.Clone() }) }
+
+    fn SetText(self, value TextDocument) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.text = value.Clone() }) }
+
+    fn Keys(self) cells.List<Keyframe> { cells.Read(self.cell, fn(data propertyData) cells.List<Keyframe> { data.keys.Clone() }) }
+
+    fn SetKeys(self, value cells.List<Keyframe>) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.keys = value.Clone() }) }
+
+    fn Expression(self) String { cells.Read(self.cell, fn(data propertyData) String { strings.Copy(data.expression) }) }
+
+    fn SetExpression(self, value String) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.expression = strings.Copy(value) }) }
+
+    fn ExpressionEnabled(self) bool { cells.Read(self.cell, fn(data propertyData) bool { data.expressionEnabled }) }
+
+    fn SetExpressionEnabled(self, value bool) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.expressionEnabled = value }) }
+
+    fn ExpressionError(self) String { cells.Read(self.cell, fn(data propertyData) String { strings.Copy(data.expressionError) }) }
+
+    fn SetExpressionError(self, value String) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.expressionError = strings.Copy(value) }) }
+
+    fn Min(self) f64 { cells.Read(self.cell, fn(data propertyData) f64 { data.min }) }
+
+    fn SetMin(self, value f64) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.min = value }) }
+
+    fn Max(self) f64 { cells.Read(self.cell, fn(data propertyData) f64 { data.max }) }
+
+    fn SetMax(self, value f64) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.max = value }) }
+
+    fn UiMin(self) f64 { cells.Read(self.cell, fn(data propertyData) f64 { data.uiMin }) }
+
+    fn SetUiMin(self, value f64) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.uiMin = value }) }
+
+    fn UiMax(self) f64 { cells.Read(self.cell, fn(data propertyData) f64 { data.uiMax }) }
+
+    fn SetUiMax(self, value f64) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.uiMax = value }) }
+
+    fn Choices(self) cells.List<String> { cells.Read(self.cell, fn(data propertyData) cells.List<String> { data.choices.Clone() }) }
+
+    fn SetChoices(self, value cells.List<String>) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.choices = value.Clone() }) }
+
+    fn Animatable(self) bool { cells.Read(self.cell, fn(data propertyData) bool { data.animatable }) }
+
+    fn SetAnimatable(self, value bool) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.animatable = value }) }
+
+    fn Spatial(self) bool { cells.Read(self.cell, fn(data propertyData) bool { data.spatial }) }
+
+    fn SetSpatial(self, value bool) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.spatial = value }) }
+
+    fn Unit(self) String { cells.Read(self.cell, fn(data propertyData) String { strings.Copy(data.unit) }) }
+
+    fn SetUnit(self, value String) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.unit = strings.Copy(value) }) }
+
+    fn InExpression(self) bool { cells.Read(self.cell, fn(data propertyData) bool { data.inExpression }) }
+
+    fn SetInExpression(self, value bool) void { self.cell.Edit(fn(&data propertyData) void capture(value) { data.inExpression = value }) }
+
+    fn Range(self, mn f64, mx f64) Property {
+        self.SetMin(mn)
+        self.SetMax(mx)
+        self.SetUiMin(mn)
+        self.SetUiMax(mx)
+        return self.Clone()
+    }
+
+    fn UiRange(self, mn f64, mx f64) Property {
+        self.SetUiMin(mn)
+        self.SetUiMax(mx)
+        return self.Clone()
+    }
+
+    fn WithChoices(self, c cells.List<String>) Property {
+        self.SetChoices(c.Copy())
+        self.SetMin(0.0)
+        self.SetMax(f64.From(c.Size() - 1))
+        return self.Clone()
+    }
+
+    fn StaticOnly(self) Property {
+        self.SetAnimatable(false)
+        return self.Clone()
+    }
+
+    fn Duplicate(self) PropNode {
+        const p = NewProperty(self.base.Key(), self.base.Name(), self.Kind(), self.Value())
+        p.SetDims(self.Dims())
+        p.SetPath(self.Path().Copy() if !self.Path().IsNull() else NoBezPath())
+        p.SetText(self.Text().Copy() if !self.Text().IsNull() else NoTextDocument())
+        for k in self.Keys().Items() {
+            p.Keys().Add(k.Copy())
+        }
+        p.SetExpression(self.Expression())
+        p.SetExpressionEnabled(self.ExpressionEnabled())
+        p.SetMin(self.Min())
+        p.SetMax(self.Max())
+        p.SetUiMin(self.UiMin())
+        p.SetUiMax(self.UiMax())
+        p.SetChoices(self.Choices().Copy())
+        p.SetAnimatable(self.Animatable())
+        p.SetSpatial(self.Spatial())
+        p.SetUnit(self.Unit())
+        return p.base.Clone()
+    }
+
+    fn IsAnimated(self) bool {
+        return self.Keys().Size() > 0
+    }
+
+    fn HasExpression(self) bool {
+        return cells.Strip(self.Expression()) != "" && self.ExpressionEnabled()
+    }
+
+    fn Varies(self) bool {
+        return self.Keys().Size() > 1 || self.HasExpression()
+    }
+
+    fn SortKeys(self) void {
+        self.Keys().Sort(fn(a Keyframe, b Keyframe) i32 {
+            -1 if a.Time() < b.Time() else (1 if a.Time() > b.Time() else 0)
+        })
+    }
+
+    fn KeyAt(self, t f64, tolerance f64) Keyframe {
+        for k in self.Keys().Items() {
+            if numeric.Abs(k.Time() - t) <= tolerance return k.Clone()
+        }
+        return NoKeyframe()
+    }
+
+    fn IndexOfKey(self, k Keyframe) i32 {
+        return self.Keys().IndexOf(k)
+    }
+
+    fn SetKey(self, t f64, v samples.Doubles) Keyframe {
+        var k = self.KeyAt(t, 1e-6)
+        if k.IsNull() {
+            k = NewKeyframe(t)
+            if self.Spatial() {
+                k.SetSpatialAuto(true)
+            }
+            if self.Kind().HoldsOnly() {
+                k.SetInInterp(Interp.Hold)
+                k.SetOutInterp(Interp.Hold)
+            }
+            self.Keys().Add(k.Clone())
+            self.SortKeys()
+        }
+        k.SetValue(self.ClampValue(v))
+        self.base.Touch()
+        return k
+    }
+
+    fn SetPathKey(self, t f64, p BezPath) Keyframe {
+        var k = self.KeyAt(t, 1e-6)
+        if k.IsNull() {
+            k = NewKeyframe(t)
+            self.Keys().Add(k.Clone())
+            self.SortKeys()
+        }
+        k.SetPath(p.Copy())
+        self.base.Touch()
+        return k
+    }
+
+    fn SetTextKey(self, t f64, d TextDocument) Keyframe {
+        var k = self.KeyAt(t, 1e-6)
+        if k.IsNull() {
+            k = NewKeyframe(t)
+            k.SetInInterp(Interp.Hold)
+            k.SetOutInterp(Interp.Hold)
+            self.Keys().Add(k.Clone())
+            self.SortKeys()
+        }
+        k.SetText(d.Copy())
+        self.base.Touch()
+        return k
+    }
+
+    fn RemoveKey(self, k Keyframe) void {
+        discard self.Keys().Remove(k)
+        self.base.Touch()
+    }
+
+    fn ClearKeys(self) void {
+        if self.Keys().Size() > 0 {
+            if self.Kind() == PropKind.Path {
+                self.SetPath(self.Keys().At(0).Path().Copy())
+            } else {
+                if self.Kind() == PropKind.Text {
+                    self.SetText(self.Keys().At(0).Text().Copy())
+                } else {
+                    self.SetValue(self.Keys().At(0).Value().Copy())
+                }
+            }
+        }
+        self.Keys().Clear()
+        self.base.Touch()
+    }
+
+    fn ClampValue(self, v samples.Doubles) samples.Doubles {
+        const r = samples.NewDoubles(v.Size())
+        for i in range(0, v.Size(), 1) {
+            r.Set(i, v.At(i))
+            if self.Kind() == PropKind.Color continue
+            if self.Dims() == 1 {
+                r.Set(i, numeric.Clamp(v.At(i), self.Min(), self.Max()))
+            }
+        }
+        return r.Copy()
+    }
+
+    fn ApplyValue(self, v samples.Doubles) void {
+        self.SetValue(self.ClampValue(v))
+        self.base.Touch()
+    }
+
+    fn SetValueAt(self, t f64, v samples.Doubles) void {
+        if self.Keys().Size() > 0 {
+            discard self.SetKey(t, v)
+        } else {
+            self.ApplyValue(v)
+        }
+    }
+
+    fn ScalarAt(self, t f64) f64 {
+        const v = self.ValueAt(t)
+        return v.At(0) if v.Size() > 0 else 0.0
+    }
+
+    fn ValueAt(self, t f64) samples.Doubles {
+        const pre = self.RawValueAt(t)
+        if self.HasExpression() && !PropertyExpressionHook().IsNull() && !self.InExpression() {
+            self.SetInExpression(true)
+            const r = PropertyExpressionHook().Call(self, t, pre)
+            self.SetInExpression(false)
+            if !r.IsNull() {
+                if r.Size() < self.Dims() {
+                    const full = pre.Copy()
+                    for i in range(0, r.Size(), 1) {
+                        full.Set(i, r.At(i))
+                    }
+                    return full.Copy()
+                }
+                return r.Copy()
+            }
+        }
+        return pre.Copy()
+    }
+
+    fn PathAt(self, t f64) BezPath {
+        const pre = self.RawPathAt(t)
+        if self.HasExpression() && !PropertyPathExpressionHook().IsNull() && !self.InExpression() {
+            self.SetInExpression(true)
+            const r = PropertyPathExpressionHook().Call(self, t, pre)
+            self.SetInExpression(false)
+            if !r.IsNull() return r
+        }
+        return pre
+    }
+
+    fn TextAt(self, t f64) TextDocument {
+        const baseDoc = self.RawTextAt(t)
+        if self.HasExpression() && !PropertyTextExpressionHook().IsNull() && !self.InExpression() {
+            const r = PropertyTextExpressionHook().Call(self, t)
+            if !r.IsNone() {
+                const d = baseDoc.Copy()
+                d.SetText(cells.OrEmpty(r))
+                return d
+            }
+        }
+        return baseDoc
+    }
+
+    fn RawTextAt(self, t f64) TextDocument {
+        if self.Keys().Size() == 0 {
+            const found = self.Text()
+            return found.Clone() if !found.IsNull() else NewTextDocument()
+        }
+        var cur = self.Keys().At(0)
+        for k in self.Keys().Items() {
+            if k.Time() <= t + 1e-9 {
+                cur = k.Clone()
+            } else {
+                break
+            }
+        }
+        const found2 = cur.Text()
+        const found = self.Text()
+        return found2.Clone() if !found2.IsNull() else found.Clone() if !found.IsNull() else NewTextDocument()
+    }
+
+    fn SegmentIndex(self, t f64, times cells.List<f64>) i32 {
+        var lo = 0
+        var hi = self.Keys().Size() - 1
+        while hi - lo > 1 {
+            const mid = (lo + hi) / 2
+            if times.At(mid) <= t {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        return lo
+    }
+
+    fn EffectiveTimes(self) cells.List<f64> {
+        const times = cells.Reals()
+        for k in self.Keys().Items() {
+            times.Add(k.Time())
+        }
+        if !self.Spatial() || self.Keys().Size() < 3 return times
+        var i = 0
+        while i < self.Keys().Size() - 1 {
+            if self.Keys().At(i).Roving() {
+                i += 1
+                continue
+            }
+            var j = i + 1
+            while j < self.Keys().Size() - 1 && self.Keys().At(j).Roving() {
+                j += 1
+            }
+            if j > i + 1 {
+                const lens = samples.NewDoubles(j - i)
+                var total = 0.0
+                for s in range(i, j, 1) {
+                    lens.Set(s - i, self.SpatialSegmentLength(s))
+                    total += lens.At(s - i)
+                }
+                var acc = 0.0
+                for s in range(i + 1, j, 1) {
+                    acc += lens.At(s - i - 1)
+                    times.Set(s, self.Keys().At(i).Time() + (self.Keys().At(j).Time() - self.Keys().At(i).Time()) * (acc / total if total > 0.0 else f64.From(s - i) / f64.From(j - i)))
+                }
+            }
+            i = j
+        }
+        return times
+    }
+
+    fn SpatialSegmentLength(self, s i32) f64 {
+        var b = shapes.ZeroBezier()
+        if !self.SpatialBezier(s, &b) {
+            var d = 0.0
+            var c = 0
+            while c < self.Dims() {
+                d += numeric.Pow(self.Keys().At(s + 1).Value().At(c) - self.Keys().At(s).Value().At(c), 2.0)
+                c += 1
+            }
+            return numeric.Sqrt(d)
+        }
+        return b.Length(0.01)
+    }
+
+    fn AutoTangents(self, i i32, &tin samples.Doubles, &tout samples.Doubles) void {
+        tin = samples.NewDoubles(self.Dims())
+        tout = samples.NewDoubles(self.Dims())
+        const k = self.Keys().At(i)
+        if !k.SpatialAuto() {
+            var c = 0
+            while c < self.Dims() {
+                tin.Set(c, k.TangentIn().At(c) if c < k.TangentIn().Size() else 0.0)
+                tout.Set(c, k.TangentOut().At(c) if c < k.TangentOut().Size() else 0.0)
+                c += 1
+            }
+            return
+        }
+        if i == 0 || i == self.Keys().Size() - 1 return
+        const prev = self.Keys().At(i - 1).Value().Copy()
+        const next = self.Keys().At(i + 1).Value().Copy()
+        var dprev = 0.0
+        var dnext = 0.0
+        var c = 0
+        while c < self.Dims() {
+            dprev += numeric.Pow(k.Value().At(c) - prev.At(c), 2.0)
+            dnext += numeric.Pow(next.At(c) - k.Value().At(c), 2.0)
+            c += 1
+        }
+        dprev = numeric.Sqrt(dprev)
+        dnext = numeric.Sqrt(dnext)
+        const total = dprev + dnext
+        if total < 1e-9 return
+        var c2 = 0
+        while c2 < self.Dims() {
+            const dir = (next.At(c2) - prev.At(c2)) / total
+            tout.Set(c2, dir * dnext / 3.0)
+            tin.Set(c2, -dir * dprev / 3.0)
+            c2 += 1
+        }
+    }
+
+    fn SpatialBezier(self, s i32, &b shapes.Bezier) bool {
+        b = shapes.NewBezierLine(shapes.NewPoint(0.0, 0.0), shapes.NewPoint(0.0, 0.0))
+        if !self.Spatial() || self.Dims() < 2 return false
+        var in0 = samples.NoDoubles()
+        var out0 = samples.NoDoubles()
+        var in1 = samples.NoDoubles()
+        var out1 = samples.NoDoubles()
+        self.AutoTangents(s, &in0, &out0)
+        self.AutoTangents(s + 1, &in1, &out1)
+        var zero = true
+        for c in range(0, 2, 1) {
+            if out0.At(c) != 0.0 || in1.At(c) != 0.0 {
+                zero = false
+            }
+        }
+        if zero return false
+        const a = self.Keys().At(s).Value().Copy()
+        const d = self.Keys().At(s + 1).Value().Copy()
+        b = shapes.NewBezier(shapes.NewPoint(a.At(0), a.At(1)), shapes.NewPoint(a.At(0) + out0.At(0), a.At(1) + out0.At(1)), shapes.NewPoint(d.At(0) + in1.At(0), d.At(1) + in1.At(1)), shapes.NewPoint(d.At(0), d.At(1)))
+        return true
+    }
+
+    fn SegmentEase(self, s i32, times cells.List<f64>, &x1 f64, &y1 f64, &x2 f64, &y2 f64) void {
+        const a = self.Keys().At(s)
+        const b = self.Keys().At(s + 1)
+        x1 = 0.0
+        y1 = 0.0
+        x2 = 1.0
+        y2 = 1.0
+        if a.OutInterp() == Interp.Bezier {
+            x1 = a.EaseOutX()
+            y1 = a.EaseOutY()
+            if a.AutoBezier() {
+                self.AutoEase(s, times, true, &x1, &y1)
+            }
+        }
+        if b.InInterp() == Interp.Bezier {
+            x2 = b.EaseInX()
+            y2 = b.EaseInY()
+            if b.AutoBezier() {
+                self.AutoEase(s + 1, times, false, &x2, &y2)
+            }
+        }
+    }
+
+    fn ScalarDelta(self, s i32) f64 {
+        if self.Dims() == 0 return 1.0
+        if self.Dims() == 1 return self.Keys().At(s + 1).Value().At(0) - self.Keys().At(s).Value().At(0)
+        if self.Spatial() return self.SpatialSegmentLength(s)
+        var d = 0.0
+        var c = 0
+        while c < self.Dims() {
+            d += numeric.Pow(self.Keys().At(s + 1).Value().At(c) - self.Keys().At(s).Value().At(c), 2.0)
+            c += 1
+        }
+        return numeric.Sqrt(d)
+    }
+
+    fn AutoEase(self, i i32, times cells.List<f64>, outgoing bool, &x f64, &y f64) void {
+        x = 1.0 / 3.0 if outgoing else 2.0 / 3.0
+        y = 0.0 if outgoing else 1.0
+        if i <= 0 || i >= self.Keys().Size() - 1 || self.Dims() != 1 return
+        const speed = (self.Keys().At(i + 1).Value().At(0) - self.Keys().At(i - 1).Value().At(0)) / (times.At(i + 1) - times.At(i - 1))
+        const s = i if outgoing else i - 1
+        const dt = times.At(s + 1) - times.At(s)
+        const dv = self.Keys().At(s + 1).Value().At(0) - self.Keys().At(s).Value().At(0)
+        if numeric.Abs(dv) < 1e-12 return
+        const norm = speed * dt / dv / 3.0
+        y = norm if outgoing else 1.0 - norm
+    }
+
+    fn ProgressInSegment(self, s i32, t f64, times cells.List<f64>) f64 {
+        const t0 = times.At(s)
+        const t1 = times.At(s + 1)
+        const u = numeric.Clamp((t - t0) / (t1 - t0), 0.0, 1.0) if t1 > t0 else 1.0
+        const a = self.Keys().At(s)
+        const b = self.Keys().At(s + 1)
+        if a.OutInterp() == Interp.Linear && b.InInterp() == Interp.Linear return u
+        var x1 = 0.0
+        var y1 = 0.0
+        var x2 = 0.0
+        var y2 = 0.0
+        self.SegmentEase(s, times, &x1, &y1, &x2, &y2)
+        return sinty.BezierSolve(x1, y1, x2, y2, u)
+    }
+
+    fn RawValueAt(self, t f64) samples.Doubles {
+        if self.Keys().Size() == 0 || self.Dims() == 0 return self.Value().Copy()
+        if self.Keys().Size() == 1 return self.Keys().At(0).Value().Copy()
+        const times = self.EffectiveTimes()
+        if t <= times.At(0) return self.Keys().At(0).Value().Copy()
+        if t >= times.At(self.Keys().Size() - 1) return self.Keys().At(self.Keys().Size() - 1).Value().Copy()
+        const s = self.SegmentIndex(t, times)
+        const a = self.Keys().At(s)
+        const b = self.Keys().At(s + 1)
+        if a.OutInterp() == Interp.Hold || self.Kind().HoldsOnly() return a.Value().Copy()
+        const p = self.ProgressInSegment(s, t, times)
+        var sb = shapes.ZeroBezier()
+        if self.SpatialBezier(s, &sb) {
+            const len = sb.Length(0.01)
+            const target = p * len
+            var pt = shapes.ZeroPoint()
+            if target < 0.0 {
+                const dir = sb.Derivative(0.0)
+                const dl = numeric.Hypot(dir.X, dir.Y)
+                pt = shapes.NewPoint(sb.P0.X + dir.X / dl * target, sb.P0.Y + dir.Y / dl * target) if dl > 0.0 else sb.P0
+            } else {
+                if target > len {
+                    const dir = sb.Derivative(1.0)
+                    const dl = numeric.Hypot(dir.X, dir.Y)
+                    pt = shapes.NewPoint(sb.P3.X + dir.X / dl * (target - len), sb.P3.Y + dir.Y / dl * (target - len)) if dl > 0.0 else sb.P3
+                } else {
+                    pt = sb.At(sb.TAtLength(target))
+                }
+            }
+            const r = samples.NewDoubles(self.Dims())
+            r.Set(0, pt.X)
+            r.Set(1, pt.Y)
+            var c = 2
+            while c < self.Dims() {
+                r.Set(c, a.Value().At(c) + (b.Value().At(c) - a.Value().At(c)) * p)
+                c += 1
+            }
+            return r.Copy()
+        }
+        const r = samples.NewDoubles(self.Dims())
+        var c = 0
+        while c < self.Dims() {
+            r.Set(c, a.Value().At(c) + (b.Value().At(c) - a.Value().At(c)) * p)
+            c += 1
+        }
+        return r.Copy()
+    }
+
+    fn RawPathAt(self, t f64) BezPath {
+        if self.Keys().Size() == 0 {
+            const found = self.Path()
+            return found.Clone() if !found.IsNull() else NewBezPath()
+        }
+        if self.Keys().Size() == 1 return self.Keys().At(0).Path()
+        const times = self.EffectiveTimes()
+        if t <= times.At(0) return self.Keys().At(0).Path()
+        if t >= times.At(self.Keys().Size() - 1) return self.Keys().At(self.Keys().Size() - 1).Path()
+        const s = self.SegmentIndex(t, times)
+        if self.Keys().At(s).OutInterp() == Interp.Hold return self.Keys().At(s).Path()
+        const p = self.ProgressInSegment(s, t, times)
+        return BezPathLerp(self.Keys().At(s).Path(), self.Keys().At(s + 1).Path(), p)
+    }
+
+    fn VelocityAt(self, t f64, dt f64) samples.Doubles {
+        const a = self.ValueAt(t - dt)
+        const b = self.ValueAt(t + dt)
+        const r = samples.NewDoubles(self.Dims())
+        var c = 0
+        while c < self.Dims() && c < a.Size() && c < b.Size() {
+            r.Set(c, (b.At(c) - a.At(c)) / (2.0 * dt))
+            c += 1
+        }
+        return r.Copy()
+    }
+
+    fn SpeedAt(self, t f64) f64 {
+        const v = self.VelocityAt(t, 1e-3)
+        var s = 0.0
+        for c in v.Items() {
+            s += c * c
+        }
+        return numeric.Sqrt(s)
+    }
+
+    fn StaticValueAtKey(self, index i32) f64 {
+        return self.Keys().At(index).Value().At(0) if self.Keys().At(index).Value().Size() > 0 else 0.0
+    }
+
+    fn ChoiceLabel(self, index i32) String {
+        return self.Choices().At(index) if index >= 0 && index < self.Choices().Size() else ""
+    }
+}
+
+fn NoProperty() Property { Property { base = NoPropNode() cell = cells.NullCell<propertyData>() } }
+
+fn propertyFields() propertyData {
+
+    propertyData {
+        kind = PropKind.Scalar
+        dims = 1
+        value = samples.DoublesOf([0.0])
+        path = NoBezPath()
+        text = NoTextDocument()
+        keys = cells.Handles<Keyframe>()
+        expression = ""
+        expressionEnabled = true
+        expressionError = ""
+        min = -numeric.MaxReal()
+        max = numeric.MaxReal()
+        uiMin = -1000.0
+        uiMax = 1000.0
+        choices = cells.Texts()
+        animatable = true
+        spatial = false
+        unit = ""
+        inExpression = false
+    }
+}
+
+fn freshProperty() Property {
+    const cell0 = cells.NewCell(propertyFields())
+    Property { base = PropNode { cell = cells.NewCell(propNodeFields()) sort = .Property(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewProperty(key String, name String, kind PropKind, valueValue samples.Doubles) Property {
+    const made = freshProperty()
+    made.base.SetKey(strings.Copy(key))
+    made.base.SetName(strings.Copy(name))
+    made.SetKind(kind)
+    made.SetValue(valueValue.Copy())
+    made.SetDims(valueValue.Size())
+    made.SetSpatial(kind == PropKind.Point)
+    if kind == PropKind.Percent {
+        made.SetUnit("%")
+    }
+    if kind == PropKind.Angle {
+        made.SetUnit("°")
+    }
+    made
+}
+
+fn NewPropertyWithPath(key String, name String, path BezPath) Property {
+    const made = freshProperty()
+    made.base.SetKey(strings.Copy(key))
+    made.base.SetName(strings.Copy(name))
+    made.SetKind(PropKind.Path)
+    made.SetPath(path.Clone())
+    made.SetDims(0)
+    made.SetValue(samples.NewDoubles(0))
+    made
+}
+
+fn NewPropertyWithText(key String, name String, text TextDocument) Property {
+    const made = freshProperty()
+    made.base.SetKey(strings.Copy(key))
+    made.base.SetName(strings.Copy(name))
+    made.SetKind(PropKind.Text)
+    made.SetText(text.Clone())
+    made.SetDims(0)
+    made.SetValue(samples.NewDoubles(0))
+    made
+}
+
+@threadlocal
+var propertyExpressionHookKept ExpressionHook = NoExpressionHook()
+
+fn PropertyExpressionHook() ExpressionHook { propertyExpressionHookKept.With(fn(value ExpressionHook) ExpressionHook { value.Clone() }) }
+
+fn SetPropertyExpressionHook(fresh ExpressionHook) void {
+    propertyExpressionHookKept.Edit(fn(&value ExpressionHook) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var propertyPathExpressionHookKept PathExpressionHook = NoPathExpressionHook()
+
+fn PropertyPathExpressionHook() PathExpressionHook { propertyPathExpressionHookKept.With(fn(value PathExpressionHook) PathExpressionHook { value.Clone() }) }
+
+fn SetPropertyPathExpressionHook(fresh PathExpressionHook) void {
+    propertyPathExpressionHookKept.Edit(fn(&value PathExpressionHook) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var propertyTextExpressionHookKept TextExpressionHook = NoTextExpressionHook()
+
+fn PropertyTextExpressionHook() TextExpressionHook { propertyTextExpressionHookKept.With(fn(value TextExpressionHook) TextExpressionHook { value.Clone() }) }
+
+fn SetPropertyTextExpressionHook(fresh TextExpressionHook) void {
+    propertyTextExpressionHookKept.Edit(fn(&value TextExpressionHook) void capture(fresh) { value = fresh.Clone() })
+}
+
+struct weakPropGroup {
+    base weakPropNode
+    cell cells.Weak<propGroupData>
+
+    fn Clone(self) weakPropGroup { weakPropGroup { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Get(self) PropGroup { PropGroup { base = self.base.Get() cell = self.cell.Get() } }
+}
+
+struct propGroupData {
+    typeValue String
+    enabled bool
+    children cells.List<PropNode>
+    attrs cells.Map<String, String>
+    layer weakKeyframeLayer
+    expanded bool
+}
+
+struct PropGroup implements cells.Handle<PropGroup> {
+    base PropNode
+    cell cells.Cell<propGroupData>
+
+    fn Clone(self) PropGroup { PropGroup { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other PropGroup) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Weak(self) weakPropGroup { weakPropGroup { base = self.base.Weak() cell = self.cell.Weak() } }
+
+    fn Type(self) String { cells.Read(self.cell, fn(data propGroupData) String { strings.Copy(data.typeValue) }) }
+
+    fn SetType(self, value String) void { self.cell.Edit(fn(&data propGroupData) void capture(value) { data.typeValue = strings.Copy(value) }) }
+
+    fn Enabled(self) bool { cells.Read(self.cell, fn(data propGroupData) bool { data.enabled }) }
+
+    fn SetEnabled(self, value bool) void { self.cell.Edit(fn(&data propGroupData) void capture(value) { data.enabled = value }) }
+
+    fn Children(self) cells.List<PropNode> { cells.Read(self.cell, fn(data propGroupData) cells.List<PropNode> { data.children.Clone() }) }
+
+    fn SetChildren(self, value cells.List<PropNode>) void { self.cell.Edit(fn(&data propGroupData) void capture(value) { data.children = value.Clone() }) }
+
+    fn Attrs(self) cells.Map<String, String> { cells.Read(self.cell, fn(data propGroupData) cells.Map<String, String> { data.attrs.Clone() }) }
+
+    fn SetAttrs(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data propGroupData) void capture(value) { data.attrs = value.Clone() }) }
+
+    fn Layer(self) KeyframeLayer { cells.Read(self.cell, fn(data propGroupData) KeyframeLayer { data.layer.Get() }) }
+
+    fn SetLayer(self, value KeyframeLayer) void { self.cell.Edit(fn(&data propGroupData) void capture(value) { data.layer = value.Weak() }) }
+
+    fn Expanded(self) bool { cells.Read(self.cell, fn(data propGroupData) bool { data.expanded }) }
+
+    fn SetExpanded(self, value bool) void { self.cell.Edit(fn(&data propGroupData) void capture(value) { data.expanded = value }) }
+
+    fn AddNode(self, node PropNode) PropNode {
+        node.SetParent(self.Clone())
+        self.Children().Add(node.Clone())
+        return node.Clone()
+    }
+
+    fn AddProp(self, node Property) Property {
+        discard self.AddNode(node.base)
+        return node.Clone()
+    }
+
+    fn AddGroup(self, node PropGroup) PropGroup {
+        discard self.AddNode(node.base)
+        return node.Clone()
+    }
+
+    fn Insert(self, index i32, node PropNode) void {
+        node.SetParent(self.Clone())
+        self.Children().Insert(numeric.ClampInt(index, 0, self.Children().Size()), node.Clone())
+    }
+
+    fn Remove(self, node PropNode) void {
+        discard self.Children().Remove(node)
+        node.SetParent(NoPropGroup())
+    }
+
+    fn Prop(self, key String) Property {
+        for c in self.Children().Items() {
+            if c.IsProperty() && c.Key() == key return c.AsProperty()
+        }
+        return NoProperty()
+    }
+
+    fn Group(self, key String) PropGroup {
+        for c in self.Children().Items() {
+            if c.IsPropGroup() && c.Key() == key return c.AsPropGroup()
+        }
+        return NoPropGroup()
+    }
+
+    fn Child(self, key String) PropNode {
+        for c in self.Children().Items() {
+            if c.Key() == key return c.Clone()
+        }
+        for c2 in self.Children().Items() {
+            if c2.Name() == key return c2.Clone()
+        }
+        return NoPropNode()
+    }
+
+    fn Find(self, path String) PropNode {
+        var n = self.base.Clone()
+        for part in cells.Split(path, "/", 0).Items() {
+            if part == "" continue
+            const g = n.AsPropGroup()
+            if g.IsNull() return NoPropNode()
+            n = g.Child(part)
+            if n.IsNull() return NoPropNode()
+        }
+        return n
+    }
+
+    fn GroupsOfType(self, prefix String) cells.List<PropGroup> {
+        const r = cells.Handles<PropGroup>()
+        for c in self.Children().Items() {
+            const g = c.AsPropGroup()
+            if !g.IsNull() && strings.StartsWith(g.Type(), prefix) {
+                r.Add(g.Clone())
+            }
+        }
+        return r
+    }
+
+    fn Attr(self, key String, fallback String) String {
+        return cells.OrEmpty(self.Attrs().Get(key) if self.Attrs().Has(key) else .Some(strings.Copy(fallback)))
+    }
+
+    fn SetAttr(self, key String, valueValue String) void {
+        self.Attrs().Set(strings.Copy(key), strings.Copy(valueValue))
+        self.base.Touch()
+    }
+
+    fn Num(self, key String, t f64) f64 {
+        const p = self.Prop(key)
+        return p.ScalarAt(t) if !p.IsNull() else 0.0
+    }
+
+    fn Vec(self, key String, t f64) samples.Doubles {
+        const p = self.Prop(key)
+        return p.ValueAt(t) if !p.IsNull() else samples.DoublesOf([0.0, 0.0, 0.0, 0.0])
+    }
+
+    fn Choice(self, key String, t f64) i32 {
+        return values.IntOfF64(numeric.Round(self.Num(key, t)))
+    }
+
+    fn Toggle(self, key String, t f64) bool {
+        return self.Num(key, t) > 0.5
+    }
+
+    fn Duplicate(self) PropNode {
+        const g = NewPropGroup(self.Type(), self.base.Key(), self.base.Name())
+        g.SetEnabled(self.Enabled())
+        const table = self.Attrs()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            g.Attrs().Set(strings.Copy(key), strings.Copy(entry))
+        }
+        for c in self.Children().Items() {
+            discard g.AddNode(c.Duplicate())
+        }
+        return g.base.Clone()
+    }
+
+    fn VisitProps(self, into cells.List<Property>) void {
+        for c in self.Children().Items() {
+            if c.IsProperty() {
+                into.Add(c.AsProperty())
+            } else {
+                c.AsPropGroup().VisitProps(into)
+            }
+        }
+    }
+
+    fn UniqueKey(self, baseKey String) String {
+        if self.Child(baseKey).IsNull() return strings.Copy(baseKey)
+        var n = 2
+        while !self.Child(baseKey + "-" + format.I32(n)).IsNull() {
+            n += 1
+        }
+        return baseKey + "-" + format.I32(n)
+    }
+}
+
+fn NoPropGroup() PropGroup { PropGroup { base = NoPropNode() cell = cells.NullCell<propGroupData>() } }
+
+fn propGroupFields() propGroupData {
+
+    propGroupData {
+        typeValue = "group"
+        enabled = true
+        children = cells.Handles<PropNode>()
+        attrs = cells.TextTable()
+        layer = NoKeyframeLayer().Weak()
+        expanded = false
+    }
+}
+
+fn freshPropGroup() PropGroup {
+    const cell0 = cells.NewCell(propGroupFields())
+    PropGroup { base = PropNode { cell = cells.NewCell(propNodeFields()) sort = .PropGroup(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewPropGroup(typeValue String, key String, name String) PropGroup {
+    const made = freshPropGroup()
+    made.SetType(strings.Copy(typeValue))
+    made.base.SetKey(strings.Copy(key))
+    made.base.SetName(strings.Copy(name))
+    made
+}
+
+struct textDocumentData {
+    text String
+    font String
+    weight i32
+    italic bool
+    size f64
+    fill samples.Doubles
+    stroke samples.Doubles
+    strokeWidth f64
+    fillOverStroke bool
+    applyFill bool
+    applyStroke bool
+    tracking f64
+    leading f64
+    justify i32
+    allCaps bool
+    smallCaps bool
+    baselineShift f64
+    boxWidth f64
+    boxHeight f64
+    variations String
+    features String
+    firstIndent f64
+    spaceBefore f64
+    spaceAfter f64
+    direction String
+}
+
+struct TextDocument implements cells.Handle<TextDocument> {
+    cell cells.Cell<textDocumentData>
+
+    fn Clone(self) TextDocument { TextDocument { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextDocument) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data textDocumentData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn Font(self) String { cells.Read(self.cell, fn(data textDocumentData) String { strings.Copy(data.font) }) }
+
+    fn SetFont(self, value String) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.font = strings.Copy(value) }) }
+
+    fn Weight(self) i32 { cells.Read(self.cell, fn(data textDocumentData) i32 { data.weight }) }
+
+    fn SetWeight(self, value i32) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.weight = value }) }
+
+    fn Italic(self) bool { cells.Read(self.cell, fn(data textDocumentData) bool { data.italic }) }
+
+    fn SetItalic(self, value bool) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.italic = value }) }
+
+    fn Size(self) f64 { cells.Read(self.cell, fn(data textDocumentData) f64 { data.size }) }
+
+    fn SetSize(self, value f64) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.size = value }) }
+
+    fn Fill(self) samples.Doubles { cells.Read(self.cell, fn(data textDocumentData) samples.Doubles { data.fill.Clone() }) }
+
+    fn SetFill(self, value samples.Doubles) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.fill = value.Clone() }) }
+
+    fn Stroke(self) samples.Doubles { cells.Read(self.cell, fn(data textDocumentData) samples.Doubles { data.stroke.Clone() }) }
+
+    fn SetStroke(self, value samples.Doubles) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.stroke = value.Clone() }) }
+
+    fn StrokeWidth(self) f64 { cells.Read(self.cell, fn(data textDocumentData) f64 { data.strokeWidth }) }
+
+    fn SetStrokeWidth(self, value f64) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.strokeWidth = value }) }
+
+    fn FillOverStroke(self) bool { cells.Read(self.cell, fn(data textDocumentData) bool { data.fillOverStroke }) }
+
+    fn SetFillOverStroke(self, value bool) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.fillOverStroke = value }) }
+
+    fn ApplyFill(self) bool { cells.Read(self.cell, fn(data textDocumentData) bool { data.applyFill }) }
+
+    fn SetApplyFill(self, value bool) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.applyFill = value }) }
+
+    fn ApplyStroke(self) bool { cells.Read(self.cell, fn(data textDocumentData) bool { data.applyStroke }) }
+
+    fn SetApplyStroke(self, value bool) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.applyStroke = value }) }
+
+    fn Tracking(self) f64 { cells.Read(self.cell, fn(data textDocumentData) f64 { data.tracking }) }
+
+    fn SetTracking(self, value f64) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.tracking = value }) }
+
+    fn Leading(self) f64 { cells.Read(self.cell, fn(data textDocumentData) f64 { data.leading }) }
+
+    fn SetLeading(self, value f64) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.leading = value }) }
+
+    fn Justify(self) i32 { cells.Read(self.cell, fn(data textDocumentData) i32 { data.justify }) }
+
+    fn SetJustify(self, value i32) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.justify = value }) }
+
+    fn AllCaps(self) bool { cells.Read(self.cell, fn(data textDocumentData) bool { data.allCaps }) }
+
+    fn SetAllCaps(self, value bool) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.allCaps = value }) }
+
+    fn SmallCaps(self) bool { cells.Read(self.cell, fn(data textDocumentData) bool { data.smallCaps }) }
+
+    fn SetSmallCaps(self, value bool) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.smallCaps = value }) }
+
+    fn BaselineShift(self) f64 { cells.Read(self.cell, fn(data textDocumentData) f64 { data.baselineShift }) }
+
+    fn SetBaselineShift(self, value f64) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.baselineShift = value }) }
+
+    fn BoxWidth(self) f64 { cells.Read(self.cell, fn(data textDocumentData) f64 { data.boxWidth }) }
+
+    fn SetBoxWidth(self, value f64) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.boxWidth = value }) }
+
+    fn BoxHeight(self) f64 { cells.Read(self.cell, fn(data textDocumentData) f64 { data.boxHeight }) }
+
+    fn SetBoxHeight(self, value f64) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.boxHeight = value }) }
+
+    fn Variations(self) String { cells.Read(self.cell, fn(data textDocumentData) String { strings.Copy(data.variations) }) }
+
+    fn SetVariations(self, value String) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.variations = strings.Copy(value) }) }
+
+    fn Features(self) String { cells.Read(self.cell, fn(data textDocumentData) String { strings.Copy(data.features) }) }
+
+    fn SetFeatures(self, value String) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.features = strings.Copy(value) }) }
+
+    fn FirstIndent(self) f64 { cells.Read(self.cell, fn(data textDocumentData) f64 { data.firstIndent }) }
+
+    fn SetFirstIndent(self, value f64) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.firstIndent = value }) }
+
+    fn SpaceBefore(self) f64 { cells.Read(self.cell, fn(data textDocumentData) f64 { data.spaceBefore }) }
+
+    fn SetSpaceBefore(self, value f64) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.spaceBefore = value }) }
+
+    fn SpaceAfter(self) f64 { cells.Read(self.cell, fn(data textDocumentData) f64 { data.spaceAfter }) }
+
+    fn SetSpaceAfter(self, value f64) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.spaceAfter = value }) }
+
+    fn Direction(self) String { cells.Read(self.cell, fn(data textDocumentData) String { strings.Copy(data.direction) }) }
+
+    fn SetDirection(self, value String) void { self.cell.Edit(fn(&data textDocumentData) void capture(value) { data.direction = strings.Copy(value) }) }
+
+    fn Copy(self) TextDocument {
+        const d = NewTextDocument()
+        d.SetText(self.Text())
+        d.SetFont(self.Font())
+        d.SetWeight(self.Weight())
+        d.SetItalic(self.Italic())
+        d.SetSize(self.Size())
+        d.SetFill(self.Fill().Copy())
+        d.SetStroke(self.Stroke().Copy())
+        d.SetStrokeWidth(self.StrokeWidth())
+        d.SetFillOverStroke(self.FillOverStroke())
+        d.SetApplyFill(self.ApplyFill())
+        d.SetApplyStroke(self.ApplyStroke())
+        d.SetTracking(self.Tracking())
+        d.SetLeading(self.Leading())
+        d.SetJustify(self.Justify())
+        d.SetAllCaps(self.AllCaps())
+        d.SetSmallCaps(self.SmallCaps())
+        d.SetBaselineShift(self.BaselineShift())
+        d.SetBoxWidth(self.BoxWidth())
+        d.SetBoxHeight(self.BoxHeight())
+        d.SetVariations(self.Variations())
+        d.SetFeatures(self.Features())
+        d.SetFirstIndent(self.FirstIndent())
+        d.SetSpaceBefore(self.SpaceBefore())
+        d.SetSpaceAfter(self.SpaceAfter())
+        d.SetDirection(self.Direction())
+        return d
+    }
+
+    fn IsBox(self) bool {
+        return self.BoxWidth() > 0.0
+    }
+
+    fn ToJson(self) jsondoc.Node {
+        const b = jsondoc.NewBuilder()
+        b.BeginObject()
+        b.SetMemberName("text")
+        b.AddStringValue(self.Text())
+        b.SetMemberName("font")
+        b.AddStringValue(self.Font())
+        b.SetMemberName("weight")
+        b.AddIntValue(i64.From(self.Weight()))
+        b.SetMemberName("italic")
+        b.AddBooleanValue(self.Italic())
+        b.SetMemberName("size")
+        b.AddDoubleValue(self.Size())
+        b.SetMemberName("fill")
+        AddArray(b, self.Fill())
+        b.SetMemberName("stroke")
+        AddArray(b, self.Stroke())
+        b.SetMemberName("strokeWidth")
+        b.AddDoubleValue(self.StrokeWidth())
+        b.SetMemberName("fillOverStroke")
+        b.AddBooleanValue(self.FillOverStroke())
+        b.SetMemberName("applyFill")
+        b.AddBooleanValue(self.ApplyFill())
+        b.SetMemberName("applyStroke")
+        b.AddBooleanValue(self.ApplyStroke())
+        b.SetMemberName("tracking")
+        b.AddDoubleValue(self.Tracking())
+        b.SetMemberName("leading")
+        b.AddDoubleValue(self.Leading())
+        b.SetMemberName("justify")
+        b.AddIntValue(i64.From(self.Justify()))
+        b.SetMemberName("allCaps")
+        b.AddBooleanValue(self.AllCaps())
+        b.SetMemberName("smallCaps")
+        b.AddBooleanValue(self.SmallCaps())
+        b.SetMemberName("baselineShift")
+        b.AddDoubleValue(self.BaselineShift())
+        b.SetMemberName("boxWidth")
+        b.AddDoubleValue(self.BoxWidth())
+        b.SetMemberName("boxHeight")
+        b.AddDoubleValue(self.BoxHeight())
+        b.SetMemberName("variations")
+        b.AddStringValue(self.Variations())
+        b.SetMemberName("features")
+        b.AddStringValue(self.Features())
+        b.SetMemberName("firstIndent")
+        b.AddDoubleValue(self.FirstIndent())
+        b.SetMemberName("spaceBefore")
+        b.AddDoubleValue(self.SpaceBefore())
+        b.SetMemberName("spaceAfter")
+        b.AddDoubleValue(self.SpaceAfter())
+        b.SetMemberName("direction")
+        b.AddStringValue(self.Direction())
+        b.EndObject()
+        return b.GetRoot()
+    }
+}
+
+fn NoTextDocument() TextDocument { TextDocument { cell = cells.NullCell<textDocumentData>() } }
+
+fn textDocumentFields() textDocumentData {
+
+    textDocumentData {
+        text = "Text"
+        font = "Sans"
+        weight = 400
+        italic = false
+        size = 72.0
+        fill = samples.DoublesOf([1.0, 1.0, 1.0, 1.0])
+        stroke = samples.DoublesOf([0.0, 0.0, 0.0, 1.0])
+        strokeWidth = 0.0
+        fillOverStroke = true
+        applyFill = true
+        applyStroke = false
+        tracking = 0.0
+        leading = 0.0
+        justify = 0
+        allCaps = false
+        smallCaps = false
+        baselineShift = 0.0
+        boxWidth = 0.0
+        boxHeight = 0.0
+        variations = ""
+        features = ""
+        firstIndent = 0.0
+        spaceBefore = 0.0
+        spaceAfter = 0.0
+        direction = "auto"
+    }
+}
+
+fn freshTextDocument() TextDocument {
+
+    TextDocument { cell = cells.NewCell(textDocumentFields()) }
+}
+
+fn NewTextDocument() TextDocument {
+    const made = freshTextDocument()
+    made
+}
+
+fn TextDocumentFromJson(o jsondoc.Object) TextDocument {
+    const d = NewTextDocument()
+    d.SetText(JsonUtilStr(o, "text", d.Text()))
+    d.SetFont(JsonUtilStr(o, "font", d.Font()))
+    d.SetWeight(values.IntOfF64(JsonUtilNum(o, "weight", f64.From(d.Weight()))))
+    d.SetItalic(BoolOf(o, "italic", false))
+    d.SetSize(JsonUtilNum(o, "size", d.Size()))
+    d.SetFill(Array(o, "fill", d.Fill()))
+    d.SetStroke(Array(o, "stroke", d.Stroke()))
+    d.SetStrokeWidth(JsonUtilNum(o, "strokeWidth", 0.0))
+    d.SetFillOverStroke(BoolOf(o, "fillOverStroke", true))
+    d.SetApplyFill(BoolOf(o, "applyFill", true))
+    d.SetApplyStroke(BoolOf(o, "applyStroke", false))
+    d.SetTracking(JsonUtilNum(o, "tracking", 0.0))
+    d.SetLeading(JsonUtilNum(o, "leading", 0.0))
+    d.SetJustify(values.IntOfF64(JsonUtilNum(o, "justify", 0.0)))
+    d.SetAllCaps(BoolOf(o, "allCaps", false))
+    d.SetSmallCaps(BoolOf(o, "smallCaps", false))
+    d.SetBaselineShift(JsonUtilNum(o, "baselineShift", 0.0))
+    d.SetBoxWidth(JsonUtilNum(o, "boxWidth", 0.0))
+    d.SetBoxHeight(JsonUtilNum(o, "boxHeight", 0.0))
+    d.SetVariations(JsonUtilStr(o, "variations", ""))
+    d.SetFeatures(JsonUtilStr(o, "features", ""))
+    d.SetFirstIndent(JsonUtilNum(o, "firstIndent", 0.0))
+    d.SetSpaceBefore(JsonUtilNum(o, "spaceBefore", 0.0))
+    d.SetSpaceAfter(JsonUtilNum(o, "spaceAfter", 0.0))
+    d.SetDirection(JsonUtilStr(o, "direction", "auto"))
+    return d
+}
+
+fn AddArray(b jsondoc.Builder, v samples.Doubles) void {
+    b.BeginArray()
+    for d in v.Items() {
+        b.AddDoubleValue(d)
+    }
+    b.EndArray()
+}
+
+fn JsonUtilStr(o jsondoc.Object, key String, fallback String) String {
+    return o.GetStringMember(key) if o.HasMember(key) && o.GetMember(key).GetValueKind() == jsondoc.ValueKind.Text else strings.Copy(fallback)
+}
+
+fn JsonUtilNum(o jsondoc.Object, key String, fallback f64) f64 {
+    if !o.HasMember(key) return fallback
+    const n = o.GetMember(key)
+    if n.GetNodeType() != jsondoc.NodeType.Value return fallback
+    const t = n.GetValueKind()
+    if t == jsondoc.ValueKind.Real return n.GetDouble()
+    if t == jsondoc.ValueKind.Int return values.RealOfI64(n.GetInt())
+    if t == jsondoc.ValueKind.Bool {
+        return 1.0 if n.GetBoolean() else 0.0
+    }
+    return fallback
+}
+
+fn BoolOf(o jsondoc.Object, key String, fallback bool) bool {
+    if !o.HasMember(key) return fallback
+    const n = o.GetMember(key)
+    if n.GetNodeType() != jsondoc.NodeType.Value return fallback
+    if n.GetValueKind() == jsondoc.ValueKind.Bool return n.GetBoolean()
+    return JsonUtilNum(o, key, 1.0 if fallback else 0.0) != 0.0
+}
+
+fn Array(o jsondoc.Object, key String, fallback samples.Doubles) samples.Doubles {
+    if !o.HasMember(key) || o.GetMember(key).GetNodeType() != jsondoc.NodeType.Array return fallback.Copy()
+    return NodeArray(o.GetMember(key))
+}
+
+fn NodeArray(node jsondoc.Node) samples.Doubles {
+    const arr = node.GetArray()
+    const r = samples.NewDoubles(values.IntOfU32(arr.GetLength()))
+    var i u32 = 0
+    while i < arr.GetLength() {
+        const e = arr.GetElement(i)
+        r.Set(values.IntOfU32(i), values.RealOfI64(e.GetInt()) if e.GetValueKind() == jsondoc.ValueKind.Int else e.GetDouble())
+        i = values.AddU32(i, 1)
+    }
+    return r.Copy()
+}
+
+fn ToString(node jsondoc.Node, pretty bool) String {
+    const g = jsondoc.NewGenerator()
+    g.SetPretty(pretty)
+    discard g.IsNull()
+    g.SetRoot(node)
+    return g.ToData()
+}
+
+fn JsonUtilParse(text String) Result<jsondoc.Node, values.Fault> {
+    const p = jsondoc.NewParser()
+    const got = p.LoadFromData(text) else fault { return .Err(fault) }
+    return .Ok(p.GetRoot())
+}

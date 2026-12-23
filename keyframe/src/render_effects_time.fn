@@ -1,0 +1,186 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+
+fn Align(src LayerBuffer, target LayerBuffer) rasters.FloatImage {
+    if src.IsNull() return rasters.NewFloatImage(target.Img().Width(), target.Img().Height())
+    if src.Img().Width() == target.Img().Width() && src.Img().Height() == target.Img().Height() && numeric.Abs(src.X0() - target.X0()) < 1e-9 && numeric.Abs(src.Y0() - target.Y0()) < 1e-9 && numeric.Abs(src.Scale() - target.Scale()) < 1e-12 return src.Img()
+    const outImg = rasters.NewFloatImage(target.Img().Width(), target.Img().Height())
+    const outImg2 = outImg.Clone()
+    const target2 = target.Clone()
+    const src2 = src.Clone()
+    rasters.Range(outImg.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($outImg2, $target2, $src2) {
+        for y in range(s, e, 1) {
+            var x = 0
+            while x < outImg2.Width() {
+                var lx = 0.0
+                var ly = 0.0
+                var px = 0.0
+                var py = 0.0
+                target2.ToLayer(f64.From(x) + 0.5, f64.From(y) + 0.5, &lx, &ly)
+                src2.ToPixel(lx, ly, &px, &py)
+                var r = 0.0
+                var g = 0.0
+                var b = 0.0
+                var a = 0.0
+                SamplePremul(src2.Img(), px, py, &r, &g, &b, &a)
+                const o = outImg2.Offset(x, y)
+                outImg2.Data().Set(values.IntOfU64(o), r)
+                outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                x += 1
+            }
+        }
+    }), 8)
+    return outImg
+}
+
+fn EffectsTimeRegister() void {
+    EffectRegistryAdd(EchoDef())
+    const posterize = NewEffectDef("posterize-time", i18n.Tr("Posterize Time"), i18n.Tr("Time"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("fps", i18n.Tr("Frame Rate"), 12.0).Range(0.1, 999.0).UiRange(1.0, 60.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const fps = numeric.Max(0.1, fx.Num("fps", t))
+        const qt = numeric.Floor(t * fps + 1e-6) / fps
+        if numeric.Abs(qt - t) < 1e-9 return
+        const up = ctx.UpstreamAt(ctx.Layer().CompTime(qt))
+        ctx.Buf().SetImg(Align(up, ctx.Buf()))
+    }), NoEffectMargin())
+    posterize.SetTemporal(true)
+    EffectRegistryAdd(posterize)
+    const displace = NewEffectDef("time-displacement", i18n.Tr("Time Displacement"), i18n.Tr("Time"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(LayerRef("map", i18n.Tr("Time Displacement Layer")))
+        discard g.AddProp(Scalar("max-time", i18n.Tr("Max Displacement Time [sec]"), 1.0).Range(-100.0, 100.0).UiRange(-5.0, 5.0))
+        discard g.AddProp(Scalar("resolution", i18n.Tr("Time Resolution [fps]"), 30.0).Range(1.0, 120.0))
+        discard g.AddProp(Toggle("stretch", i18n.Tr("Stretch Map to Fit"), true))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const mapLayer = ctx.LayerParam(fx, "map")
+        if mapLayer.IsNull() return
+        const map = ctx.OtherLayerInBuffer(mapLayer, true)
+        const maxt = fx.Num("max-time", t)
+        const res = numeric.Max(1.0, fx.Num("resolution", t))
+        const levels = numeric.ClampInt(values.IntOfF64(numeric.Ceil(numeric.Abs(maxt) * 2.0 * res)) + 1, 2, 48)
+        const items = cells.Handles<rasters.FloatImage>()
+        items.Resize(levels, rasters.NoFloatImage())
+        const slices = items.Clone()
+        const cur = ctx.Buf()
+        for i in range(0, levels, 1) {
+            const off = (f64.From(i) / f64.From(levels - 1) - 0.5) * 2.0 * maxt
+            const up = ctx.UpstreamAt(ctx.CompTime() + off)
+            slices.Set(i, Align(up, cur))
+        }
+        const outImg = rasters.NewFloatImage(cur.Img().Width(), cur.Img().Height())
+        var y = 0
+        while y < outImg.Height() {
+            var x = 0
+            while x < outImg.Width() {
+                const v = ChannelValue(map, x, y, 3)
+                const idx = numeric.ClampInt(values.IntOfF64(numeric.Round(values.Single(v * f64.From(levels - 1)))), 0, levels - 1)
+                const o = outImg.Offset(x, y)
+                for c in range(0, 4, 1) {
+                    outImg.Data().Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))), slices.At(idx).Data().At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c)))))
+                }
+                x += 1
+            }
+            y += 1
+        }
+        ctx.Buf().SetImg(outImg.Clone())
+    }), NoEffectMargin())
+    displace.SetTemporal(true)
+    EffectRegistryAdd(displace)
+}
+
+fn EchoDef() EffectDef {
+    const d = NewEffectDef("echo", i18n.Tr("Echo"), i18n.Tr("Time"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("time", i18n.Tr("Echo Time (seconds)"), -0.033).Range(-60.0, 60.0).UiRange(-1.0, 1.0))
+        discard g.AddProp(Scalar("count", i18n.Tr("Number Of Echoes"), 1.0).Range(0.0, 100.0).UiRange(0.0, 20.0))
+        discard g.AddProp(Scalar("start", i18n.Tr("Starting Intensity"), 1.0).Range(0.0, 1.0))
+        discard g.AddProp(Scalar("decay", i18n.Tr("Decay"), 1.0).Range(0.0, 1.0))
+        discard g.AddProp(Choice("operator", i18n.Tr("Echo Operator"), cells.TextsOf([i18n.Tr("Add"), i18n.Tr("Maximum"), i18n.Tr("Minimum"), i18n.Tr("Screen"), i18n.Tr("Composite In Back"), i18n.Tr("Composite In Front"), i18n.Tr("Blend")]), 0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const et = fx.Num("time", t)
+        const n = values.IntOfF64(numeric.Round(fx.Num("count", t)))
+        const start = values.Single(fx.Num("start", t))
+        const decay = values.Single(fx.Num("decay", t))
+        const op = fx.Choice("operator", t)
+        const cur = ctx.Buf()
+        const frames = cells.Handles<rasters.FloatImage>()
+        frames.Add(cur.Img())
+        for k in range(1, n + 1, 1) {
+            const up = ctx.UpstreamAt(ctx.CompTime() + et * f64.From(k))
+            frames.Add(Align(up, cur))
+        }
+        const outImg = rasters.NewFloatImage(cur.Img().Width(), cur.Img().Height())
+        const count = outImg.PixelCount()
+        if op == 0 || op == 1 || op == 2 || op == 3 || op == 6 {
+            var i u64 = 0
+            while i < count {
+                var acc = samples.SinglesOf([0.0, 0.0, 0.0, 0.0])
+                if op == 2 {
+                    acc = samples.SinglesOf([values.Single(3.4028234663852886e38), values.Single(3.4028234663852886e38), values.Single(3.4028234663852886e38), values.Single(3.4028234663852886e38)])
+                }
+                var wsum = 0.0
+                for k in range(0, frames.Size(), 1) {
+                    const w = values.Single(start * values.Single(numeric.Pow(decay, f64.From(k))))
+                    for c in range(0, 4, 1) {
+                        const v = values.Single(frames.At(k).Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * w)
+                        if op == 1 {
+                            acc.Set(c, values.Single(numeric.Max(acc.At(c), v)))
+                        }
+                        if op == 2 {
+                            acc.Set(c, values.Single(numeric.Min(acc.At(c), v)))
+                        }
+                        if op == 3 {
+                            acc.Set(c, values.Single(values.Single(acc.At(c) + v) - values.Single(acc.At(c) * numeric.Clamp(v, 0.0, 1.0))))
+                        }
+                        if op != 1 && op != 2 && op != 3 {
+                            acc.Set(c, values.Single(acc.At(c) + v))
+                        }
+                    }
+                    wsum = values.Single(wsum + w)
+                }
+                for c in range(0, 4, 1) {
+                    var v = acc.At(c)
+                    if op == 6 && wsum > 0.0 {
+                        v = values.Single(v / wsum)
+                    }
+                    if c == 3 {
+                        v = numeric.Clamp(v, 0.0, 1.0)
+                    }
+                    outImg.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), v)
+                }
+                i = values.AddU64(i, 1)
+            }
+        } else {
+            const front = op == 5
+            for step in range(0, frames.Size(), 1) {
+                const k = step if front else frames.Size() - 1 - step
+                const w = values.Single(start * values.Single(numeric.Pow(decay, f64.From(k))))
+                const src = frames.At(k)
+                var i u64 = 0
+                while i < count {
+                    const sa = values.Single(src.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * w)
+                    if sa <= 0.0 {
+                        i = values.AddU64(i, 1)
+                        continue
+                    }
+                    const inv = values.Single(1.0 - sa)
+                    for c in range(0, 3, 1) {
+                        outImg.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(values.Single(src.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * w) + values.Single(outImg.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * inv)))
+                    }
+                    outImg.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(sa + values.Single(outImg.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * inv)))
+                    i = values.AddU64(i, 1)
+                }
+            }
+        }
+        ctx.Buf().SetImg(outImg.Clone())
+    }), NoEffectMargin())
+    d.SetTemporal(true)
+    return d
+}

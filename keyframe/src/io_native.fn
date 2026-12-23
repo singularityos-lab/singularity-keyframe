@@ -1,0 +1,852 @@
+package keyframe
+
+import sinty.cells
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.text as strings
+
+fn NativeFormatMime() String { "application/x-keyframe" }
+
+fn Version() i32 { 1 }
+
+fn WriteNode(b jsondoc.Builder, node PropNode) void {
+    b.BeginObject()
+    const p = node.AsProperty()
+    if !p.IsNull() {
+        b.SetMemberName("prop")
+        b.AddStringValue(p.base.Key())
+        b.SetMemberName("name")
+        b.AddStringValue(p.base.Name())
+        b.SetMemberName("kind")
+        b.AddStringValue(p.Kind().ToId())
+        if p.Kind() == PropKind.Path {
+            b.SetMemberName("path")
+            const found = p.Path()
+            b.AddStringValue((found.Clone() if !found.IsNull() else NewBezPath()).Serialize())
+        } else {
+            if p.Kind() == PropKind.Text {
+                b.SetMemberName("text")
+                const found = p.Text()
+                b.AddValue((found.Clone() if !found.IsNull() else NewTextDocument()).ToJson())
+            } else {
+                b.SetMemberName("value")
+                AddArray(b, p.Value())
+            }
+        }
+        if p.Min() > -numeric.MaxReal() {
+            b.SetMemberName("min")
+            b.AddDoubleValue(p.Min())
+        }
+        if p.Max() < numeric.MaxReal() {
+            b.SetMemberName("max")
+            b.AddDoubleValue(p.Max())
+        }
+        b.SetMemberName("uiMin")
+        b.AddDoubleValue(p.UiMin())
+        b.SetMemberName("uiMax")
+        b.AddDoubleValue(p.UiMax())
+        if p.Choices().Size() > 0 {
+            b.SetMemberName("choices")
+            b.BeginArray()
+            for c in p.Choices().Items() {
+                b.AddStringValue(c)
+            }
+            b.EndArray()
+        }
+        if !p.Animatable() {
+            b.SetMemberName("static")
+            b.AddBooleanValue(true)
+        }
+        if p.Spatial() {
+            b.SetMemberName("spatial")
+            b.AddBooleanValue(true)
+        }
+        if p.Unit() != "" {
+            b.SetMemberName("unit")
+            b.AddStringValue(p.Unit())
+        }
+        if p.Expression() != "" {
+            b.SetMemberName("expression")
+            b.AddStringValue(p.Expression())
+            b.SetMemberName("expressionOn")
+            b.AddBooleanValue(p.ExpressionEnabled())
+        }
+        if p.Keys().Size() > 0 {
+            b.SetMemberName("keys")
+            b.BeginArray()
+            for k in p.Keys().Items() {
+                WriteKey(b, p, k)
+            }
+            b.EndArray()
+        }
+    } else {
+        const g = node.AsPropGroup()
+        b.SetMemberName("group")
+        b.AddStringValue(g.Type())
+        b.SetMemberName("key")
+        b.AddStringValue(g.base.Key())
+        b.SetMemberName("name")
+        b.AddStringValue(g.base.Name())
+        if !g.Enabled() {
+            b.SetMemberName("enabled")
+            b.AddBooleanValue(false)
+        }
+        if g.Attrs().Size() > 0 {
+            b.SetMemberName("attrs")
+            b.BeginObject()
+            const keys = cells.Texts()
+            keys.AddAll(g.Attrs().Keys())
+            keys.Sort(strings.Compare)
+            for k in keys.Items() {
+                b.SetMemberName(k)
+                b.AddStringValue(cells.OrEmpty(g.Attrs().Get(k)))
+            }
+            b.EndObject()
+        }
+        b.SetMemberName("children")
+        b.BeginArray()
+        for c in g.Children().Items() {
+            WriteNode(b, c)
+        }
+        b.EndArray()
+    }
+    b.EndObject()
+}
+
+fn WriteKey(b jsondoc.Builder, p Property, k Keyframe) void {
+    b.BeginObject()
+    b.SetMemberName("t")
+    b.AddDoubleValue(k.Time())
+    if p.Kind() == PropKind.Path {
+        b.SetMemberName("path")
+        const found = k.Path()
+        b.AddStringValue((found.Clone() if !found.IsNull() else NewBezPath()).Serialize())
+    } else {
+        if p.Kind() == PropKind.Text {
+            b.SetMemberName("text")
+            const found = k.Text()
+            b.AddValue((found.Clone() if !found.IsNull() else NewTextDocument()).ToJson())
+        } else {
+            b.SetMemberName("v")
+            AddArray(b, k.Value())
+        }
+    }
+    b.SetMemberName("in")
+    b.AddStringValue(k.InInterp().ToId())
+    b.SetMemberName("out")
+    b.AddStringValue(k.OutInterp().ToId())
+    if k.InInterp() == Interp.Bezier {
+        b.SetMemberName("easeIn")
+        AddArray(b, samples.DoublesOf([k.EaseInX(), k.EaseInY()]))
+    }
+    if k.OutInterp() == Interp.Bezier {
+        b.SetMemberName("easeOut")
+        AddArray(b, samples.DoublesOf([k.EaseOutX(), k.EaseOutY()]))
+    }
+    if k.AutoBezier() {
+        b.SetMemberName("auto")
+        b.AddBooleanValue(true)
+    }
+    if k.Continuous() {
+        b.SetMemberName("continuous")
+        b.AddBooleanValue(true)
+    }
+    if k.Roving() {
+        b.SetMemberName("roving")
+        b.AddBooleanValue(true)
+    }
+    if p.Spatial() {
+        b.SetMemberName("spatialAuto")
+        b.AddBooleanValue(k.SpatialAuto())
+        if !k.SpatialAuto() {
+            b.SetMemberName("tin")
+            AddArray(b, k.TangentIn())
+            b.SetMemberName("tout")
+            AddArray(b, k.TangentOut())
+        }
+    }
+    b.EndObject()
+}
+
+fn ReadNode(o jsondoc.Object) PropNode {
+    if o.HasMember("prop") {
+        const kind = PropKindFromId(.Some(JsonUtilStr(o, "kind", "")))
+        var p = NoProperty()
+        if kind == PropKind.Path {
+            p = NewPropertyWithPath(JsonUtilStr(o, "prop", ""), JsonUtilStr(o, "name", ""), BezPathParse(JsonUtilStr(o, "path", "c")))
+        } else {
+            if kind == PropKind.Text {
+                p = NewPropertyWithText(JsonUtilStr(o, "prop", ""), JsonUtilStr(o, "name", ""), TextDocumentFromJson(o.GetObjectMember("text")) if o.HasMember("text") else NewTextDocument())
+            } else {
+                p = NewProperty(JsonUtilStr(o, "prop", ""), JsonUtilStr(o, "name", ""), kind, Array(o, "value", samples.DoublesOf([0.0])))
+            }
+        }
+        p.SetMin(JsonUtilNum(o, "min", -numeric.MaxReal()))
+        p.SetMax(JsonUtilNum(o, "max", numeric.MaxReal()))
+        p.SetUiMin(JsonUtilNum(o, "uiMin", -1000.0))
+        p.SetUiMax(JsonUtilNum(o, "uiMax", 1000.0))
+        if o.HasMember("choices") {
+            var c = cells.Texts()
+            for e in o.GetArrayMember("choices").GetElements().Items() {
+                c.Add(cells.OrEmpty(e.GetString()))
+            }
+            p.SetChoices(c.Copy())
+        }
+        p.SetAnimatable(!BoolOf(o, "static", false))
+        p.SetSpatial(BoolOf(o, "spatial", false))
+        p.SetUnit(JsonUtilStr(o, "unit", ""))
+        p.SetExpression(JsonUtilStr(o, "expression", ""))
+        p.SetExpressionEnabled(BoolOf(o, "expressionOn", true))
+        if o.HasMember("keys") {
+            for e in o.GetArrayMember("keys").GetElements().Items() {
+                p.Keys().Add(ReadKey(p, e.GetObject()))
+            }
+            p.SortKeys()
+        }
+        return p.base.Clone()
+    }
+    const g = NewPropGroup(JsonUtilStr(o, "group", "group"), JsonUtilStr(o, "key", ""), JsonUtilStr(o, "name", ""))
+    g.SetEnabled(BoolOf(o, "enabled", true))
+    if o.HasMember("attrs") {
+        const a = o.GetObjectMember("attrs")
+        for m in a.GetMembers().Items() {
+            g.Attrs().Set(strings.Copy(m), a.GetStringMember(m))
+        }
+    }
+    if o.HasMember("children") {
+        for e in o.GetArrayMember("children").GetElements().Items() {
+            discard g.AddNode(ReadNode(e.GetObject()))
+        }
+    }
+    return g.base.Clone()
+}
+
+fn ReadKey(p Property, o jsondoc.Object) Keyframe {
+    const k = NewKeyframe(JsonUtilNum(o, "t", 0.0))
+    if p.Kind() == PropKind.Path {
+        k.SetPath(BezPathParse(JsonUtilStr(o, "path", "c")))
+    } else {
+        if p.Kind() == PropKind.Text {
+            k.SetText(TextDocumentFromJson(o.GetObjectMember("text")) if o.HasMember("text") else NewTextDocument())
+        } else {
+            k.SetValue(Array(o, "v", p.Value()))
+        }
+    }
+    k.SetInInterp(InterpFromId(.Some(JsonUtilStr(o, "in", ""))))
+    k.SetOutInterp(InterpFromId(.Some(JsonUtilStr(o, "out", ""))))
+    const ei = Array(o, "easeIn", samples.DoublesOf([2.0 / 3.0, 1.0]))
+    const eo = Array(o, "easeOut", samples.DoublesOf([1.0 / 3.0, 0.0]))
+    k.SetEaseInX(ei.At(0))
+    k.SetEaseInY(ei.At(1))
+    k.SetEaseOutX(eo.At(0))
+    k.SetEaseOutY(eo.At(1))
+    k.SetAutoBezier(BoolOf(o, "auto", false))
+    k.SetContinuous(BoolOf(o, "continuous", false))
+    k.SetRoving(BoolOf(o, "roving", false))
+    k.SetSpatialAuto(BoolOf(o, "spatialAuto", true))
+    k.SetTangentIn(Array(o, "tin", samples.NewDoubles(0)))
+    k.SetTangentOut(Array(o, "tout", samples.NewDoubles(0)))
+    return k
+}
+
+fn WriteLayer(b jsondoc.Builder, l KeyframeLayer) void {
+    b.BeginObject()
+    b.SetMemberName("id")
+    b.AddStringValue(l.IdValue())
+    b.SetMemberName("name")
+    b.AddStringValue(l.Name())
+    b.SetMemberName("kind")
+    b.AddStringValue(l.Kind().ToId())
+    if l.SourceId() != "" {
+        b.SetMemberName("source")
+        b.AddStringValue(l.SourceId())
+    }
+    b.SetMemberName("label")
+    b.AddIntValue(i64.From(l.Label()))
+    b.SetMemberName("video")
+    b.AddBooleanValue(l.Video())
+    b.SetMemberName("audio")
+    b.AddBooleanValue(l.Audio())
+    b.SetMemberName("solo")
+    b.AddBooleanValue(l.Solo())
+    b.SetMemberName("locked")
+    b.AddBooleanValue(l.Locked())
+    b.SetMemberName("shy")
+    b.AddBooleanValue(l.Shy())
+    b.SetMemberName("motionBlur")
+    b.AddBooleanValue(l.MotionBlur())
+    b.SetMemberName("threeD")
+    b.AddBooleanValue(l.ThreeD())
+    b.SetMemberName("adjustment")
+    b.AddBooleanValue(l.Adjustment())
+    b.SetMemberName("collapse")
+    b.AddBooleanValue(l.Collapse())
+    b.SetMemberName("guide")
+    b.AddBooleanValue(l.Guide())
+    b.SetMemberName("frameBlend")
+    b.AddBooleanValue(l.FrameBlend())
+    b.SetMemberName("parent")
+    b.AddStringValue(l.ParentId())
+    b.SetMemberName("in")
+    b.AddDoubleValue(l.InPoint())
+    b.SetMemberName("out")
+    b.AddDoubleValue(l.OutPoint())
+    b.SetMemberName("start")
+    b.AddDoubleValue(l.StartTime())
+    b.SetMemberName("stretch")
+    b.AddDoubleValue(l.Stretch())
+    b.SetMemberName("blend")
+    b.AddStringValue(l.Blend().Key())
+    b.SetMemberName("matte")
+    b.AddStringValue(l.MatteId())
+    b.SetMemberName("matteMode")
+    b.AddStringValue(l.MatteMode().ToId())
+    b.SetMemberName("preserveTransparency")
+    b.AddBooleanValue(l.PreserveTransparency())
+    b.SetMemberName("autoOrient")
+    b.AddStringValue(l.AutoOrient().ToId())
+    b.SetMemberName("solidColor")
+    AddArray(b, l.SolidColor())
+    b.SetMemberName("width")
+    b.AddIntValue(i64.From(l.SolidWidth()))
+    b.SetMemberName("height")
+    b.AddIntValue(i64.From(l.SolidHeight()))
+    b.SetMemberName("timeRemap")
+    b.AddBooleanValue(l.TimeRemap())
+    if l.Comment() != "" {
+        b.SetMemberName("comment")
+        b.AddStringValue(l.Comment())
+    }
+    b.SetMemberName("props")
+    WriteNode(b, l.Root().base)
+    b.EndObject()
+}
+
+fn ReadLayer(o jsondoc.Object) KeyframeLayer {
+    const l = NewKeyframeLayer(LayerKindFromId(.Some(JsonUtilStr(o, "kind", ""))), JsonUtilStr(o, "name", ""))
+    l.SetIdValue(JsonUtilStr(o, "id", l.IdValue()))
+    l.SetSourceId(JsonUtilStr(o, "source", ""))
+    l.SetLabel(values.IntOfF64(JsonUtilNum(o, "label", 0.0)))
+    l.SetVideo(BoolOf(o, "video", true))
+    l.SetAudio(BoolOf(o, "audio", true))
+    l.SetSolo(BoolOf(o, "solo", false))
+    l.SetLocked(BoolOf(o, "locked", false))
+    l.SetShy(BoolOf(o, "shy", false))
+    l.SetMotionBlur(BoolOf(o, "motionBlur", false))
+    l.SetThreeD(BoolOf(o, "threeD", false))
+    l.SetAdjustment(BoolOf(o, "adjustment", false))
+    l.SetCollapse(BoolOf(o, "collapse", false))
+    l.SetGuide(BoolOf(o, "guide", false))
+    l.SetFrameBlend(BoolOf(o, "frameBlend", false))
+    l.SetParentId(JsonUtilStr(o, "parent", ""))
+    l.SetInPoint(JsonUtilNum(o, "in", 0.0))
+    l.SetOutPoint(JsonUtilNum(o, "out", 10.0))
+    l.SetStartTime(JsonUtilNum(o, "start", 0.0))
+    l.SetStretch(JsonUtilNum(o, "stretch", 1.0))
+    l.SetBlend(rasters.BlendModeFromKey(JsonUtilStr(o, "blend", "normal")))
+    l.SetMatteId(JsonUtilStr(o, "matte", ""))
+    l.SetMatteMode(MatteModeFromId(.Some(JsonUtilStr(o, "matteMode", ""))))
+    l.SetPreserveTransparency(BoolOf(o, "preserveTransparency", false))
+    l.SetAutoOrient(AutoOrientFromId(.Some(JsonUtilStr(o, "autoOrient", ""))))
+    l.SetSolidColor(Array(o, "solidColor", l.SolidColor()))
+    l.SetSolidWidth(values.IntOfF64(JsonUtilNum(o, "width", 1920.0)))
+    l.SetSolidHeight(values.IntOfF64(JsonUtilNum(o, "height", 1080.0)))
+    l.SetTimeRemap(BoolOf(o, "timeRemap", false))
+    l.SetComment(JsonUtilStr(o, "comment", ""))
+    if o.HasMember("props") {
+        const root = ReadNode(o.GetObjectMember("props")).AsPropGroup()
+        if !root.IsNull() {
+            l.SetRoot(root.Clone())
+            root.SetLayer(l.Clone())
+        }
+    }
+    return l
+}
+
+fn WriteComp(b jsondoc.Builder, c Composition) void {
+    b.SetMemberName("width")
+    b.AddIntValue(i64.From(c.Width()))
+    b.SetMemberName("height")
+    b.AddIntValue(i64.From(c.Height()))
+    b.SetMemberName("pixelAspect")
+    b.AddDoubleValue(c.PixelAspect())
+    b.SetMemberName("fps")
+    b.AddDoubleValue(c.Fps())
+    b.SetMemberName("duration")
+    b.AddDoubleValue(c.Duration())
+    b.SetMemberName("startTimecode")
+    b.AddDoubleValue(c.StartTimecode())
+    b.SetMemberName("background")
+    AddArray(b, c.Background())
+    b.SetMemberName("workStart")
+    b.AddDoubleValue(c.WorkStart())
+    b.SetMemberName("workEnd")
+    b.AddDoubleValue(c.WorkEnd())
+    b.SetMemberName("shutterAngle")
+    b.AddDoubleValue(c.ShutterAngle())
+    b.SetMemberName("shutterPhase")
+    b.AddDoubleValue(c.ShutterPhase())
+    b.SetMemberName("motionBlurSamples")
+    b.AddIntValue(i64.From(c.MotionBlurSamples()))
+    b.SetMemberName("motionBlurEnabled")
+    b.AddBooleanValue(c.MotionBlurEnabled())
+    b.SetMemberName("hideShy")
+    b.AddBooleanValue(c.HideShy())
+    b.SetMemberName("frameBlending")
+    b.AddBooleanValue(c.FrameBlending())
+    b.SetMemberName("markers")
+    b.BeginArray()
+    for m in c.Markers().Items() {
+        b.BeginObject()
+        b.SetMemberName("t")
+        b.AddDoubleValue(m.Time())
+        b.SetMemberName("d")
+        b.AddDoubleValue(m.Duration())
+        b.SetMemberName("comment")
+        b.AddStringValue(m.Comment())
+        b.EndObject()
+    }
+    b.EndArray()
+    b.SetMemberName("essential")
+    b.BeginArray()
+    for e in c.Essential().Items() {
+        b.BeginObject()
+        b.SetMemberName("layer")
+        b.AddStringValue(e.LayerId())
+        b.SetMemberName("path")
+        b.AddStringValue(e.Path())
+        b.SetMemberName("label")
+        b.AddStringValue(e.Label())
+        b.EndObject()
+    }
+    b.EndArray()
+    b.SetMemberName("layers")
+    b.BeginArray()
+    for l in c.Layers().Items() {
+        WriteLayer(b, l)
+    }
+    b.EndArray()
+}
+
+fn ReadComp(c Composition, o jsondoc.Object) void {
+    c.SetWidth(values.IntOfF64(JsonUtilNum(o, "width", 1920.0)))
+    c.SetHeight(values.IntOfF64(JsonUtilNum(o, "height", 1080.0)))
+    c.SetPixelAspect(JsonUtilNum(o, "pixelAspect", 1.0))
+    c.SetFps(JsonUtilNum(o, "fps", 30.0))
+    c.SetDuration(JsonUtilNum(o, "duration", 10.0))
+    c.SetStartTimecode(JsonUtilNum(o, "startTimecode", 0.0))
+    c.SetBackground(Array(o, "background", c.Background()))
+    c.SetWorkStart(JsonUtilNum(o, "workStart", 0.0))
+    c.SetWorkEnd(JsonUtilNum(o, "workEnd", -1.0))
+    c.SetShutterAngle(JsonUtilNum(o, "shutterAngle", 180.0))
+    c.SetShutterPhase(JsonUtilNum(o, "shutterPhase", -90.0))
+    c.SetMotionBlurSamples(values.IntOfF64(JsonUtilNum(o, "motionBlurSamples", 16.0)))
+    c.SetMotionBlurEnabled(BoolOf(o, "motionBlurEnabled", true))
+    c.SetHideShy(BoolOf(o, "hideShy", false))
+    c.SetFrameBlending(BoolOf(o, "frameBlending", false))
+    if o.HasMember("markers") {
+        for e in o.GetArrayMember("markers").GetElements().Items() {
+            const mo = e.GetObject()
+            c.Markers().Add(NewMarker(JsonUtilNum(mo, "t", 0.0), JsonUtilStr(mo, "comment", ""), JsonUtilNum(mo, "d", 0.0)))
+        }
+    }
+    if o.HasMember("essential") {
+        for e in o.GetArrayMember("essential").GetElements().Items() {
+            const eo = e.GetObject()
+            c.Essential().Add(NewEssentialProperty(JsonUtilStr(eo, "layer", ""), JsonUtilStr(eo, "path", ""), JsonUtilStr(eo, "label", "")))
+        }
+    }
+    if o.HasMember("layers") {
+        for e in o.GetArrayMember("layers").GetElements().Items() {
+            const l = ReadLayer(e.GetObject())
+            l.SetComp(c.Clone())
+            c.Layers().Add(l.Clone())
+        }
+    }
+}
+
+fn ProjectToJson(p Project) jsondoc.Node {
+    const b = jsondoc.NewBuilder()
+    b.BeginObject()
+    b.SetMemberName("format")
+    b.AddStringValue("keyframe")
+    b.SetMemberName("version")
+    b.AddIntValue(i64.From(Version()))
+    b.SetMemberName("bitDepth")
+    b.AddIntValue(i64.From(p.BitDepth()))
+    b.SetMemberName("workingSpace")
+    b.AddStringValue(p.WorkingSpace())
+    b.SetMemberName("displaySpace")
+    b.AddStringValue(p.DisplaySpace())
+    b.SetMemberName("ocioConfig")
+    b.AddStringValue(p.OcioConfig())
+    b.SetMemberName("linearBlending")
+    b.AddBooleanValue(p.LinearBlending())
+    b.SetMemberName("items")
+    b.BeginArray()
+    for item in p.Items().Items() {
+        b.BeginObject()
+        b.SetMemberName("type")
+        b.AddStringValue(item.KindId())
+        b.SetMemberName("id")
+        b.AddStringValue(item.IdValue())
+        b.SetMemberName("name")
+        b.AddStringValue(item.Name())
+        b.SetMemberName("folder")
+        b.AddStringValue(item.FolderId())
+        b.SetMemberName("label")
+        b.AddIntValue(i64.From(item.Label()))
+        if item.Comment() != "" {
+            b.SetMemberName("comment")
+            b.AddStringValue(item.Comment())
+        }
+        const f = item.AsFootage()
+        if !f.IsNull() {
+            WriteFootage(b, p, f)
+        }
+        const c = item.AsComposition()
+        if !c.IsNull() {
+            WriteComp(b, c)
+        }
+        const d = item.AsFolder()
+        if !d.IsNull() {
+            b.SetMemberName("expanded")
+            b.AddBooleanValue(d.Expanded())
+        }
+        b.EndObject()
+    }
+    b.EndArray()
+    b.SetMemberName("compositions")
+    b.BeginArray()
+    for c in p.Compositions().Items() {
+        b.BeginObject()
+        b.SetMemberName("id")
+        b.AddStringValue(c.base.IdValue())
+        b.SetMemberName("name")
+        b.AddStringValue(c.base.Name())
+        b.SetMemberName("width")
+        b.AddIntValue(i64.From(c.Width()))
+        b.SetMemberName("height")
+        b.AddIntValue(i64.From(c.Height()))
+        b.SetMemberName("fps")
+        b.AddDoubleValue(c.Fps())
+        b.SetMemberName("duration")
+        b.AddDoubleValue(c.Duration())
+        b.SetMemberName("essential")
+        b.BeginArray()
+        for e in c.Essential().Items() {
+            b.BeginObject()
+            b.SetMemberName("layer")
+            b.AddStringValue(e.LayerId())
+            b.SetMemberName("path")
+            b.AddStringValue(e.Path())
+            b.SetMemberName("label")
+            b.AddStringValue(e.Label())
+            b.EndObject()
+        }
+        b.EndArray()
+        b.EndObject()
+    }
+    b.EndArray()
+    b.SetMemberName("renderQueue")
+    b.BeginArray()
+    for r in p.RenderQueue().Items() {
+        b.BeginObject()
+        b.SetMemberName("id")
+        b.AddStringValue(r.IdValue())
+        b.SetMemberName("comp")
+        b.AddStringValue(r.CompId())
+        b.SetMemberName("status")
+        b.AddStringValue(r.Status().ToId())
+        b.SetMemberName("start")
+        b.AddDoubleValue(r.Start())
+        b.SetMemberName("end")
+        b.AddDoubleValue(r.End())
+        b.SetMemberName("resolution")
+        b.AddIntValue(i64.From(r.Resolution()))
+        b.SetMemberName("motionBlur")
+        b.AddBooleanValue(r.MotionBlur())
+        b.SetMemberName("outputs")
+        b.BeginArray()
+        for om in r.Outputs().Items() {
+            WriteOutput(b, om)
+        }
+        b.EndArray()
+        b.EndObject()
+    }
+    b.EndArray()
+    b.EndObject()
+    return b.GetRoot()
+}
+
+fn WriteOutput(b jsondoc.Builder, om OutputModule) void {
+    b.BeginObject()
+    b.SetMemberName("format")
+    b.AddStringValue(om.Format())
+    b.SetMemberName("path")
+    b.AddStringValue(om.Path())
+    b.SetMemberName("alpha")
+    b.AddBooleanValue(om.Alpha())
+    b.SetMemberName("bitDepth")
+    b.AddIntValue(i64.From(om.BitDepth()))
+    b.SetMemberName("quality")
+    b.AddIntValue(i64.From(om.Quality()))
+    b.SetMemberName("bitrate")
+    b.AddIntValue(i64.From(om.BitrateKbps()))
+    b.SetMemberName("audio")
+    b.AddBooleanValue(om.IncludeAudio())
+    b.SetMemberName("audioFormat")
+    b.AddStringValue(om.AudioFormat())
+    b.SetMemberName("width")
+    b.AddIntValue(i64.From(om.Width()))
+    b.SetMemberName("height")
+    b.AddIntValue(i64.From(om.Height()))
+    b.SetMemberName("colorSpace")
+    b.AddStringValue(om.ColorSpace())
+    b.EndObject()
+}
+
+fn ReadOutput(o jsondoc.Object) OutputModule {
+    const om = NewOutputModule()
+    om.SetFormat(JsonUtilStr(o, "format", om.Format()))
+    om.SetPath(JsonUtilStr(o, "path", ""))
+    om.SetAlpha(BoolOf(o, "alpha", false))
+    om.SetBitDepth(values.IntOfF64(JsonUtilNum(o, "bitDepth", 8.0)))
+    om.SetQuality(values.IntOfF64(JsonUtilNum(o, "quality", 85.0)))
+    om.SetBitrateKbps(values.IntOfF64(JsonUtilNum(o, "bitrate", 0.0)))
+    om.SetIncludeAudio(BoolOf(o, "audio", true))
+    om.SetAudioFormat(JsonUtilStr(o, "audioFormat", ""))
+    om.SetWidth(values.IntOfF64(JsonUtilNum(o, "width", 0.0)))
+    om.SetHeight(values.IntOfF64(JsonUtilNum(o, "height", 0.0)))
+    om.SetColorSpace(JsonUtilStr(o, "colorSpace", ""))
+    return om
+}
+
+fn WriteFootage(b jsondoc.Builder, p Project, f Footage) void {
+    b.SetMemberName("path")
+    b.AddStringValue(RelativePath(p, f.Path()))
+    b.SetMemberName("kind")
+    b.AddStringValue(f.Kind().ToId())
+    b.SetMemberName("width")
+    b.AddIntValue(i64.From(f.Width()))
+    b.SetMemberName("height")
+    b.AddIntValue(i64.From(f.Height()))
+    b.SetMemberName("fps")
+    b.AddDoubleValue(f.Fps())
+    b.SetMemberName("duration")
+    b.AddDoubleValue(f.Duration())
+    b.SetMemberName("hasVideo")
+    b.AddBooleanValue(f.HasVideo())
+    b.SetMemberName("hasAudio")
+    b.AddBooleanValue(f.HasAudio())
+    b.SetMemberName("hasAlpha")
+    b.AddBooleanValue(f.HasAlpha())
+    b.SetMemberName("premultiplied")
+    b.AddBooleanValue(f.Premultiplied())
+    b.SetMemberName("colorSpace")
+    b.AddStringValue(f.ColorSpace())
+    b.SetMemberName("proxy")
+    b.AddStringValue(RelativePath(p, f.ProxyPath()))
+    b.SetMemberName("useProxy")
+    b.AddBooleanValue(f.UseProxy())
+    b.SetMemberName("seqFirst")
+    b.AddIntValue(i64.From(f.SeqFirst()))
+    b.SetMemberName("seqLast")
+    b.AddIntValue(i64.From(f.SeqLast()))
+    b.SetMemberName("seqDigits")
+    b.AddIntValue(i64.From(f.SeqDigits()))
+    b.SetMemberName("seqPrefix")
+    b.AddStringValue(RelativePath(p, f.SeqPrefix()))
+    b.SetMemberName("seqSuffix")
+    b.AddStringValue(f.SeqSuffix())
+    b.SetMemberName("loop")
+    b.AddIntValue(i64.From(f.Loop()))
+    b.SetMemberName("fpsOverride")
+    b.AddDoubleValue(f.FpsOverride())
+}
+
+fn RelativePath(p Project, path String) String {
+    if path == "" || p.BaseDir() == "" || !strings.StartsWith(path, "/") return strings.Copy(path)
+    const folder = platform.FileForPath(p.BaseDir()).GetPath() else { return strings.Copy(path) }
+    const whole = platform.FileForPath(path).GetPath() else { return strings.Copy(path) }
+    const prefix = folder if strings.EndsWith(folder, "/") else folder + "/"
+    if !strings.StartsWith(whole, prefix) { return strings.Copy(path) }
+    return cells.Substring(whole, cells.Length(prefix), -1)
+}
+
+fn ReadFootage(p Project, o jsondoc.Object) Footage {
+    const f = NewFootage(p.ResolvePath(JsonUtilStr(o, "path", "")), FootageKindFromId(.Some(JsonUtilStr(o, "kind", ""))))
+    f.SetWidth(values.IntOfF64(JsonUtilNum(o, "width", 0.0)))
+    f.SetHeight(values.IntOfF64(JsonUtilNum(o, "height", 0.0)))
+    f.SetFps(JsonUtilNum(o, "fps", 0.0))
+    f.SetDuration(JsonUtilNum(o, "duration", 0.0))
+    f.SetHasVideo(BoolOf(o, "hasVideo", true))
+    f.SetHasAudio(BoolOf(o, "hasAudio", false))
+    f.SetHasAlpha(BoolOf(o, "hasAlpha", false))
+    f.SetPremultiplied(BoolOf(o, "premultiplied", false))
+    f.SetColorSpace(JsonUtilStr(o, "colorSpace", "srgb"))
+    f.SetProxyPath(p.ResolvePath(JsonUtilStr(o, "proxy", "")))
+    f.SetUseProxy(BoolOf(o, "useProxy", false))
+    f.SetSeqFirst(values.IntOfF64(JsonUtilNum(o, "seqFirst", 0.0)))
+    f.SetSeqLast(values.IntOfF64(JsonUtilNum(o, "seqLast", 0.0)))
+    f.SetSeqDigits(values.IntOfF64(JsonUtilNum(o, "seqDigits", 4.0)))
+    f.SetSeqPrefix(p.ResolvePath(JsonUtilStr(o, "seqPrefix", "")))
+    f.SetSeqSuffix(JsonUtilStr(o, "seqSuffix", ""))
+    f.SetLoop(values.IntOfF64(JsonUtilNum(o, "loop", 1.0)))
+    f.SetFpsOverride(JsonUtilNum(o, "fpsOverride", 0.0))
+    return f
+}
+
+fn ProjectFromJson(root jsondoc.Node, baseDir String) Result<Project, values.Fault> {
+    if root.GetNodeType() != jsondoc.NodeType.Object {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", "Not a Keyframe project"))
+    }
+    const o = root.GetObject()
+    if JsonUtilStr(o, "format", "") != "keyframe" {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", "Not a Keyframe project"))
+    }
+    if values.IntOfF64(JsonUtilNum(o, "version", 1.0)) > Version() {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.VERSION", "This project was saved by a newer version of Keyframe"))
+    }
+    const p = NewProject()
+    p.SetBaseDir(strings.Copy(baseDir))
+    p.SetBitDepth(values.IntOfF64(JsonUtilNum(o, "bitDepth", 32.0)))
+    p.SetWorkingSpace(JsonUtilStr(o, "workingSpace", "linear-srgb"))
+    p.SetDisplaySpace(JsonUtilStr(o, "displaySpace", "srgb"))
+    p.SetOcioConfig(JsonUtilStr(o, "ocioConfig", ""))
+    p.SetLinearBlending(BoolOf(o, "linearBlending", true))
+    if o.HasMember("items") {
+        for e in o.GetArrayMember("items").GetElements().Items() {
+            const io = e.GetObject()
+            var item = NoKeyframeItem()
+            const subject = JsonUtilStr(io, "type", "")
+            if subject == "folder" {
+                const d = NewFolder(JsonUtilStr(io, "name", ""))
+                d.SetExpanded(BoolOf(io, "expanded", true))
+                item = d.base.Clone()
+            }
+            if subject == "footage" {
+                item = ReadFootage(p, io).base.Clone()
+            }
+            if subject != "folder" && subject != "footage" {
+                const c = NewComposition(JsonUtilStr(io, "name", ""), 1920, 1080, 30.0, 10.0)
+                c.SetProject(p.Clone())
+                ReadComp(c, io)
+                item = c.base.Clone()
+            }
+            item.SetIdValue(JsonUtilStr(io, "id", item.IdValue()))
+            item.SetName(JsonUtilStr(io, "name", item.Name()))
+            item.SetFolderId(JsonUtilStr(io, "folder", ""))
+            item.SetLabel(values.IntOfF64(JsonUtilNum(io, "label", 0.0)))
+            item.SetComment(JsonUtilStr(io, "comment", ""))
+            p.Items().Add(item.Clone())
+        }
+    }
+    if o.HasMember("renderQueue") {
+        for e in o.GetArrayMember("renderQueue").GetElements().Items() {
+            const ro = e.GetObject()
+            const r = NewRenderItem(JsonUtilStr(ro, "comp", ""))
+            r.SetIdValue(JsonUtilStr(ro, "id", r.IdValue()))
+            r.SetStatus(RenderStatusFromId(.Some(JsonUtilStr(ro, "status", ""))))
+            if r.Status() == RenderStatus.Rendering {
+                r.SetStatus(RenderStatus.Queued)
+            }
+            r.SetStart(JsonUtilNum(ro, "start", 0.0))
+            r.SetEnd(JsonUtilNum(ro, "end", -1.0))
+            r.SetResolution(values.IntOfF64(JsonUtilNum(ro, "resolution", 1.0)))
+            r.SetMotionBlur(BoolOf(ro, "motionBlur", true))
+            if ro.HasMember("outputs") {
+                for oe in ro.GetArrayMember("outputs").GetElements().Items() {
+                    r.Outputs().Add(ReadOutput(oe.GetObject()))
+                }
+            }
+            p.RenderQueue().Add(r.Clone())
+        }
+    }
+    p.SetModified(false)
+    return .Ok(p)
+}
+
+fn SaveBytes(p Project) Result<values.Octets, values.Fault> {
+    const zip = NewKeyframeZipWriter()
+    const done = zip.AddText("mimetype", NativeFormatMime(), false) else fault { return .Err(fault) }
+    discard done
+    const done2 = zip.AddText("project.json", ToString(ProjectToJson(p), true), true) else fault { return .Err(fault) }
+    discard done2
+    return .Ok(zip.Finish())
+}
+
+fn NativeFormatSave(p Project, path String) Result<bool, values.Fault> {
+    const oldBase = p.BaseDir()
+    p.SetBaseDir(values.DirectoryName(path))
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = SaveBytes(p) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const done = values.WriteFile(path, got) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            p.SetBaseDir(strings.Copy(oldBase))
+            return .Err(e.Clone())
+        }
+        None: {}
+    }
+    p.SetPath(strings.Copy(path))
+    p.SetModified(false)
+    .Ok(true)
+}
+
+fn LoadBytes(data values.Octets, baseDir String) Result<Project, values.Fault> {
+    const got = NewKeyframeZipReader(data) else fault { return .Err(fault) }
+    const zip = got.Clone()
+    const got2 = zip.ReadText("project.json") else fault { return .Err(fault) }
+    const text = cells.CopyOption(got2)
+    if text.IsNone() {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", "The file has no project.json"))
+    }
+    const got3 = JsonUtilParse(cells.OrEmpty(text)) else fault { return .Err(fault) }
+    const got4 = ProjectFromJson(got3, baseDir) else fault { return .Err(fault) }
+    return .Ok(got4.Clone())
+}
+
+fn NativeFormatLoad(path String) Result<Project, values.Fault> {
+    var data = values.NoOctets()
+    const got = values.ReadFile(path) else fault { return .Err(fault) }
+    data = got.Clone()
+    var p = NoProject()
+    if data.Size() > 0 && i32.From(data.At(0)) == 123 {
+        const sb = cells.NewWriter()
+        sb.Append(cells.Substring(data.Text(), 0, data.Size()))
+        const got2 = JsonUtilParse(sb.Text()) else fault { return .Err(fault) }
+        const got3 = ProjectFromJson(got2, values.DirectoryName(path)) else fault { return .Err(fault) }
+        p = got3.Clone()
+    } else {
+        const got2 = LoadBytes(data, values.DirectoryName(path)) else fault { return .Err(fault) }
+        p = got2.Clone()
+    }
+    p.SetPath(strings.Copy(path))
+    p.SetModified(false)
+    return .Ok(p)
+}
+
+fn Snapshot(p Project) String {
+    return ToString(ProjectToJson(p), false)
+}
+
+fn Restore(snapshot String, baseDir String) Result<Project, values.Fault> {
+    const got = JsonUtilParse(snapshot) else fault { return .Err(fault) }
+    const got2 = ProjectFromJson(got, baseDir) else fault { return .Err(fault) }
+    return .Ok(got2.Clone())
+}

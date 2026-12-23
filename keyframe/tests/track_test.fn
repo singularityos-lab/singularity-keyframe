@@ -1,0 +1,587 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.platform
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.format
+import std.text as strings
+
+@threadlocal
+var dirKept String = ""
+
+fn Dir() String { dirKept.With(fn(value String) String { strings.Copy(value) }) }
+
+fn SetDir(fresh String) void {
+    dirKept.Edit(fn(&value String) void capture(fresh) { value = strings.Copy(fresh) })
+}
+
+fn Texture(p Project, name String, w i32, h i32, seed u32) Footage {
+    const img = rasters.NewFloatImageFilled(w, h, 0.18000000715255737, 0.18000000715255737, 0.18000000715255737, 1.0)
+    const rng = platform.NewRandWithSeed(seed)
+    for i in range(0, w * h / 180, 1) {
+        const x0 = rng.IntRange(0, w)
+        const y0 = rng.IntRange(0, h)
+        const rw = rng.IntRange(3, 14)
+        const rh = rng.IntRange(3, 14)
+        const v = values.Single(rng.DoubleRange(0.0, 1.0))
+        const c = values.Single(rng.DoubleRange(0.0, 1.0))
+        var y = y0
+        while y < numeric.MinInt(h, y0 + rh) {
+            var x = x0
+            while x < numeric.MinInt(w, x0 + rw) {
+                img.SetPixel(x, y, v, values.Single(v * c), values.Single(1.0 - v), 1.0)
+                x += 1
+            }
+            y += 1
+        }
+    }
+    const path = values.JoinPath([Dir(), name + ".png"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = SavePng(img, path, 8, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "texture " + e.Message)
+        }
+        None: {}
+    }
+    const f = NewFootage(path, FootageKind.Image)
+    f.SetWidth(w)
+    f.SetHeight(h)
+    p.AddItem(f.base)
+    return f
+}
+
+fn SourcePrecomp(p Project, inner Composition, w i32, h i32, fps f64, dur f64) KeyframeLayer {
+    const outer = NewComposition("Outer " + inner.base.Name(), w, h, fps, dur)
+    p.AddItem(outer.base)
+    const pre = PrecompLayer(outer, inner)
+    pre.Transform().Prop("position").SetValue(samples.DoublesOf([f64.From(w) / 2.0, f64.From(h) / 2.0, 0.0]))
+    outer.AddLayer(pre, 0)
+    return pre
+}
+
+fn TestCoreEstimators() void {
+    var src = samples.NewDoubles(0)
+    var dst = samples.NewDoubles(0)
+    const truth = rasters.ComposeSimilarity(12.0, -7.0, 1.15, 0.3)
+    const rng = platform.NewRandWithSeed(3)
+    for i in range(0, 40, 1) {
+        const x = rng.DoubleRange(0.0, 300.0)
+        const y = rng.DoubleRange(0.0, 200.0)
+        var u = 0.0
+        var v = 0.0
+        rasters.TrackingApply(truth, x, y, &u, &v)
+        if i % 8 == 0 {
+            u = u + 40.0
+            v = v - 30.0
+        }
+        src.Add(x)
+        src.Add(y)
+        dst.Add(u)
+        dst.Add(v)
+    }
+    var inl = cells.NullList<bool>()
+    const est = rasters.Ransac(rasters.MotionModel.Similarity, src, dst, 1.0, 200, &inl, 7)
+    var tx = 0.0
+    var ty = 0.0
+    var s = 0.0
+    var a = 0.0
+    rasters.DecomposeSimilarity(est, &tx, &ty, &s, &a)
+    Check(Near(tx, 12.0, 1e-6) && Near(s, 1.15, 1e-9) && Near(a, 0.3, 1e-9), "ransac similarity rejects outliers")
+    const q = samples.DoublesOf([0.0, 0.0, 100.0, 0.0, 100.0, 100.0, 0.0, 100.0])
+    const r = samples.DoublesOf([10.0, 5.0, 120.0, 20.0, 110.0, 130.0, -5.0, 90.0])
+    const h = rasters.Fit(rasters.MotionModel.Homography, q, r, cells.NullList<i32>())
+    var hx = 0.0
+    var hy = 0.0
+    rasters.TrackingApply(h, 100.0, 100.0, &hx, &hy)
+    Check(Near(hx, 110.0, 1e-6) && Near(hy, 130.0, 1e-6), "homography from four points")
+    const sm = rasters.Smooth(samples.DoublesOf([0.0, 10.0, 0.0, 10.0, 0.0, 10.0, 0.0]), 2.0)
+    Check(sm.At(3) > 3.0 && sm.At(3) < 7.0, "trajectory smoothing")
+}
+
+fn TestPointTracker() void {
+    const p = NewProject()
+    const tex = Texture(p, "pt", 480, 360, 11)
+    const inner = NewComposition("Move", 320, 240, 10.0, 1.1)
+    p.AddItem(inner.base)
+    const l = FootageLayer(inner, tex)
+    const pos = l.Transform().Prop("position")
+    discard pos.SetKey(0.0, samples.DoublesOf([160.0, 120.0, 0.0]))
+    discard pos.SetKey(1.0, samples.DoublesOf([197.0, 139.0, 0.0]))
+    for k in pos.Keys().Items() {
+        k.SetSpatialAuto(false)
+    }
+    const rot = l.Transform().Prop("rotation")
+    const sc = l.Transform().Prop("scale")
+    inner.AddLayer(l, 0)
+    const src = SourcePrecomp(p, inner, 320, 240, 10.0, 1.1)
+    const r = NewKeyframeRenderer(p)
+    const items = cells.Handles<TrackPoint>()
+    items.Add(NewTrackPoint(150.0, 110.0, 10, 20))
+    const pts = items.Clone()
+    const res = PointTrackerTrack(r, src, 0.0, 1.0, pts, true, NoTrackProgress())
+    Check(res.Frames() == 11, "one point track covers 11 frames")
+    const last = res.Frames() - 1
+    const ex = f64.From(150 + 37)
+    const ey = f64.From(110 + 19)
+    const err = numeric.Hypot(res.Points().At(0).Xs().At(last) - ex, res.Points().At(0).Ys().At(last) - ey)
+    values.Print("point tracker final error " + values.Fixed(err, 3) + " px, min confidence " + values.Fixed(MinOf(res.Points().At(0).Confidence()), 3) + "\n")
+    Check(err < 0.5, "one point tracker within half a pixel")
+    const n = ApplyToNewNull(res, src, false, false)
+    const np = n.Transform().Prop("position").ValueAt(n.LayerTime(1.0))
+    Check(Near(np.At(0), ex, 0.5) && Near(np.At(1), ey, 0.5), "apply motion to new null")
+    Check(n.Transform().Prop("position").Keys().Size() == 11, "null has one key per frame")
+    pos.ClearKeys()
+    pos.SetValue(samples.DoublesOf([160.0, 120.0, 0.0]))
+    discard rot.SetKey(0.0, samples.DoublesOf([0.0]))
+    discard rot.SetKey(1.0, samples.DoublesOf([20.0]))
+    discard sc.SetKey(0.0, samples.DoublesOf([100.0, 100.0, 100.0]))
+    discard sc.SetKey(1.0, samples.DoublesOf([120.0, 120.0, 100.0]))
+    l.Transform().Prop("anchor").SetValue(samples.DoublesOf([240.0, 180.0, 0.0]))
+    r.Cache().Clear()
+    const items2 = cells.Handles<TrackPoint>()
+    items2.Add(NewTrackPoint(100.0, 120.0, 10, 24))
+    items2.Add(NewTrackPoint(220.0, 120.0, 10, 24))
+    const two = items2.Clone()
+    const res2 = PointTrackerTrack(r, src, 0.0, 1.0, two, true, NoTrackProgress())
+    for q in range(0, 2, 1) {
+        const lf = res2.Frames() - 1
+        const rx = f64.From(-60 if q == 0 else 60) * 1.2
+        const ang = 20.0 * numeric.Pi() / 180.0
+        values.Print("two point p" + format.I32(q) + " tracked (" + values.Fixed(res2.Points().At(q).Xs().At(lf), 2) + ", " + values.Fixed(res2.Points().At(q).Ys().At(lf), 2) + ") expected (" + values.Fixed(160.0 + rx * numeric.Cos(ang), 2) + ", " + values.Fixed(120.0 + rx * numeric.Sin(ang), 2) + ") conf " + values.Fixed(MinOf(res2.Points().At(q).Confidence()), 3) + "\n")
+    }
+    const target = Solid(src.Comp(), "Target", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 50, 50)
+    src.Comp().AddLayer(target, 0)
+    PointTrackerApply(res2, src, target, true, true, true)
+    const lt = target.LayerTime(1.0)
+    const gotScale = target.Transform().Prop("scale").ValueAt(lt).At(0)
+    const gotRot = target.Transform().Prop("rotation").ScalarAt(lt)
+    values.Print("two point tracker scale " + values.Fixed(gotScale, 3) + " rotation " + values.Fixed(gotRot, 3) + "\n")
+    Check(Near(gotScale, 120.0, 0.8), "two point scale")
+    Check(Near(gotRot, 20.0, 0.4), "two point rotation")
+}
+
+fn MinOf(v samples.Doubles) f64 {
+    var m = numeric.MaxReal()
+    for x in v.Items() {
+        m = numeric.Min(m, x)
+    }
+    return m
+}
+
+fn TestPlanar() void {
+    const p = NewProject()
+    const tex = Texture(p, "plane", 300, 220, 23)
+    const inner = NewComposition("Plane", 320, 240, 10.0, 1.1)
+    p.AddItem(inner.base)
+    const bgtex = Texture(p, "bg", 320, 240, 99)
+    const bg = FootageLayer(inner, bgtex)
+    inner.AddLayer(bg, 0)
+    const l = FootageLayer(inner, tex)
+    l.Transform().Prop("position").SetValue(samples.DoublesOf([150.0, 110.0, 0.0]))
+    const pin = EffectRegistryAddToLayer(l, "corner-pin")
+    const a0 = samples.DoublesOf([40.0, 40.0, 260.0, 30.0, 270.0, 200.0, 30.0, 190.0])
+    const a1 = samples.DoublesOf([70.0, 50.0, 250.0, 60.0, 240.0, 190.0, 60.0, 210.0])
+    const keys = cells.TextsOf(["upper-left", "upper-right", "lower-right", "lower-left"])
+    for k in range(0, 4, 1) {
+        discard pin.Prop(keys.At(k)).SetKey(0.0, samples.DoublesOf([a0.At(k * 2), a0.At(k * 2 + 1)]))
+        discard pin.Prop(keys.At(k)).SetKey(1.0, samples.DoublesOf([a1.At(k * 2), a1.At(k * 2 + 1)]))
+    }
+    inner.AddLayer(l, 0)
+    const src = SourcePrecomp(p, inner, 320, 240, 10.0, 1.1)
+    const r = NewKeyframeRenderer(p)
+    const lw = l.WorldMatrix(0.0, 0)
+    const start = samples.NewDoubles(8)
+    for k in range(0, 4, 1) {
+        const c = lw.TransformPoint(NewVec3(a0.At(k * 2), a0.At(k * 2 + 1), 0.0))
+        start.Set(k * 2, c.X)
+        start.Set(k * 2 + 1, c.Y)
+    }
+    const res = PlanarTrackerTrack(r, src, 0.0, 1.0, start, 200, NoTrackProgress())
+    Check(res.Frames() == 11, "planar track frames")
+    var worst = 0.0
+    for k in range(0, 4, 1) {
+        const c = lw.TransformPoint(NewVec3(a1.At(k * 2), a1.At(k * 2 + 1), 0.0))
+        worst = numeric.Max(worst, numeric.Hypot(res.Corner(res.Frames() - 1, k * 2) - c.X, res.Corner(res.Frames() - 1, k * 2 + 1) - c.Y))
+    }
+    values.Print("planar tracker worst corner error " + values.Fixed(worst, 3) + " px\n")
+    Check(worst < 1.5, "planar corners within 1.5 px")
+    const target = Solid(src.Comp(), "Screen", samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 100, 60)
+    src.Comp().AddLayer(target, 0)
+    const fx = ApplyCornerPin(res, src, target)
+    Check(!fx.IsNull() && fx.Prop("upper-left").Keys().Size() == 11, "corner pin keys per frame")
+    const rs = NewRenderSettings()
+    rs.SetUseCache(false)
+    const img = r.Render(src.Comp(), 1.0, rs)
+    var cr = 0.0
+    var cg = 0.0
+    var cb = 0.0
+    var ca = 0.0
+    var mx = 0.0
+    var my = 0.0
+    for k in range(0, 4, 1) {
+        mx += res.Corner(res.Frames() - 1, k * 2) / 4.0
+        my += res.Corner(res.Frames() - 1, k * 2 + 1) / 4.0
+    }
+    img.GetPixel(values.IntOfF64(mx), values.IntOfF64(my), &cr, &cg, &cb, &ca)
+    Check(cr > 0.95 && cg < 0.05, "pinned layer covers the tracked plane")
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = SavePng(img, values.JoinPath([Dir(), "planar.png"]), 8, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+}
+
+fn CentreDiff(a rasters.FloatImage, b rasters.FloatImage) f64 {
+    var d = 0.0
+    var n = 0
+    var y = a.Height() / 4
+    while y < a.Height() * 3 / 4 {
+        var x = a.Width() / 4
+        while x < a.Width() * 3 / 4 {
+            const o = a.Offset(x, y)
+            for c in range(0, 3, 1) {
+                d += numeric.Abs(values.Single(a.Data().At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c)))) - b.Data().At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))))))
+            }
+            n += 1
+            x += 1
+        }
+        y += 1
+    }
+    return d / f64.From(n)
+}
+
+fn TestStabilizer() void {
+    const p = NewProject()
+    const tex = Texture(p, "shake", 420, 320, 5)
+    const inner = NewComposition("Shake", 320, 240, 10.0, 1.1)
+    p.AddItem(inner.base)
+    const l = FootageLayer(inner, tex)
+    const rng = platform.NewRandWithSeed(9)
+    for k in range(0, 10 + 1, 1) {
+        const t = f64.From(k) / 10.0
+        const key = l.Transform().Prop("position").SetKey(t, samples.DoublesOf([160.0 + rng.DoubleRange(-8.0, 8.0), 120.0 + rng.DoubleRange(-8.0, 8.0), 0.0]))
+        key.SetInInterp(Interp.Hold)
+        key.SetOutInterp(Interp.Hold)
+        const rk = l.Transform().Prop("rotation").SetKey(t, samples.DoublesOf([rng.DoubleRange(-2.0, 2.0)]))
+        rk.SetInInterp(Interp.Hold)
+        rk.SetOutInterp(Interp.Hold)
+    }
+    inner.AddLayer(l, 0)
+    const src = SourcePrecomp(p, inner, 320, 240, 10.0, 1.1)
+    const r = NewKeyframeRenderer(p)
+    const rs = NewRenderSettings()
+    rs.SetUseCache(false)
+    const before0 = r.Render(src.Comp(), 0.0, rs)
+    var shaky = 0.0
+    for k in range(1, 10 + 1, 1) {
+        shaky += CentreDiff(before0, r.Render(src.Comp(), f64.From(k) / 10.0, rs))
+    }
+    StabilizerRegister()
+    const fx = Analyze(r, src, 0.0, 1.0, NoTrackProgress())
+    Check(!fx.IsNull(), "stabilizer analysis creates the effect")
+    fx.Prop("result").SetValue(samples.DoublesOf([1.0]))
+    fx.Prop("framing").SetValue(samples.DoublesOf([0.0]))
+    src.MarkChanged()
+    const after0 = r.Render(src.Comp(), 0.0, rs)
+    var steady = 0.0
+    for k in range(1, 10 + 1, 1) {
+        steady += CentreDiff(after0, r.Render(src.Comp(), f64.From(k) / 10.0, rs))
+    }
+    values.Print("stabilizer centre difference before " + values.Fixed(shaky / 10.0, 4) + " after " + values.Fixed(steady / 10.0, 4) + "\n")
+    Check(steady < shaky * 0.25, "stabilized frames match the first frame")
+    fx.Prop("framing").SetValue(samples.DoublesOf([2.0]))
+    const w = Warps(fx, 0.0)
+    const s = AutoScale(w, 320.0, 240.0, 1.5)
+    Check(s > 1.01 && s < 1.5, "auto scale crops the moving borders")
+    fx.Prop("result").SetValue(samples.DoublesOf([0.0]))
+    fx.Prop("smoothness").SetValue(samples.DoublesOf([80.0]))
+    const sw = Warps(fx, 0.0)
+    Check(sw.Size() == 99, "smooth motion warps per frame")
+    fx.Prop("framing").SetValue(samples.DoublesOf([0.0]))
+    src.MarkChanged()
+    var rawJitter = 0.0
+    var smoothJitter = 0.0
+    fx.SetEnabled(false)
+    src.MarkChanged()
+    var prevRaw = r.Render(src.Comp(), 0.0, rs)
+    for k in range(1, 10 + 1, 1) {
+        const cur = r.Render(src.Comp(), f64.From(k) / 10.0, rs)
+        rawJitter += CentreDiff(prevRaw, cur)
+        prevRaw = cur.Clone()
+    }
+    fx.SetEnabled(true)
+    src.MarkChanged()
+    var prevS = r.Render(src.Comp(), 0.0, rs)
+    for k in range(1, 10 + 1, 1) {
+        const cur = r.Render(src.Comp(), f64.From(k) / 10.0, rs)
+        smoothJitter += CentreDiff(prevS, cur)
+        prevS = cur.Clone()
+    }
+    values.Print("stabilizer smooth motion frame-to-frame difference raw " + values.Fixed(rawJitter / 10.0, 4) + " smoothed " + values.Fixed(smoothJitter / 10.0, 4) + "\n")
+    Check(smoothJitter < rawJitter * 0.7, "smooth motion reduces frame to frame jitter")
+}
+
+fn TestCameraSolverSynthetic() void {
+    const frames = 15
+    const w = 640
+    const h = 360
+    const zoom = f64.From(w) * 50.0 / 36.0
+    const rng = platform.NewRandWithSeed(21)
+    var world = samples.NewDoubles(0)
+    for i in range(0, 60, 1) {
+        world.Add(rng.DoubleRange(50.0, 590.0))
+        world.Add(rng.DoubleRange(40.0, 320.0))
+        world.Add(rng.DoubleRange(-300.0, 400.0))
+    }
+    const truth = samples.NewDoubles(frames * 6)
+    for k in range(0, frames, 1) {
+        const f = f64.From(k) / f64.From(frames - 1)
+        truth.Set(k * 6, f64.From(w) / 2.0 + 160.0 * f)
+        truth.Set(k * 6 + 1, f64.From(h) / 2.0 - 30.0 * f)
+        truth.Set(k * 6 + 2, -zoom + 200.0 * f)
+        truth.Set(k * 6 + 3, 0.0)
+        truth.Set(k * 6 + 4, -0.08 * f)
+        truth.Set(k * 6 + 5, 0.02 * f)
+    }
+    const tracks = cells.Handles<FeatureTrack>()
+    for i in range(0, 60, 1) {
+        const t = NewFeatureTrack(frames)
+        for k in range(0, frames, 1) {
+            var u = 0.0
+            var v = 0.0
+            var d = 0.0
+            Project(truth, k * 6, world, i * 3, zoom, f64.From(w) / 2.0, f64.From(h) / 2.0, &u, &v, &d)
+            if d <= 0.0 || u < 0.0 || v < 0.0 || u > f64.From(w) || v > f64.From(h) continue
+            t.Xs().Set(k, u + rng.DoubleRange(-0.3, 0.3))
+            t.Ys().Set(k, v + rng.DoubleRange(-0.3, 0.3))
+            t.Valid().Set(k, true)
+        }
+        tracks.Add(t.Clone())
+    }
+    const s = CameraSolverSolve(tracks, frames, w, h, zoom, 40)
+    Check(!s.IsNull(), "camera solve returns")
+    if s.IsNull() return
+    const scale = AlignmentScale(s.Poses(), truth, frames)
+    var worst = 0.0
+    for k in range(0, frames, 1) {
+        const ex = (s.Poses().At(k * 6) - s.Poses().At(0)) * scale - (truth.At(k * 6) - truth.At(0))
+        const ey = (s.Poses().At(k * 6 + 1) - s.Poses().At(1)) * scale - (truth.At(k * 6 + 1) - truth.At(1))
+        const ez = (s.Poses().At(k * 6 + 2) - s.Poses().At(2)) * scale - (truth.At(k * 6 + 2) - truth.At(2))
+        worst = numeric.Max(worst, numeric.Sqrt(ex * ex + ey * ey + ez * ez))
+    }
+    const travel = numeric.Sqrt(f64.From(160 * 160 + 30 * 30 + 200 * 200))
+    values.Print("camera solve synthetic: reprojection " + values.Fixed(s.ErrorPx(), 3) + " px, scale " + values.Fixed(scale, 3) + ", worst path error " + values.Fixed(worst, 2) + " of " + values.Fixed(travel, 1) + " travel\n")
+    Check(s.ErrorPx() < 0.6, "bundle adjustment reprojection error")
+    Check(worst < travel * 0.03, "solved path matches the true camera path")
+    Check(scale > 0.6 && scale < 1.6, "scale fixed by the scene depth prior")
+}
+
+fn AlignmentScale(got samples.Doubles, truth samples.Doubles, frames i32) f64 {
+    var num = 0.0
+    var den = 0.0
+    for k in range(1, frames, 1) {
+        for c in range(0, 3, 1) {
+            const g = got.At(k * 6 + c) - got.At(c)
+            const t = truth.At(k * 6 + c) - truth.At(c)
+            num += g * t
+            den += g * g
+        }
+    }
+    return num / den if den > 0.0 else 1.0
+}
+
+fn TestCameraSolverRendered() void {
+    const p = NewProject()
+    const w = 320
+    const h = 180
+    const scene = NewComposition("Scene", w, h, 10.0, 1.1)
+    p.AddItem(scene.base)
+    const zs = samples.DoublesOf([300.0, 0.0, -150.0])
+    for i in range(0, 3, 1) {
+        const tex = Texture(p, "cam" + format.I32(i), 360, 260, values.UintOfI32(40 + i))
+        const l = FootageLayer(scene, tex)
+        l.SetThreeD(true)
+        l.Transform().Prop("position").SetValue(samples.DoublesOf([f64.From(w) / 2.0 + f64.From((i - 1) * 90), f64.From(h) / 2.0, zs.At(i)]))
+        l.Transform().Prop("scale").SetValue(samples.DoublesOf([f64.From(60 + i * 15), f64.From(60 + i * 15), 100.0]))
+        scene.AddLayer(l, 0)
+    }
+    const cam = Camera(scene, 50.0)
+    const zoom = cam.Root().Group("camera").Num("zoom", 0.0)
+    cam.Root().Group("camera").Attrs().Set("one-node", "true")
+    const cp = cam.Transform().Prop("position")
+    discard cp.SetKey(0.0, samples.DoublesOf([f64.From(w) / 2.0, f64.From(h) / 2.0, -zoom]))
+    discard cp.SetKey(1.0, samples.DoublesOf([f64.From(w) / 2.0 + 70.0, f64.From(h) / 2.0 - 10.0, -zoom + 60.0]))
+    for k in cp.Keys().Items() {
+        k.SetSpatialAuto(false)
+    }
+    scene.AddLayer(cam, 0)
+    const src = SourcePrecomp(p, scene, w, h, 10.0, 1.1)
+    const r = NewKeyframeRenderer(p)
+    const tracks = TrackScene(r, src, 0.0, 1.0, 120, NoTrackProgress())
+    Check(tracks.Size() > 30, "scene tracking finds features")
+    const s = CameraSolverSolve(tracks, 11, w, h, zoom, 40)
+    Check(!s.IsNull(), "rendered camera solve returns")
+    if s.IsNull() return
+    const truth = samples.NewDoubles(11 * 6)
+    for k2 in range(0, 11, 1) {
+        const v = cp.ValueAt(f64.From(k2) / 10.0)
+        truth.Set(k2 * 6, v.At(0))
+        truth.Set(k2 * 6 + 1, v.At(1))
+        truth.Set(k2 * 6 + 2, v.At(2))
+    }
+    const scale = AlignmentScale(s.Poses(), truth, 11)
+    var worst = 0.0
+    for k2 in range(0, 11, 1) {
+        var e = 0.0
+        for c in range(0, 3, 1) {
+            const d = (s.Poses().At(k2 * 6 + c) - s.Poses().At(c)) * scale - (truth.At(k2 * 6 + c) - truth.At(c))
+            e += d * d
+        }
+        worst = numeric.Max(worst, numeric.Sqrt(e))
+    }
+    const travel = numeric.Sqrt(f64.From(70 * 70 + 10 * 10 + 60 * 60))
+    values.Print("camera solve rendered: " + format.I32(tracks.Size()) + " tracks, reprojection " + values.Fixed(s.ErrorPx(), 3) + " px, scale " + values.Fixed(scale, 3) + ", worst path error " + values.Fixed(worst, 2) + " of " + values.Fixed(travel, 1) + " travel\n")
+    Check(s.ErrorPx() < 1.0, "rendered solve reprojection")
+    Check(worst < travel * 0.1, "rendered solve path within 10 percent of travel")
+    const solved = CreateLayers(s, src.Comp(), 0.0, true, true)
+    Check(solved.Kind() == LayerKind.Camera && solved.Transform().Prop("position").Keys().Size() == 11, "solved camera layer keyed per frame")
+    var nulls = 0
+    for l in src.Comp().Layers().Items() {
+        if l.Kind() == LayerKind.Null && l.ThreeD() {
+            nulls += 1
+        }
+    }
+    Check(nulls > 10, "3d nulls created for solved points")
+}
+
+fn TestRoto() void {
+    const p = NewProject()
+    const inner = NewComposition("Roto", 240, 180, 10.0, 1.1)
+    p.AddItem(inner.base)
+    const bgtex = Texture(p, "rotobg", 240, 180, 77)
+    inner.AddLayer(FootageLayer(inner, bgtex), 0)
+    const blob = ShapeLayer(inner, "Blob")
+    const g = ShapeGroup("C")
+    discard g.Group("contents").AddGroup(Ellipse(70.0, 70.0))
+    discard g.Group("contents").AddGroup(Fill(samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+    discard blob.Contents().AddGroup(g)
+    const bp = blob.Transform().Prop("position")
+    discard bp.SetKey(0.0, samples.DoublesOf([80.0, 90.0, 0.0]))
+    discard bp.SetKey(1.0, samples.DoublesOf([150.0, 100.0, 0.0]))
+    for k in bp.Keys().Items() {
+        k.SetSpatialAuto(false)
+    }
+    inner.AddLayer(blob, 0)
+    const src = SourcePrecomp(p, inner, 240, 180, 10.0, 1.1)
+    const mask = Mask(BezPathEllipse(80.0, 90.0, 35.0, 35.0), "add")
+    discard src.Masks().AddGroup(mask)
+    const r = NewKeyframeRenderer(p)
+    const written = Propagate(r, src, mask, 0.0, 1.0, 4.0, 0.5, NoTrackProgress())
+    Check(written == 10, "roto propagates ten frames")
+    const path = mask.Prop("path").PathAt(src.LayerTime(1.0))
+    var cx = 0.0
+    var cy = 0.0
+    for v in path.V().Items() {
+        cx += v.X / f64.From(path.Count())
+        cy += v.Y / f64.From(path.Count())
+    }
+    var radius = 0.0
+    for v2 in path.V().Items() {
+        radius += numeric.Hypot(v2.X - cx, v2.Y - cy) / f64.From(path.Count())
+    }
+    values.Print("roto final centre (" + values.Fixed(cx, 2) + ", " + values.Fixed(cy, 2) + ") radius " + values.Fixed(radius, 2) + "\n")
+    Check(numeric.Hypot(cx - 150.0, cy - 100.0) < 2.0, "roto mask follows the object")
+    Check(numeric.Abs(radius - 35.0) < 3.0, "roto mask keeps the outline")
+    Check(!UsesLocalModel(), "no local segmentation model")
+    const size = g.Group("contents").Child("ellipse").AsPropGroup().Prop("size")
+    discard size.SetKey(0.0, samples.DoublesOf([70.0, 70.0]))
+    discard size.SetKey(1.0, samples.DoublesOf([90.0, 90.0]))
+    const mask2 = Mask(BezPathEllipse(80.0, 90.0, 35.0, 35.0).Resampled(16), "add")
+    src.Masks().Children().Clear()
+    discard src.Masks().AddGroup(mask2)
+    r.Cache().Clear()
+    discard Propagate(r, src, mask2, 0.0, 1.0, 4.0, 0.5, NoTrackProgress())
+    const p2 = mask2.Prop("path").PathAt(src.LayerTime(1.0))
+    var c2x = 0.0
+    var c2y = 0.0
+    var r2 = 0.0
+    for v3 in p2.V().Items() {
+        c2x += v3.X / f64.From(p2.Count())
+        c2y += v3.Y / f64.From(p2.Count())
+    }
+    for v4 in p2.V().Items() {
+        r2 += numeric.Hypot(v4.X - c2x, v4.Y - c2y) / f64.From(p2.Count())
+    }
+    const refined = RotoBrushRefine(p2, rasters.PlaneFromImage(r.LayerBufferUntil(src, 1.0, NewRenderSettings(), 0, 0, 1.0, true).Img()), r.LayerBufferUntil(src, 1.0, NewRenderSettings(), 0, 0, 1.0, true), 4.0)
+    var r3 = 0.0
+    for v5 in refined.V().Items() {
+        r3 += numeric.Hypot(v5.X - c2x, v5.Y - c2y) / f64.From(refined.Count())
+    }
+    values.Print("roto growing object: centre (" + values.Fixed(c2x, 2) + ", " + values.Fixed(c2y, 2) + ") radius " + values.Fixed(r2, 2) + " refined " + values.Fixed(r3, 2) + " (true 45)\n")
+    Check(numeric.Hypot(c2x - 150.0, c2y - 100.0) < 2.0, "roto follows a growing object")
+    Check(numeric.Abs(r2 - 45.0) < 3.0, "edge snapping follows the growing outline")
+}
+
+test "track core estimators" {
+    SetFailures(0)
+    SetDir(OutDir())
+    TestCoreEstimators()
+    expect(Failures() == 0)
+}
+
+test "track point tracker" {
+    SetFailures(0)
+    SetDir(OutDir())
+    TestPointTracker()
+    expect(Failures() == 0)
+}
+
+test "track planar" {
+    SetFailures(0)
+    SetDir(OutDir())
+    TestPlanar()
+    expect(Failures() == 0)
+}
+
+test "track stabilizer" {
+    SetFailures(0)
+    SetDir(OutDir())
+    TestStabilizer()
+    expect(Failures() == 0)
+}
+
+test "track camera solver synthetic" {
+    SetFailures(0)
+    SetDir(OutDir())
+    TestCameraSolverSynthetic()
+    expect(Failures() == 0)
+}
+
+test "track camera solver rendered" {
+    SetFailures(0)
+    SetDir(OutDir())
+    TestCameraSolverRendered()
+    expect(Failures() == 0)
+}
+
+test "track roto" {
+    SetFailures(0)
+    SetDir(OutDir())
+    TestRoto()
+    expect(Failures() == 0)
+}

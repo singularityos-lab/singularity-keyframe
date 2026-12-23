@@ -1,0 +1,2333 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.format
+import std.text as strings
+
+struct lottieExportData {
+    warnings cells.List<String>
+    project Project
+    renderer KeyframeRenderer
+    assetIds cells.Map<String, String>
+    assets jsondoc.Builder
+    assetCount i32
+    fps f64
+    fonts cells.Set<String>
+}
+
+struct LottieExport implements cells.Handle<LottieExport> {
+    cell cells.Cell<lottieExportData>
+
+    fn Clone(self) LottieExport { LottieExport { cell = self.cell.Clone() } }
+
+    fn Same(self, other LottieExport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Warnings(self) cells.List<String> { cells.Read(self.cell, fn(data lottieExportData) cells.List<String> { data.warnings.Clone() }) }
+
+    fn SetWarnings(self, value cells.List<String>) void { self.cell.Edit(fn(&data lottieExportData) void capture(value) { data.warnings = value.Clone() }) }
+
+    fn Project(self) Project { cells.Read(self.cell, fn(data lottieExportData) Project { data.project.Clone() }) }
+
+    fn SetProject(self, value Project) void { self.cell.Edit(fn(&data lottieExportData) void capture(value) { data.project = value.Clone() }) }
+
+    fn Renderer(self) KeyframeRenderer { cells.Read(self.cell, fn(data lottieExportData) KeyframeRenderer { data.renderer.Clone() }) }
+
+    fn SetRenderer(self, value KeyframeRenderer) void { self.cell.Edit(fn(&data lottieExportData) void capture(value) { data.renderer = value.Clone() }) }
+
+    fn AssetIds(self) cells.Map<String, String> { cells.Read(self.cell, fn(data lottieExportData) cells.Map<String, String> { data.assetIds.Clone() }) }
+
+    fn SetAssetIds(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data lottieExportData) void capture(value) { data.assetIds = value.Clone() }) }
+
+    fn Assets(self) jsondoc.Builder { cells.Read(self.cell, fn(data lottieExportData) jsondoc.Builder { data.assets.Clone() }) }
+
+    fn SetAssets(self, value jsondoc.Builder) void { self.cell.Edit(fn(&data lottieExportData) void capture(value) { data.assets = value.Clone() }) }
+
+    fn AssetCount(self) i32 { cells.Read(self.cell, fn(data lottieExportData) i32 { data.assetCount }) }
+
+    fn SetAssetCount(self, value i32) void { self.cell.Edit(fn(&data lottieExportData) void capture(value) { data.assetCount = value }) }
+
+    fn Fps(self) f64 { cells.Read(self.cell, fn(data lottieExportData) f64 { data.fps }) }
+
+    fn SetFps(self, value f64) void { self.cell.Edit(fn(&data lottieExportData) void capture(value) { data.fps = value }) }
+
+    fn Fonts(self) cells.Set<String> { cells.Read(self.cell, fn(data lottieExportData) cells.Set<String> { data.fonts.Clone() }) }
+
+    fn SetFonts(self, value cells.Set<String>) void { self.cell.Edit(fn(&data lottieExportData) void capture(value) { data.fonts = value.Clone() }) }
+
+    fn Warn(self, w String) void {
+        if !self.Warnings().Contains(w) {
+            self.Warnings().Add(strings.Copy(w))
+        }
+    }
+
+    fn Export(self, comp Composition) String {
+        self.SetFps(comp.Fps())
+        self.Assets().BeginArray()
+        const b = jsondoc.NewBuilder()
+        b.BeginObject()
+        b.SetMemberName("v")
+        b.AddStringValue("5.7.4")
+        b.SetMemberName("fr")
+        b.AddDoubleValue(comp.Fps())
+        b.SetMemberName("ip")
+        b.AddDoubleValue(0.0)
+        b.SetMemberName("op")
+        b.AddDoubleValue(numeric.Round(comp.Duration() * comp.Fps()))
+        b.SetMemberName("w")
+        b.AddIntValue(i64.From(comp.Width()))
+        b.SetMemberName("h")
+        b.AddIntValue(i64.From(comp.Height()))
+        b.SetMemberName("nm")
+        b.AddStringValue(comp.base.Name())
+        b.SetMemberName("ddd")
+        b.AddIntValue(0)
+        b.SetMemberName("layers")
+        self.Layers(b, comp, 0)
+        self.Assets().EndArray()
+        b.SetMemberName("assets")
+        b.AddValue(self.Assets().GetRoot())
+        if self.Fonts().Size() > 0 {
+            b.SetMemberName("fonts")
+            b.BeginObject()
+            b.SetMemberName("list")
+            b.BeginArray()
+            for f in self.Fonts().Keys().Items() {
+                b.BeginObject()
+                b.SetMemberName("fName")
+                b.AddStringValue(f)
+                const parts = cells.Split(f, "-", 2)
+                b.SetMemberName("fFamily")
+                b.AddStringValue(parts.At(0))
+                b.SetMemberName("fStyle")
+                b.AddStringValue(parts.At(1) if parts.Size() > 1 else "Regular")
+                b.SetMemberName("ascent")
+                b.AddDoubleValue(75.0)
+                b.EndObject()
+            }
+            b.EndArray()
+            b.EndObject()
+        }
+        b.SetMemberName("markers")
+        b.BeginArray()
+        for m in comp.Markers().Items() {
+            b.BeginObject()
+            b.SetMemberName("tm")
+            b.AddDoubleValue(m.Time() * self.Fps())
+            b.SetMemberName("cm")
+            b.AddStringValue(m.Comment())
+            b.SetMemberName("dr")
+            b.AddDoubleValue(m.Duration() * self.Fps())
+            b.EndObject()
+        }
+        b.EndArray()
+        b.EndObject()
+        return ToString(b.GetRoot(), false)
+    }
+
+    fn LayerIndex(self, comp Composition, l KeyframeLayer) i32 {
+        return comp.Layers().IndexOf(l) + 1
+    }
+
+    fn Layers(self, b jsondoc.Builder, comp Composition, depth i32) void {
+        b.BeginArray()
+        for l in comp.Layers().Items() {
+            self.Layer(b, comp, l, depth)
+        }
+        b.EndArray()
+    }
+
+    fn Layer(self, b jsondoc.Builder, comp Composition, l KeyframeLayer, depth i32) void {
+        var ty = 0
+        const subject = l.Kind()
+        if subject == LayerKind.Precomp {
+            ty = 0
+        }
+        if subject == LayerKind.Solid {
+            ty = 1
+        }
+        if subject == LayerKind.Null {
+            ty = 3
+        }
+        if subject == LayerKind.Shape {
+            ty = 4
+        }
+        if subject == LayerKind.Text {
+            ty = 5
+        }
+        if subject == LayerKind.Footage {
+            const f = self.Project().FootageById(l.SourceId())
+            if !f.IsNull() && f.Kind() == FootageKind.Image {
+                ty = 2
+            } else {
+                self.Warn(i18n.Fill1(i18n.Tr("Video and sequence footage cannot be exported to Lottie: “%s” was skipped"), l.Name()))
+                return
+            }
+        }
+        if subject == LayerKind.Camera || subject == LayerKind.Light {
+            self.Warn(i18n.Fill1(i18n.Tr("Cameras and lights are not supported by Lottie players: “%s” was skipped"), l.Name()))
+            return
+        }
+        if subject != LayerKind.Precomp && subject != LayerKind.Solid && subject != LayerKind.Null && subject != LayerKind.Shape && subject != LayerKind.Text && subject != LayerKind.Footage && subject != LayerKind.Camera && subject != LayerKind.Light {
+            self.Warn(i18n.Fill1(i18n.Tr("Layer “%s” has no Lottie equivalent and was skipped"), l.Name()))
+            return
+        }
+        if l.Adjustment() {
+            self.Warn(i18n.Fill1(i18n.Tr("Adjustment layers are not supported by Lottie: “%s” was skipped"), l.Name()))
+            return
+        }
+        b.BeginObject()
+        b.SetMemberName("ddd")
+        b.AddIntValue(1 if l.ThreeD() else 0)
+        if l.ThreeD() {
+            self.Warn(i18n.Tr("3D layers are exported flat; Lottie players ignore most 3D settings"))
+        }
+        b.SetMemberName("ind")
+        b.AddIntValue(i64.From(self.LayerIndex(comp, l)))
+        b.SetMemberName("ty")
+        b.AddIntValue(i64.From(ty))
+        b.SetMemberName("nm")
+        b.AddStringValue(l.Name())
+        b.SetMemberName("sr")
+        b.AddDoubleValue(l.Stretch())
+        if l.Stretch() != 1.0 {
+            self.Warn(i18n.Tr("Time stretch may play differently in some Lottie players"))
+        }
+        const parent = l.ParentLayer()
+        if !parent.IsNull() {
+            b.SetMemberName("parent")
+            b.AddIntValue(i64.From(self.LayerIndex(comp, parent)))
+        }
+        if !l.Video() {
+            b.SetMemberName("hd")
+            b.AddBooleanValue(true)
+        }
+        b.SetMemberName("ip")
+        b.AddDoubleValue(l.InPoint() * self.Fps())
+        b.SetMemberName("op")
+        b.AddDoubleValue(l.OutPoint() * self.Fps())
+        b.SetMemberName("st")
+        b.AddDoubleValue(l.StartTime() * self.Fps())
+        var bm = LottieExportBlendCode(l.Blend())
+        if bm < 0 {
+            self.Warn(i18n.Fill1(i18n.Tr("Blend mode “%s” is not available in Lottie and was exported as Normal"), l.Blend().Label()))
+            bm = 0
+        }
+        b.SetMemberName("bm")
+        b.AddIntValue(i64.From(bm))
+        b.SetMemberName("ao")
+        b.AddIntValue(1 if l.AutoOrient() == AutoOrient.AlongPath else 0)
+        if l.MatteMode() != MatteMode.None {
+            const tt = 1 if l.MatteMode() == MatteMode.Alpha else (2 if l.MatteMode() == MatteMode.AlphaInverted else (3 if l.MatteMode() == MatteMode.Luma else 4))
+            b.SetMemberName("tt")
+            b.AddIntValue(i64.From(tt))
+            const idx = comp.Layers().IndexOf(l)
+            if l.MatteId() != "" && (idx == 0 || comp.Layers().At(idx - 1).IdValue() != l.MatteId()) {
+                const src = comp.LayerById(l.MatteId())
+                if !src.IsNull() {
+                    b.SetMemberName("tp")
+                    b.AddIntValue(i64.From(self.LayerIndex(comp, src)))
+                }
+                self.Warn(i18n.Tr("Track matte from a layer that is not directly above needs a recent Lottie player"))
+            }
+        }
+        const pos = comp.Layers().IndexOf(l)
+        if pos + 1 < comp.Layers().Size() {
+            const below = comp.Layers().At(pos + 1)
+            if below.MatteMode() != MatteMode.None && (below.MatteId() == "" || below.MatteId() == l.IdValue()) {
+                b.SetMemberName("td")
+                b.AddIntValue(1)
+            }
+        }
+        b.SetMemberName("ks")
+        self.Transform(b, l.Transform(), l)
+        self.Masks(b, l)
+        self.Effects(l)
+        if ty == 0 {
+            const nested = self.Project().CompById(l.SourceId())
+            b.SetMemberName("refId")
+            b.AddStringValue(self.PrecompAsset(nested, depth) if !nested.IsNull() else "")
+            b.SetMemberName("w")
+            b.AddIntValue(i64.From(l.SolidWidth()))
+            b.SetMemberName("h")
+            b.AddIntValue(i64.From(l.SolidHeight()))
+            if l.TimeRemap() {
+                const tm = l.Root().Prop("time-remap")
+                if !tm.IsNull() {
+                    b.SetMemberName("tm")
+                    self.Prop(b, tm, l, 1.0, 0, false)
+                }
+            }
+        }
+        if ty == 1 {
+            b.SetMemberName("sc")
+            b.AddStringValue("#" + values.Hex(values.UlongOfI32(LottieExportTo8(l.SolidColor().At(0))), 2) + values.Hex(values.UlongOfI32(LottieExportTo8(l.SolidColor().At(1))), 2) + values.Hex(values.UlongOfI32(LottieExportTo8(l.SolidColor().At(2))), 2))
+            b.SetMemberName("sw")
+            b.AddIntValue(i64.From(l.SolidWidth()))
+            b.SetMemberName("sh")
+            b.AddIntValue(i64.From(l.SolidHeight()))
+        }
+        if ty == 2 {
+            b.SetMemberName("refId")
+            b.AddStringValue(self.ImageAsset(l))
+        }
+        if ty == 4 {
+            b.SetMemberName("shapes")
+            self.Shapes(b, l.Contents(), l)
+        }
+        if ty == 5 {
+            self.Text(b, l)
+        }
+        b.EndObject()
+    }
+
+    fn Effects(self, l KeyframeLayer) void {
+        const fx = l.Effects()
+        if fx.IsNull() return
+        for c in fx.Children().Items() {
+            const g = c.AsPropGroup()
+            if g.IsNull() || !g.Enabled() continue
+            const def = EffectRegistryGet(EffectRegistryIdOf(g))
+            if !def.IsNull() && def.Control() continue
+            self.Warn(i18n.Fill2(i18n.Tr("Effect “%s” on “%s” is not supported by Lottie and was skipped"), g.base.Name(), l.Name()))
+        }
+    }
+
+    fn PrecompAsset(self, nested Composition, depth i32) String {
+        if self.AssetIds().Has(nested.base.IdValue()) return cells.OrEmpty(self.AssetIds().Get(nested.base.IdValue()))
+        const before = self.AssetCount()
+        self.SetAssetCount(self.AssetCount() + 1)
+        const id = "comp_" + format.I32(before)
+        self.AssetIds().Set(nested.base.IdValue(), strings.Copy(id))
+        if depth > 12 return id
+        self.Assets().BeginObject()
+        self.Assets().SetMemberName("id")
+        self.Assets().AddStringValue(id)
+        self.Assets().SetMemberName("nm")
+        self.Assets().AddStringValue(nested.base.Name())
+        self.Assets().SetMemberName("fr")
+        self.Assets().AddDoubleValue(nested.Fps())
+        self.Assets().SetMemberName("layers")
+        if numeric.Abs(nested.Fps() - self.Fps()) > 1e-6 {
+            self.Warn(i18n.Fill1(i18n.Tr("Precomposition “%s” has a different frame rate; Lottie uses the main rate"), nested.base.Name()))
+        }
+        self.Layers(self.Assets(), nested, depth + 1)
+        self.Assets().EndObject()
+        return id
+    }
+
+    fn ImageAsset(self, l KeyframeLayer) String {
+        const f = self.Project().FootageById(l.SourceId())
+        if f.IsNull() return ""
+        if self.AssetIds().Has(f.base.IdValue()) return cells.OrEmpty(self.AssetIds().Get(f.base.IdValue()))
+        const before = self.AssetCount()
+        self.SetAssetCount(self.AssetCount() + 1)
+        const id = "image_" + format.I32(before)
+        self.AssetIds().Set(f.base.IdValue(), strings.Copy(id))
+        var data = ""
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = ImageIOLoad(f.EffectivePath(), "srgb") else fault {
+                failure = .Some(fault)
+                break
+            }
+            const img = got.Clone()
+            Premultiply(img)
+            const got2 = EncodePng(img, 8, true, true) else fault {
+                failure = .Some(fault)
+                break
+            }
+            data = "data:image/png;base64," + values.EncodeBase64(got2)
+            f.SetWidth(img.Width())
+            f.SetHeight(img.Height())
+            break
+        }
+        match failure {
+            Some(e): {
+                self.Warn(i18n.Fill1(i18n.Tr("Image “%s” could not be embedded"), f.base.Name()))
+            }
+            None: {}
+        }
+        self.Assets().BeginObject()
+        self.Assets().SetMemberName("id")
+        self.Assets().AddStringValue(id)
+        self.Assets().SetMemberName("w")
+        self.Assets().AddIntValue(i64.From(f.Width()))
+        self.Assets().SetMemberName("h")
+        self.Assets().AddIntValue(i64.From(f.Height()))
+        self.Assets().SetMemberName("u")
+        self.Assets().AddStringValue("")
+        self.Assets().SetMemberName("p")
+        self.Assets().AddStringValue(data)
+        self.Assets().SetMemberName("e")
+        self.Assets().AddIntValue(1)
+        self.Assets().EndObject()
+        return id
+    }
+
+    fn Convert(self, p Property, v samples.Doubles, scale f64, dims i32) samples.Doubles {
+        const n = dims if dims > 0 else v.Size()
+        const r = samples.NewDoubles(n)
+        for i in range(0, n, 1) {
+            r.Set(i, v.At(i) * scale if i < v.Size() else 0.0)
+        }
+        if p.Kind() == PropKind.Color {
+            var i = 0
+            while i < n && i < 3 {
+                r.Set(i, rasters.LinearToSrgb(values.Single(numeric.Clamp(v.At(i), 0.0, 1.0))))
+                i += 1
+            }
+        }
+        return r.Copy()
+    }
+
+    fn Value(self, b jsondoc.Builder, v samples.Doubles, scalar bool) void {
+        if scalar {
+            b.AddDoubleValue(v.At(0) if v.Size() > 0 else 0.0)
+            return
+        }
+        AddArray(b, v)
+    }
+
+    fn Prop(self, b jsondoc.Builder, p Property, l KeyframeLayer, scale f64, dims i32, forceArray bool) void {
+        b.BeginObject()
+        if p.IsNull() {
+            b.SetMemberName("a")
+            b.AddIntValue(0)
+            b.SetMemberName("k")
+            b.AddIntValue(0)
+            b.EndObject()
+            return
+        }
+        const scalar = !forceArray && (dims == 1 || dims == 0 && p.Dims() == 1)
+        if cells.Strip(p.Expression()) != "" {
+            b.SetMemberName("x")
+            b.AddStringValue(p.Expression())
+            self.Warn(i18n.Tr("Expressions are passed through; many Lottie players ignore them"))
+        }
+        if p.Keys().Size() == 0 {
+            b.SetMemberName("a")
+            b.AddIntValue(0)
+            b.SetMemberName("k")
+            self.Value(b, self.Convert(p, p.Value(), scale, dims), scalar)
+            b.EndObject()
+            return
+        }
+        b.SetMemberName("a")
+        b.AddIntValue(1)
+        b.SetMemberName("k")
+        b.BeginArray()
+        const times = p.EffectiveTimes()
+        var i = 0
+        while i < p.Keys().Size() {
+            const k = p.Keys().At(i)
+            const ct = l.CompTime(times.At(i)) if !l.IsNull() else times.At(i)
+            b.BeginObject()
+            b.SetMemberName("t")
+            b.AddDoubleValue(ct * self.Fps())
+            b.SetMemberName("s")
+            self.Value(b, self.Convert(p, k.Value(), scale, dims), false)
+            if i < p.Keys().Size() - 1 {
+                if k.OutInterp() == Interp.Hold {
+                    b.SetMemberName("h")
+                    b.AddIntValue(1)
+                } else {
+                    var x1 = 0.0
+                    var y1 = 0.0
+                    var x2 = 0.0
+                    var y2 = 0.0
+                    p.SegmentEase(i, times, &x1, &y1, &x2, &y2)
+                    b.SetMemberName("o")
+                    self.Ease(b, x1, y1)
+                    b.SetMemberName("i")
+                    self.Ease(b, x2, y2)
+                    if p.Spatial() {
+                        var tin0 = samples.NoDoubles()
+                        var tout0 = samples.NoDoubles()
+                        var tin1 = samples.NoDoubles()
+                        var tout1 = samples.NoDoubles()
+                        p.AutoTangents(i, &tin0, &tout0)
+                        p.AutoTangents(i + 1, &tin1, &tout1)
+                        b.SetMemberName("to")
+                        AddArray(b, self.Convert(p, tout0, 1.0, dims))
+                        b.SetMemberName("ti")
+                        AddArray(b, self.Convert(p, tin1, 1.0, dims))
+                    }
+                }
+            }
+            b.EndObject()
+            i += 1
+        }
+        b.EndArray()
+        b.EndObject()
+    }
+
+    fn Ease(self, b jsondoc.Builder, x f64, y f64) void {
+        b.BeginObject()
+        b.SetMemberName("x")
+        b.AddDoubleValue(x)
+        b.SetMemberName("y")
+        b.AddDoubleValue(y)
+        b.EndObject()
+    }
+
+    fn PathValue(self, b jsondoc.Builder, p BezPath) void {
+        b.BeginObject()
+        b.SetMemberName("c")
+        b.AddBooleanValue(p.Closed())
+        b.SetMemberName("v")
+        b.BeginArray()
+        for v in p.V().Items() {
+            AddArray(b, samples.DoublesOf([v.X, v.Y]))
+        }
+        b.EndArray()
+        b.SetMemberName("i")
+        b.BeginArray()
+        for v2 in p.V().Items() {
+            AddArray(b, samples.DoublesOf([v2.InX, v2.InY]))
+        }
+        b.EndArray()
+        b.SetMemberName("o")
+        b.BeginArray()
+        for v3 in p.V().Items() {
+            AddArray(b, samples.DoublesOf([v3.OutX, v3.OutY]))
+        }
+        b.EndArray()
+        b.EndObject()
+    }
+
+    fn PathProp(self, b jsondoc.Builder, p Property, l KeyframeLayer) void {
+        b.BeginObject()
+        if p.Keys().Size() == 0 {
+            b.SetMemberName("a")
+            b.AddIntValue(0)
+            b.SetMemberName("k")
+            const found = p.Path()
+            self.PathValue(b, found.Clone() if !found.IsNull() else NewBezPath())
+            b.EndObject()
+            return
+        }
+        b.SetMemberName("a")
+        b.AddIntValue(1)
+        b.SetMemberName("k")
+        b.BeginArray()
+        const times = p.EffectiveTimes()
+        var n = 0
+        for k in p.Keys().Items() {
+            n = numeric.MaxInt(n, k.Path().Count() if !k.Path().IsNull() else 0)
+        }
+        var i = 0
+        while i < p.Keys().Size() {
+            const k2 = p.Keys().At(i)
+            const ct = l.CompTime(times.At(i)) if !l.IsNull() else times.At(i)
+            b.BeginObject()
+            b.SetMemberName("t")
+            b.AddDoubleValue(ct * self.Fps())
+            b.SetMemberName("s")
+            b.BeginArray()
+            var chosen BezPath = NoBezPath()
+            if !k2.Path().IsNull() && k2.Path().Count() != n {
+                chosen = k2.Path().Resampled(n)
+            } else {
+                const found = k2.Path()
+                chosen = found.Clone() if !found.IsNull() else NewBezPath()
+            }
+            self.PathValue(b, chosen)
+            b.EndArray()
+            if i < p.Keys().Size() - 1 {
+                if k2.OutInterp() == Interp.Hold {
+                    b.SetMemberName("h")
+                    b.AddIntValue(1)
+                } else {
+                    var x1 = 0.0
+                    var y1 = 0.0
+                    var x2 = 0.0
+                    var y2 = 0.0
+                    p.SegmentEase(i, times, &x1, &y1, &x2, &y2)
+                    b.SetMemberName("o")
+                    self.Ease(b, x1, y1)
+                    b.SetMemberName("i")
+                    self.Ease(b, x2, y2)
+                }
+            }
+            b.EndObject()
+            i += 1
+        }
+        b.EndArray()
+        b.EndObject()
+    }
+
+    fn Transform(self, b jsondoc.Builder, t PropGroup, l KeyframeLayer) void {
+        b.BeginObject()
+        b.SetMemberName("o")
+        self.Prop(b, t.Prop("opacity"), l, 1.0, 0, false)
+        b.SetMemberName("r")
+        self.Prop(b, t.Prop("rotation"), l, 1.0, 0, false)
+        b.SetMemberName("p")
+        self.Prop(b, t.Prop("position"), l, 1.0, 3 if l.ThreeD() else 2, false)
+        b.SetMemberName("a")
+        self.Prop(b, t.Prop("anchor"), l, 1.0, 3 if l.ThreeD() else 2, false)
+        b.SetMemberName("s")
+        self.Prop(b, t.Prop("scale"), l, 1.0, 3 if l.ThreeD() else 2, false)
+        if !t.Prop("skew").IsNull() {
+            b.SetMemberName("sk")
+            self.Prop(b, t.Prop("skew"), l, 1.0, 0, false)
+            b.SetMemberName("sa")
+            self.Prop(b, t.Prop("skew-axis"), l, 1.0, 0, false)
+        }
+        if l.ThreeD() {
+            b.SetMemberName("rx")
+            self.Prop(b, t.Prop("rotation-x"), l, 1.0, 0, false)
+            b.SetMemberName("ry")
+            self.Prop(b, t.Prop("rotation-y"), l, 1.0, 0, false)
+            b.SetMemberName("or")
+            self.Prop(b, t.Prop("orientation"), l, 1.0, 3, false)
+        }
+        b.EndObject()
+    }
+
+    fn Masks(self, b jsondoc.Builder, l KeyframeLayer) void {
+        const m = l.Masks()
+        if m.IsNull() || m.Children().Size() == 0 return
+        b.SetMemberName("hasMask")
+        b.AddBooleanValue(true)
+        b.SetMemberName("masksProperties")
+        b.BeginArray()
+        for c in m.Children().Items() {
+            const g = c.AsPropGroup()
+            if g.IsNull() continue
+            b.BeginObject()
+            b.SetMemberName("inv")
+            b.AddBooleanValue(g.Attr("inverted", "false") == "true")
+            var mode Option<String> = .None
+            const subject = g.Attr("mode", "add")
+            if subject == "subtract" {
+                mode = .Some("s")
+            }
+            if subject == "intersect" {
+                mode = .Some("i")
+            }
+            if subject == "lighten" {
+                mode = .Some("l")
+            }
+            if subject == "darken" {
+                mode = .Some("d")
+            }
+            if subject == "difference" {
+                mode = .Some("f")
+            }
+            if subject == "none" {
+                mode = .Some("n")
+            }
+            if subject != "subtract" && subject != "intersect" && subject != "lighten" && subject != "darken" && subject != "difference" && subject != "none" {
+                mode = .Some("a")
+            }
+            b.SetMemberName("mode")
+            b.AddStringValue(cells.OrEmpty(mode))
+            b.SetMemberName("nm")
+            b.AddStringValue(g.base.Name())
+            b.SetMemberName("pt")
+            self.PathProp(b, g.Prop("path"), l)
+            b.SetMemberName("o")
+            self.Prop(b, g.Prop("opacity"), l, 1.0, 0, false)
+            b.SetMemberName("x")
+            self.Prop(b, g.Prop("expansion"), l, 1.0, 0, false)
+            const f = g.Prop("feather")
+            if !f.IsNull() && (f.IsAnimated() || f.Value().At(0) > 0.0) {
+                b.SetMemberName("f")
+                self.Prop(b, f, l, 1.0, 2, false)
+                self.Warn(i18n.Tr("Mask feather is only supported by some Lottie players"))
+            }
+            b.EndObject()
+        }
+        b.EndArray()
+    }
+
+    fn Shapes(self, b jsondoc.Builder, contents PropGroup, l KeyframeLayer) void {
+        b.BeginArray()
+        if !contents.IsNull() {
+            for c in contents.Children().Items() {
+                const g = c.AsPropGroup()
+                if g.IsNull() continue
+                self.Shape(b, g, l)
+            }
+        }
+        b.EndArray()
+    }
+
+    fn Stops(self, b jsondoc.Builder, g PropGroup) void {
+        const p = g.Prop("stops")
+        const v = p.Value().Copy() if !p.IsNull() else samples.DoublesOf([0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0])
+        const n = v.Size() / 5
+        b.BeginObject()
+        b.SetMemberName("p")
+        b.AddIntValue(i64.From(n))
+        b.SetMemberName("k")
+        b.BeginObject()
+        b.SetMemberName("a")
+        b.AddIntValue(0)
+        b.SetMemberName("k")
+        b.BeginArray()
+        for i in range(0, n, 1) {
+            b.AddDoubleValue(v.At(i * 5))
+            for c in range(1, 4, 1) {
+                b.AddDoubleValue(rasters.LinearToSrgb(values.Single(numeric.Clamp(v.At(i * 5 + c), 0.0, 1.0))))
+            }
+        }
+        for i in range(0, n, 1) {
+            b.AddDoubleValue(v.At(i * 5))
+            b.AddDoubleValue(v.At(i * 5 + 4))
+        }
+        b.EndArray()
+        b.EndObject()
+        b.EndObject()
+        if !p.IsNull() && p.IsAnimated() {
+            self.Warn(i18n.Tr("Animated gradient colours are exported as their first value"))
+        }
+    }
+
+    fn StrokeCommon(self, b jsondoc.Builder, g PropGroup, l KeyframeLayer) void {
+        b.SetMemberName("w")
+        self.Prop(b, g.Prop("width"), l, 1.0, 0, false)
+        const cap = g.Attr("cap", "butt")
+        const join = g.Attr("join", "miter")
+        b.SetMemberName("lc")
+        b.AddIntValue(2 if cap == "round" else i64.From(3 if cap == "square" else 1))
+        b.SetMemberName("lj")
+        b.AddIntValue(2 if join == "round" else i64.From(3 if join == "bevel" else 1))
+        b.SetMemberName("ml")
+        b.AddDoubleValue(g.Num("miter-limit", 0.0))
+        const dash = g.Num("dash", 0.0)
+        if dash > 0.0 || !g.Prop("dash").IsNull() && g.Prop("dash").IsAnimated() {
+            b.SetMemberName("d")
+            b.BeginArray()
+            b.BeginObject()
+            b.SetMemberName("n")
+            b.AddStringValue("d")
+            b.SetMemberName("nm")
+            b.AddStringValue("dash")
+            b.SetMemberName("v")
+            self.Prop(b, g.Prop("dash"), l, 1.0, 0, false)
+            b.EndObject()
+            b.BeginObject()
+            b.SetMemberName("n")
+            b.AddStringValue("g")
+            b.SetMemberName("nm")
+            b.AddStringValue("gap")
+            b.SetMemberName("v")
+            self.Prop(b, g.Prop("gap") if g.Num("gap", 0.0) > 0.0 else g.Prop("dash"), l, 1.0, 0, false)
+            b.EndObject()
+            b.BeginObject()
+            b.SetMemberName("n")
+            b.AddStringValue("o")
+            b.SetMemberName("nm")
+            b.AddStringValue("offset")
+            b.SetMemberName("v")
+            self.Prop(b, g.Prop("dash-offset"), l, 1.0, 0, false)
+            b.EndObject()
+            b.EndArray()
+        }
+        if g.Num("taper-start", 0.0) > 0.0 || g.Num("taper-end", 0.0) > 0.0 {
+            self.Warn(i18n.Tr("Tapered strokes are exported with constant width"))
+        }
+    }
+
+    fn GradientCommon(self, b jsondoc.Builder, g PropGroup, l KeyframeLayer) void {
+        b.SetMemberName("t")
+        b.AddIntValue(2 if g.Attr("gradient", "linear") == "radial" else 1)
+        b.SetMemberName("s")
+        self.Prop(b, g.Prop("start"), l, 1.0, 2, false)
+        b.SetMemberName("e")
+        self.Prop(b, g.Prop("end"), l, 1.0, 2, false)
+        b.SetMemberName("h")
+        self.Prop(b, g.Prop("highlight-length"), l, 1.0, 0, false)
+        b.SetMemberName("a")
+        self.Prop(b, g.Prop("highlight-angle"), l, 1.0, 0, false)
+        b.SetMemberName("g")
+        self.Stops(b, g)
+    }
+
+    fn Shape(self, b jsondoc.Builder, g PropGroup, l KeyframeLayer) void {
+        var ty Option<String> = .None
+        const subject = g.Type()
+        if subject == "shape.group" {
+            ty = .Some("gr")
+        }
+        if subject == "shape.rect" {
+            ty = .Some("rc")
+        }
+        if subject == "shape.ellipse" {
+            ty = .Some("el")
+        }
+        if subject == "shape.star" {
+            ty = .Some("sr")
+        }
+        if subject == "shape.path" {
+            ty = .Some("sh")
+        }
+        if subject == "shape.fill" {
+            ty = .Some("fl")
+        }
+        if subject == "shape.stroke" {
+            ty = .Some("st")
+        }
+        if subject == "shape.gradient-fill" {
+            ty = .Some("gf")
+        }
+        if subject == "shape.gradient-stroke" {
+            ty = .Some("gs")
+        }
+        if subject == "shape.trim" {
+            ty = .Some("tm")
+        }
+        if subject == "shape.repeater" {
+            ty = .Some("rp")
+        }
+        if subject == "shape.round" {
+            ty = .Some("rd")
+        }
+        if subject == "shape.merge" {
+            ty = .Some("mm")
+        }
+        if subject == "shape.offset" {
+            ty = .Some("op")
+        }
+        if subject == "shape.pucker" {
+            ty = .Some("pb")
+        }
+        if subject == "shape.twist" {
+            ty = .Some("tw")
+        }
+        if subject == "shape.zigzag" {
+            ty = .Some("zz")
+        }
+        if subject != "shape.group" && subject != "shape.rect" && subject != "shape.ellipse" && subject != "shape.star" && subject != "shape.path" && subject != "shape.fill" && subject != "shape.stroke" && subject != "shape.gradient-fill" && subject != "shape.gradient-stroke" && subject != "shape.trim" && subject != "shape.repeater" && subject != "shape.round" && subject != "shape.merge" && subject != "shape.offset" && subject != "shape.pucker" && subject != "shape.twist" && subject != "shape.zigzag" {
+            self.Warn(i18n.Fill1(i18n.Tr("Shape operator “%s” is not supported by Lottie and was skipped"), g.base.Name()))
+            return
+        }
+        b.BeginObject()
+        b.SetMemberName("ty")
+        b.AddStringValue(cells.OrEmpty(ty))
+        b.SetMemberName("nm")
+        b.AddStringValue(g.base.Name())
+        if !g.Enabled() {
+            b.SetMemberName("hd")
+            b.AddBooleanValue(true)
+        }
+        if g.Attrs().Has("direction") {
+            b.SetMemberName("d")
+            b.AddIntValue(i64.From(numeric.ParseInt(g.Attr("direction", "1"))))
+        }
+        if cells.IsText(ty, "gr") {
+            b.SetMemberName("it")
+            b.BeginArray()
+            const contents = g.Group("contents")
+            if !contents.IsNull() {
+                for c in contents.Children().Items() {
+                    const cg = c.AsPropGroup()
+                    if !cg.IsNull() {
+                        self.Shape(b, cg, l)
+                    }
+                }
+            }
+            const tr = g.Group("transform")
+            b.BeginObject()
+            b.SetMemberName("ty")
+            b.AddStringValue("tr")
+            if !tr.IsNull() {
+                b.SetMemberName("p")
+                self.Prop(b, tr.Prop("position"), l, 1.0, 2, false)
+                b.SetMemberName("a")
+                self.Prop(b, tr.Prop("anchor"), l, 1.0, 2, false)
+                b.SetMemberName("s")
+                self.Prop(b, tr.Prop("scale"), l, 1.0, 2, false)
+                b.SetMemberName("r")
+                self.Prop(b, tr.Prop("rotation"), l, 1.0, 0, false)
+                b.SetMemberName("o")
+                self.Prop(b, tr.Prop("opacity"), l, 1.0, 0, false)
+                b.SetMemberName("sk")
+                self.Prop(b, tr.Prop("skew"), l, 1.0, 0, false)
+                b.SetMemberName("sa")
+                self.Prop(b, tr.Prop("skew-axis"), l, 1.0, 0, false)
+            }
+            b.EndObject()
+            b.EndArray()
+        }
+        if cells.IsText(ty, "rc") {
+            b.SetMemberName("p")
+            self.Prop(b, g.Prop("position"), l, 1.0, 2, false)
+            b.SetMemberName("s")
+            self.Prop(b, g.Prop("size"), l, 1.0, 2, false)
+            b.SetMemberName("r")
+            self.Prop(b, g.Prop("roundness"), l, 1.0, 0, false)
+        }
+        if cells.IsText(ty, "el") {
+            b.SetMemberName("p")
+            self.Prop(b, g.Prop("position"), l, 1.0, 2, false)
+            b.SetMemberName("s")
+            self.Prop(b, g.Prop("size"), l, 1.0, 2, false)
+        }
+        if cells.IsText(ty, "sr") {
+            b.SetMemberName("sy")
+            b.AddIntValue(1 if g.Attr("star", "true") == "true" else 2)
+            b.SetMemberName("p")
+            self.Prop(b, g.Prop("position"), l, 1.0, 2, false)
+            b.SetMemberName("pt")
+            self.Prop(b, g.Prop("points"), l, 1.0, 0, false)
+            b.SetMemberName("r")
+            self.Prop(b, g.Prop("rotation"), l, 1.0, 0, false)
+            b.SetMemberName("or")
+            self.Prop(b, g.Prop("outer-radius"), l, 1.0, 0, false)
+            b.SetMemberName("os")
+            self.Prop(b, g.Prop("outer-roundness"), l, 1.0, 0, false)
+            b.SetMemberName("ir")
+            self.Prop(b, g.Prop("inner-radius"), l, 1.0, 0, false)
+            b.SetMemberName("is")
+            self.Prop(b, g.Prop("inner-roundness"), l, 1.0, 0, false)
+        }
+        if cells.IsText(ty, "sh") {
+            b.SetMemberName("ks")
+            self.PathProp(b, g.Prop("path"), l)
+        }
+        if cells.IsText(ty, "fl") {
+            b.SetMemberName("c")
+            self.Prop(b, g.Prop("color"), l, 1.0, 4, false)
+            b.SetMemberName("o")
+            self.Prop(b, g.Prop("opacity"), l, 1.0, 0, false)
+            b.SetMemberName("r")
+            b.AddIntValue(2 if g.Attr("rule", "nonzero") == "evenodd" else 1)
+        }
+        if cells.IsText(ty, "st") {
+            b.SetMemberName("c")
+            self.Prop(b, g.Prop("color"), l, 1.0, 4, false)
+            b.SetMemberName("o")
+            self.Prop(b, g.Prop("opacity"), l, 1.0, 0, false)
+            self.StrokeCommon(b, g, l)
+        }
+        if cells.IsText(ty, "gf") {
+            self.GradientCommon(b, g, l)
+            b.SetMemberName("o")
+            self.Prop(b, g.Prop("opacity"), l, 1.0, 0, false)
+            b.SetMemberName("r")
+            b.AddIntValue(2 if g.Attr("rule", "nonzero") == "evenodd" else 1)
+        }
+        if cells.IsText(ty, "gs") {
+            self.GradientCommon(b, g, l)
+            b.SetMemberName("o")
+            self.Prop(b, g.Prop("opacity"), l, 1.0, 0, false)
+            self.StrokeCommon(b, g, l)
+        }
+        if cells.IsText(ty, "tm") {
+            b.SetMemberName("s")
+            self.Prop(b, g.Prop("start"), l, 1.0, 0, false)
+            b.SetMemberName("e")
+            self.Prop(b, g.Prop("end"), l, 1.0, 0, false)
+            b.SetMemberName("o")
+            self.Prop(b, g.Prop("offset"), l, 1.0, 0, false)
+            b.SetMemberName("m")
+            b.AddIntValue(2 if g.Attr("mode", "simultaneous") == "individually" else 1)
+        }
+        if cells.IsText(ty, "rp") {
+            b.SetMemberName("c")
+            self.Prop(b, g.Prop("copies"), l, 1.0, 0, false)
+            b.SetMemberName("o")
+            self.Prop(b, g.Prop("offset"), l, 1.0, 0, false)
+            b.SetMemberName("m")
+            b.AddIntValue(1 if g.Attr("composite", "below") == "above" else 2)
+            const rt = g.Group("transform")
+            b.SetMemberName("tr")
+            b.BeginObject()
+            b.SetMemberName("ty")
+            b.AddStringValue("tr")
+            if !rt.IsNull() {
+                b.SetMemberName("p")
+                self.Prop(b, rt.Prop("position"), l, 1.0, 2, false)
+                b.SetMemberName("a")
+                self.Prop(b, rt.Prop("anchor"), l, 1.0, 2, false)
+                b.SetMemberName("s")
+                self.Prop(b, rt.Prop("scale"), l, 1.0, 2, false)
+                b.SetMemberName("r")
+                self.Prop(b, rt.Prop("rotation"), l, 1.0, 0, false)
+                b.SetMemberName("so")
+                self.Prop(b, rt.Prop("start-opacity"), l, 1.0, 0, false)
+                b.SetMemberName("eo")
+                self.Prop(b, rt.Prop("end-opacity"), l, 1.0, 0, false)
+            }
+            b.EndObject()
+        }
+        if cells.IsText(ty, "rd") {
+            b.SetMemberName("r")
+            self.Prop(b, g.Prop("radius"), l, 1.0, 0, false)
+        }
+        if cells.IsText(ty, "mm") {
+            var mode = 0
+            const subject2 = g.Attr("mode", "add")
+            if subject2 == "merge" {
+                mode = 1
+            }
+            if subject2 == "subtract" {
+                mode = 3
+            }
+            if subject2 == "intersect" {
+                mode = 4
+            }
+            if subject2 == "exclude" {
+                mode = 5
+            }
+            if subject2 != "merge" && subject2 != "subtract" && subject2 != "intersect" && subject2 != "exclude" {
+                mode = 2
+            }
+            b.SetMemberName("mm")
+            b.AddIntValue(i64.From(mode))
+        }
+        if cells.IsText(ty, "op") {
+            b.SetMemberName("a")
+            self.Prop(b, g.Prop("amount"), l, 1.0, 0, false)
+            const join = g.Attr("join", "miter")
+            b.SetMemberName("lj")
+            b.AddIntValue(2 if join == "round" else i64.From(3 if join == "bevel" else 1))
+            b.SetMemberName("ml")
+            self.Prop(b, g.Prop("miter-limit"), l, 1.0, 0, false)
+        }
+        if cells.IsText(ty, "pb") {
+            b.SetMemberName("a")
+            self.Prop(b, g.Prop("amount"), l, 1.0, 0, false)
+        }
+        if cells.IsText(ty, "tw") {
+            b.SetMemberName("a")
+            self.Prop(b, g.Prop("angle"), l, 1.0, 0, false)
+            b.SetMemberName("c")
+            self.Prop(b, g.Prop("center"), l, 1.0, 2, false)
+        }
+        if cells.IsText(ty, "zz") {
+            b.SetMemberName("s")
+            self.Prop(b, g.Prop("size"), l, 1.0, 0, false)
+            b.SetMemberName("r")
+            self.Prop(b, g.Prop("ridges"), l, 1.0, 0, false)
+            b.SetMemberName("pt")
+            b.BeginObject()
+            b.SetMemberName("a")
+            b.AddIntValue(0)
+            b.SetMemberName("k")
+            b.AddIntValue(2 if g.Num("points", 0.0) > 0.5 else 1)
+            b.EndObject()
+        }
+        b.EndObject()
+    }
+
+    fn FontName(self, d TextDocument) String {
+        const style = ("BoldItalic" if d.Italic() else "Bold") if d.Weight() >= 700 else ("Italic" if d.Italic() else "Regular")
+        return values.Replaced(d.Font(), " ", "") + "-" + style
+    }
+
+    fn Doc(self, b jsondoc.Builder, d TextDocument) void {
+        b.BeginObject()
+        const fnValue = self.FontName(d)
+        discard self.Fonts().Add(strings.Copy(fnValue))
+        b.SetMemberName("s")
+        b.AddDoubleValue(d.Size())
+        b.SetMemberName("f")
+        b.AddStringValue(fnValue)
+        b.SetMemberName("t")
+        b.AddStringValue(values.Up(d.Text()) if d.AllCaps() else d.Text())
+        b.SetMemberName("j")
+        b.AddIntValue(2 if d.Justify() == 1 else i64.From(1 if d.Justify() == 2 else (3 if d.Justify() == 3 else 0)))
+        b.SetMemberName("tr")
+        b.AddDoubleValue(d.Tracking())
+        b.SetMemberName("lh")
+        b.AddDoubleValue(d.Leading() if d.Leading() > 0.0 else d.Size() * 1.2)
+        b.SetMemberName("ls")
+        b.AddDoubleValue(d.BaselineShift())
+        b.SetMemberName("fc")
+        AddArray(b, samples.DoublesOf([rasters.LinearToSrgb(values.Single(d.Fill().At(0))), rasters.LinearToSrgb(values.Single(d.Fill().At(1))), rasters.LinearToSrgb(values.Single(d.Fill().At(2)))]))
+        if d.ApplyStroke() && d.StrokeWidth() > 0.0 {
+            b.SetMemberName("sc")
+            AddArray(b, samples.DoublesOf([rasters.LinearToSrgb(values.Single(d.Stroke().At(0))), rasters.LinearToSrgb(values.Single(d.Stroke().At(1))), rasters.LinearToSrgb(values.Single(d.Stroke().At(2)))]))
+            b.SetMemberName("sw")
+            b.AddDoubleValue(d.StrokeWidth())
+            b.SetMemberName("of")
+            b.AddBooleanValue(d.FillOverStroke())
+        }
+        if d.IsBox() {
+            b.SetMemberName("sz")
+            AddArray(b, samples.DoublesOf([d.BoxWidth(), d.BoxHeight()]))
+            b.SetMemberName("ps")
+            AddArray(b, samples.DoublesOf([0.0, 0.0]))
+        }
+        b.EndObject()
+    }
+
+    fn Text(self, b jsondoc.Builder, l KeyframeLayer) void {
+        const tg = l.TextGroup()
+        b.SetMemberName("t")
+        b.BeginObject()
+        const src = tg.Prop("source-text") if !tg.IsNull() else NoProperty()
+        b.SetMemberName("d")
+        b.BeginObject()
+        b.SetMemberName("k")
+        b.BeginArray()
+        if !src.IsNull() && src.Keys().Size() > 0 {
+            for k in src.Keys().Items() {
+                b.BeginObject()
+                b.SetMemberName("s")
+                const found = k.Text()
+                self.Doc(b, found.Clone() if !found.IsNull() else NewTextDocument())
+                b.SetMemberName("t")
+                b.AddDoubleValue(l.CompTime(k.Time()) * self.Fps())
+                b.EndObject()
+            }
+        } else {
+            b.BeginObject()
+            b.SetMemberName("s")
+            self.Doc(b, src.Text() if !src.IsNull() && !src.Text().IsNull() else NewTextDocument())
+            b.SetMemberName("t")
+            b.AddDoubleValue(0.0)
+            b.EndObject()
+        }
+        b.EndArray()
+        b.EndObject()
+        b.SetMemberName("p")
+        b.BeginObject()
+        const po = tg.Group("path-options") if !tg.IsNull() else NoPropGroup()
+        if !po.IsNull() && po.Attr("mask", "") != "" && !l.Masks().IsNull() {
+            var mi = 0
+            for c in l.Masks().Children().Items() {
+                if c.Key() == po.Attr("mask", "") break
+                mi += 1
+            }
+            b.SetMemberName("m")
+            b.AddIntValue(i64.From(mi))
+            b.SetMemberName("f")
+            self.Prop(b, po.Prop("first-margin"), l, 1.0, 0, false)
+            b.SetMemberName("l")
+            self.Prop(b, po.Prop("last-margin"), l, 1.0, 0, false)
+            b.SetMemberName("r")
+            self.Prop(b, po.Prop("reverse"), l, 1.0, 0, false)
+            b.SetMemberName("p")
+            self.Prop(b, po.Prop("perpendicular"), l, 1.0, 0, false)
+            b.SetMemberName("a")
+            self.Prop(b, po.Prop("force-alignment"), l, 1.0, 0, false)
+        }
+        b.EndObject()
+        b.SetMemberName("m")
+        b.BeginObject()
+        const more = tg.Group("more-options") if !tg.IsNull() else NoPropGroup()
+        b.SetMemberName("g")
+        b.AddIntValue(i64.From(more.Choice("grouping", 0.0) + 1) if !more.IsNull() else 1)
+        b.SetMemberName("a")
+        self.Prop(b, more.Prop("grouping-alignment") if !more.IsNull() else NoProperty(), l, 1.0, 2, false)
+        b.EndObject()
+        b.SetMemberName("a")
+        b.BeginArray()
+        const animators = tg.Group("animators") if !tg.IsNull() else NoPropGroup()
+        if !animators.IsNull() {
+            for an in animators.GroupsOfType("text.animator").Items() {
+                self.Animator(b, an, l)
+            }
+        }
+        b.EndArray()
+        b.EndObject()
+    }
+
+    fn Animator(self, b jsondoc.Builder, an PropGroup, l KeyframeLayer) void {
+        b.BeginObject()
+        b.SetMemberName("nm")
+        b.AddStringValue(an.base.Name())
+        const sels = an.Group("selectors")
+        var sel = NoPropGroup()
+        if !sels.IsNull() {
+            for c in sels.Children().Items() {
+                const g = c.AsPropGroup()
+                if g.IsNull() continue
+                if g.Type() == "text.selector.range" && sel.IsNull() {
+                    sel = g.Clone()
+                } else {
+                    self.Warn(i18n.Tr("Only the first range selector of each text animator is exported to Lottie"))
+                }
+            }
+        }
+        b.SetMemberName("s")
+        b.BeginObject()
+        if !sel.IsNull() {
+            b.SetMemberName("t")
+            b.AddIntValue(0)
+            const based = sel.Attr("based-on", "characters")
+            b.SetMemberName("b")
+            b.AddIntValue(2 if based == "characters-excluding-spaces" else i64.From(3 if based == "words" else (4 if based == "lines" else 1)))
+            const shape = sel.Attr("shape", "square")
+            const sh = 2 if shape == "ramp-up" else (3 if shape == "ramp-down" else (4 if shape == "triangle" else (5 if shape == "round" else (6 if shape == "smooth" else 1))))
+            b.SetMemberName("sh")
+            b.AddIntValue(i64.From(sh))
+            b.SetMemberName("r")
+            b.AddIntValue(2 if sel.Attr("units", "percent") == "index" else 1)
+            b.SetMemberName("rn")
+            b.AddIntValue(1 if sel.Attr("randomize", "false") == "true" else 0)
+            const mode = sel.Attr("mode", "add")
+            b.SetMemberName("m")
+            b.AddIntValue(2 if mode == "subtract" else i64.From(3 if mode == "intersect" else (4 if mode == "min" else (5 if mode == "max" else (6 if mode == "difference" else 1)))))
+            b.SetMemberName("s")
+            self.Prop(b, sel.Prop("start"), l, 1.0, 0, false)
+            b.SetMemberName("e")
+            self.Prop(b, sel.Prop("end"), l, 1.0, 0, false)
+            b.SetMemberName("o")
+            self.Prop(b, sel.Prop("offset"), l, 1.0, 0, false)
+            b.SetMemberName("a")
+            self.Prop(b, sel.Prop("amount"), l, 1.0, 0, false)
+            b.SetMemberName("xe")
+            self.Prop(b, sel.Prop("ease-high"), l, 1.0, 0, false)
+            b.SetMemberName("ne")
+            self.Prop(b, sel.Prop("ease-low"), l, 1.0, 0, false)
+        }
+        b.EndObject()
+        b.SetMemberName("a")
+        b.BeginObject()
+        const props = an.Group("properties")
+        if !props.IsNull() {
+            for c in props.Children().Items() {
+                const p = c.AsProperty()
+                if p.IsNull() continue
+                const subject = p.base.Key()
+                if subject == "position" {
+                    b.SetMemberName("p")
+                    self.Prop(b, p, l, 1.0, 2, false)
+                }
+                if subject == "anchor" {
+                    b.SetMemberName("a")
+                    self.Prop(b, p, l, 1.0, 2, false)
+                }
+                if subject == "scale" {
+                    b.SetMemberName("s")
+                    self.Prop(b, p, l, 1.0, 2, false)
+                }
+                if subject == "rotation" {
+                    b.SetMemberName("r")
+                    self.Prop(b, p, l, 1.0, 0, false)
+                }
+                if subject == "skew" {
+                    b.SetMemberName("sk")
+                    self.Prop(b, p, l, 1.0, 0, false)
+                }
+                if subject == "opacity" {
+                    b.SetMemberName("o")
+                    self.Prop(b, p, l, 1.0, 0, false)
+                }
+                if subject == "fill-color" {
+                    b.SetMemberName("fc")
+                    self.Prop(b, p, l, 1.0, 4, false)
+                }
+                if subject == "stroke-color" {
+                    b.SetMemberName("sc")
+                    self.Prop(b, p, l, 1.0, 4, false)
+                }
+                if subject == "stroke-width" {
+                    b.SetMemberName("sw")
+                    self.Prop(b, p, l, 1.0, 0, false)
+                }
+                if subject == "tracking" {
+                    b.SetMemberName("t")
+                    self.Prop(b, p, l, 1.0, 0, false)
+                }
+                if subject != "position" && subject != "anchor" && subject != "scale" && subject != "rotation" && subject != "skew" && subject != "opacity" && subject != "fill-color" && subject != "stroke-color" && subject != "stroke-width" && subject != "tracking" {
+                    self.Warn(i18n.Fill1(i18n.Tr("Text animator property “%s” is not supported by Lottie"), p.base.Name()))
+                }
+            }
+        }
+        b.EndObject()
+        b.EndObject()
+    }
+}
+
+fn NoLottieExport() LottieExport { LottieExport { cell = cells.NullCell<lottieExportData>() } }
+
+fn lottieExportFields() lottieExportData {
+
+    lottieExportData {
+        warnings = cells.Texts()
+        project = NoProject()
+        renderer = NoKeyframeRenderer()
+        assetIds = cells.TextTable()
+        assets = jsondoc.NewBuilder()
+        assetCount = 0
+        fps = 0.0
+        fonts = cells.TextSet()
+    }
+}
+
+fn freshLottieExport() LottieExport {
+
+    LottieExport { cell = cells.NewCell(lottieExportFields()) }
+}
+
+fn NewLottieExport(project Project) LottieExport {
+    const made = freshLottieExport()
+    made.SetProject(project.Clone())
+    made
+}
+
+fn LottieExportBlendCode(b rasters.BlendMode) i32 {
+    match b {
+        Normal: {
+            return 0
+        }
+        Multiply: {
+            return 1
+        }
+        Screen: {
+            return 2
+        }
+        Overlay: {
+            return 3
+        }
+        Darken: {
+            return 4
+        }
+        Lighten: {
+            return 5
+        }
+        ColorDodge: {
+            return 6
+        }
+        ColorBurn: {
+            return 7
+        }
+        HardLight: {
+            return 8
+        }
+        SoftLight: {
+            return 9
+        }
+        Difference: {
+            return 10
+        }
+        Exclusion: {
+            return 11
+        }
+        Hue: {
+            return 12
+        }
+        Saturation: {
+            return 13
+        }
+        Color: {
+            return 14
+        }
+        Luminosity: {
+            return 15
+        }
+        LinearDodge: {
+            return 16
+        }
+        HardMix: {
+            return 17
+        }
+        _: {
+            return -1
+        }
+    }
+}
+
+fn LottieExportBlendFromCode(c i32) rasters.BlendMode {
+    const items = cells.NewList<rasters.BlendMode>(fn(value rasters.BlendMode) rasters.BlendMode { value }, fn(left rasters.BlendMode, right rasters.BlendMode) bool { left == right })
+    items.Add(rasters.BlendMode.Normal)
+    items.Add(rasters.BlendMode.Multiply)
+    items.Add(rasters.BlendMode.Screen)
+    items.Add(rasters.BlendMode.Overlay)
+    items.Add(rasters.BlendMode.Darken)
+    items.Add(rasters.BlendMode.Lighten)
+    items.Add(rasters.BlendMode.ColorDodge)
+    items.Add(rasters.BlendMode.ColorBurn)
+    items.Add(rasters.BlendMode.HardLight)
+    items.Add(rasters.BlendMode.SoftLight)
+    items.Add(rasters.BlendMode.Difference)
+    items.Add(rasters.BlendMode.Exclusion)
+    items.Add(rasters.BlendMode.Hue)
+    items.Add(rasters.BlendMode.Saturation)
+    items.Add(rasters.BlendMode.Color)
+    items.Add(rasters.BlendMode.Luminosity)
+    items.Add(rasters.BlendMode.LinearDodge)
+    items.Add(rasters.BlendMode.HardMix)
+    const m = items.Clone()
+    return m.At(c) if c >= 0 && c < m.Size() else rasters.BlendMode.Normal
+}
+
+fn LottieExportTo8(v f64) i32 {
+    return numeric.ClampInt(values.IntOfF64(numeric.Round(values.Single(rasters.LinearToSrgb(values.Single(numeric.Clamp(v, 0.0, 1.0))) * 255.0))), 0, 255)
+}
+
+struct lottieImportData {
+    warnings cells.List<String>
+    project Project
+    fps f64
+    assets cells.Map<String, jsondoc.Object>
+    made cells.Map<String, KeyframeItem>
+    baseDir String
+    prevInInterp Interp
+    prevInX f64
+    prevInY f64
+    prevTi samples.Doubles
+}
+
+struct LottieImport implements cells.Handle<LottieImport> {
+    cell cells.Cell<lottieImportData>
+
+    fn Clone(self) LottieImport { LottieImport { cell = self.cell.Clone() } }
+
+    fn Same(self, other LottieImport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Warnings(self) cells.List<String> { cells.Read(self.cell, fn(data lottieImportData) cells.List<String> { data.warnings.Clone() }) }
+
+    fn SetWarnings(self, value cells.List<String>) void { self.cell.Edit(fn(&data lottieImportData) void capture(value) { data.warnings = value.Clone() }) }
+
+    fn Project(self) Project { cells.Read(self.cell, fn(data lottieImportData) Project { data.project.Clone() }) }
+
+    fn SetProject(self, value Project) void { self.cell.Edit(fn(&data lottieImportData) void capture(value) { data.project = value.Clone() }) }
+
+    fn Fps(self) f64 { cells.Read(self.cell, fn(data lottieImportData) f64 { data.fps }) }
+
+    fn SetFps(self, value f64) void { self.cell.Edit(fn(&data lottieImportData) void capture(value) { data.fps = value }) }
+
+    fn Assets(self) cells.Map<String, jsondoc.Object> { cells.Read(self.cell, fn(data lottieImportData) cells.Map<String, jsondoc.Object> { data.assets.Clone() }) }
+
+    fn SetAssets(self, value cells.Map<String, jsondoc.Object>) void { self.cell.Edit(fn(&data lottieImportData) void capture(value) { data.assets = value.Clone() }) }
+
+    fn Made(self) cells.Map<String, KeyframeItem> { cells.Read(self.cell, fn(data lottieImportData) cells.Map<String, KeyframeItem> { data.made.Clone() }) }
+
+    fn SetMade(self, value cells.Map<String, KeyframeItem>) void { self.cell.Edit(fn(&data lottieImportData) void capture(value) { data.made = value.Clone() }) }
+
+    fn BaseDir(self) String { cells.Read(self.cell, fn(data lottieImportData) String { strings.Copy(data.baseDir) }) }
+
+    fn SetBaseDir(self, value String) void { self.cell.Edit(fn(&data lottieImportData) void capture(value) { data.baseDir = strings.Copy(value) }) }
+
+    fn PrevInInterp(self) Interp { cells.Read(self.cell, fn(data lottieImportData) Interp { data.prevInInterp }) }
+
+    fn SetPrevInInterp(self, value Interp) void { self.cell.Edit(fn(&data lottieImportData) void capture(value) { data.prevInInterp = value }) }
+
+    fn PrevInX(self) f64 { cells.Read(self.cell, fn(data lottieImportData) f64 { data.prevInX }) }
+
+    fn SetPrevInX(self, value f64) void { self.cell.Edit(fn(&data lottieImportData) void capture(value) { data.prevInX = value }) }
+
+    fn PrevInY(self) f64 { cells.Read(self.cell, fn(data lottieImportData) f64 { data.prevInY }) }
+
+    fn SetPrevInY(self, value f64) void { self.cell.Edit(fn(&data lottieImportData) void capture(value) { data.prevInY = value }) }
+
+    fn PrevTi(self) samples.Doubles { cells.Read(self.cell, fn(data lottieImportData) samples.Doubles { data.prevTi.Clone() }) }
+
+    fn SetPrevTi(self, value samples.Doubles) void { self.cell.Edit(fn(&data lottieImportData) void capture(value) { data.prevTi = value.Clone() }) }
+
+    fn ImportText(self, text String, baseDir String) Result<Composition, values.Fault> {
+        self.SetBaseDir(strings.Copy(baseDir))
+        const got = JsonUtilParse(text) else fault { return .Err(fault) }
+        const root = got.GetObject()
+        if !root.HasMember("layers") {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", i18n.Tr("This is not a Lottie animation")))
+        }
+        self.SetFps(JsonUtilNum(root, "fr", 30.0))
+        if root.HasMember("assets") {
+            for e in root.GetArrayMember("assets").GetElements().Items() {
+                const a = e.GetObject()
+                self.Assets().Set(JsonUtilStr(a, "id", ""), a.Clone())
+            }
+        }
+        const comp = NewComposition(JsonUtilStr(root, "nm", i18n.Tr("Lottie Animation")), values.IntOfF64(JsonUtilNum(root, "w", 512.0)), values.IntOfF64(JsonUtilNum(root, "h", 512.0)), self.Fps(), (JsonUtilNum(root, "op", 60.0) - JsonUtilNum(root, "ip", 0.0)) / self.Fps())
+        self.Project().AddItem(comp.base)
+        self.BuildLayers(comp, root.GetArrayMember("layers"), 0)
+        if root.HasMember("markers") {
+            for e in root.GetArrayMember("markers").GetElements().Items() {
+                const m = e.GetObject()
+                comp.Markers().Add(NewMarker(JsonUtilNum(m, "tm", 0.0) / self.Fps(), JsonUtilStr(m, "cm", ""), JsonUtilNum(m, "dr", 0.0) / self.Fps()))
+            }
+        }
+        return .Ok(comp)
+    }
+
+    fn ImportFile(self, path String) Result<Composition, values.Fault> {
+        var text Option<String> = .None
+        const got = values.ReadFile(path) else fault { return .Err(fault) }
+        text = .Some(got.Text())
+        const got2 = self.ImportText(cells.OrEmpty(text), values.DirectoryName(path)) else fault { return .Err(fault) }
+        return .Ok(got2.Clone())
+    }
+
+    fn Warn(self, w String) void {
+        if !self.Warnings().Contains(w) {
+            self.Warnings().Add(strings.Copy(w))
+        }
+    }
+
+    fn BuildLayers(self, comp Composition, arr jsondoc.Array, depth i32) void {
+        const byInd = cells.IntMap<KeyframeLayer>(fn(value KeyframeLayer) KeyframeLayer { value.Clone() })
+        const parents = cells.NewMap<KeyframeLayer, i32>(fn(value KeyframeLayer) KeyframeLayer { value.Clone() }, fn(left KeyframeLayer, right KeyframeLayer) bool { left == right }, fn(value KeyframeLayer) u64 { value.Id() }, fn(value i32) i32 { value })
+        const order = cells.Handles<KeyframeLayer>()
+        const matteTypes = cells.NewMap<KeyframeLayer, i32>(fn(value KeyframeLayer) KeyframeLayer { value.Clone() }, fn(left KeyframeLayer, right KeyframeLayer) bool { left == right }, fn(value KeyframeLayer) u64 { value.Id() }, fn(value i32) i32 { value })
+        for e in arr.GetElements().Items() {
+            const o = e.GetObject()
+            const l = self.MakeLayer(comp, o, depth)
+            if l.IsNull() continue
+            const ind = values.IntOfF64(JsonUtilNum(o, "ind", f64.From(order.Size() + 1)))
+            byInd.Set(ind, l.Clone())
+            if o.HasMember("parent") {
+                parents.Set(l.Clone(), values.IntOfF64(JsonUtilNum(o, "parent", 0.0)))
+            }
+            if o.HasMember("tt") {
+                matteTypes.Set(l.Clone(), values.IntOfF64(JsonUtilNum(o, "tt", 0.0)))
+            }
+            order.Add(l.Clone())
+        }
+        for l in order.Items() {
+            l.SetComp(comp.Clone())
+            comp.Layers().Add(l.Clone())
+        }
+        for key in parents.Keys().Items() {
+            const entry = parents.At(key)
+            const p = values.ValueOr<KeyframeLayer>(byInd.Get(entry), NoKeyframeLayer())
+            if !p.IsNull() {
+                key.SetParentId(p.IdValue())
+            }
+        }
+        for key2 in matteTypes.Keys().Items() {
+            const entry2 = matteTypes.At(key2)
+            if entry2 == 1 {
+                key2.SetMatteMode(MatteMode.Alpha)
+            }
+            if entry2 == 2 {
+                key2.SetMatteMode(MatteMode.AlphaInverted)
+            }
+            if entry2 == 3 {
+                key2.SetMatteMode(MatteMode.Luma)
+            }
+            if entry2 == 4 {
+                key2.SetMatteMode(MatteMode.LumaInverted)
+            }
+        }
+    }
+
+    fn MakeLayer(self, comp Composition, o jsondoc.Object, depth i32) KeyframeLayer {
+        const ty = values.IntOfF64(JsonUtilNum(o, "ty", -1.0))
+        const name = JsonUtilStr(o, "nm", i18n.Tr("Layer"))
+        var l = NoKeyframeLayer()
+        if ty == 0 {
+            const refId = JsonUtilStr(o, "refId", "")
+            const nested = self.Precomp(refId, values.IntOfF64(JsonUtilNum(o, "w", f64.From(comp.Width()))), values.IntOfF64(JsonUtilNum(o, "h", f64.From(comp.Height()))), depth)
+            if nested.IsNull() return NoKeyframeLayer()
+            l = PrecompLayer(comp, nested)
+        }
+        if ty == 1 {
+            l = FactorySolid(comp, name, LottieImportHex(JsonUtilStr(o, "sc", "#000000")), values.IntOfF64(JsonUtilNum(o, "sw", 100.0)), values.IntOfF64(JsonUtilNum(o, "sh", 100.0)))
+        }
+        if ty == 2 {
+            const f = self.Image(JsonUtilStr(o, "refId", ""))
+            if f.IsNull() return NoKeyframeLayer()
+            l = FootageLayer(comp, f)
+        }
+        if ty == 3 {
+            l = NullLayer(comp)
+        }
+        if ty == 4 {
+            l = ShapeLayer(comp, name)
+            if o.HasMember("shapes") {
+                self.Shapes(l.Contents(), o.GetArrayMember("shapes"), l)
+            }
+        }
+        if ty == 5 {
+            l = TextLayer(comp, "")
+            self.Text(l, o)
+        }
+        if ty != 0 && ty != 1 && ty != 2 && ty != 3 && ty != 4 && ty != 5 {
+            self.Warn(i18n.Fill1(i18n.Tr("Lottie layer type %d is not supported"), format.I32(ty)))
+            return NoKeyframeLayer()
+        }
+        l.SetName(strings.Copy(name))
+        l.Root().base.SetName(strings.Copy(name))
+        l.SetStretch(JsonUtilNum(o, "sr", 1.0))
+        l.SetStartTime(JsonUtilNum(o, "st", 0.0) / self.Fps())
+        l.SetInPoint(JsonUtilNum(o, "ip", 0.0) / self.Fps())
+        l.SetOutPoint(JsonUtilNum(o, "op", comp.Duration() * self.Fps()) / self.Fps())
+        l.SetVideo(!BoolOf(o, "hd", false))
+        l.SetThreeD(JsonUtilNum(o, "ddd", 0.0) == 1.0)
+        l.SetBlend(LottieExportBlendFromCode(values.IntOfF64(JsonUtilNum(o, "bm", 0.0))))
+        if JsonUtilNum(o, "ao", 0.0) == 1.0 {
+            l.SetAutoOrient(AutoOrient.AlongPath)
+        }
+        if o.HasMember("ks") {
+            self.Transform(l, o.GetObjectMember("ks"))
+        }
+        if o.HasMember("masksProperties") {
+            self.Masks(l, o.GetArrayMember("masksProperties"))
+        }
+        if o.HasMember("ef") {
+            self.Warn(i18n.Tr("Lottie effects were not imported"))
+        }
+        if ty == 0 && o.HasMember("tm") {
+            l.SetTimeRemap(true)
+            self.ReadProp(l.Root().Prop("time-remap"), o.GetObjectMember("tm"), l, 1.0)
+        }
+        return l
+    }
+
+    fn Precomp(self, id String, w i32, h i32, depth i32) Composition {
+        if self.Made().Has(id) return values.ValueOr<KeyframeItem>(self.Made().Get(id), NoKeyframeItem()).AsComposition()
+        const a = values.ValueOr<jsondoc.Object>(self.Assets().Get(id), jsondoc.NoObject())
+        if a.IsNull() || !a.HasMember("layers") || depth > 12 return NoComposition()
+        const c = NewComposition(JsonUtilStr(a, "nm", id), w, h, self.Fps(), 1.0)
+        var maxop = 0.0
+        for e in a.GetArrayMember("layers").GetElements().Items() {
+            maxop = numeric.Max(maxop, JsonUtilNum(e.GetObject(), "op", 0.0))
+        }
+        c.SetDuration(numeric.Max(1.0 / self.Fps(), maxop / self.Fps()))
+        self.Project().AddItem(c.base)
+        self.Made().Set(strings.Copy(id), c.base.Clone())
+        self.BuildLayers(c, a.GetArrayMember("layers"), depth + 1)
+        return c
+    }
+
+    fn Image(self, id String) Footage {
+        if self.Made().Has(id) return values.ValueOr<KeyframeItem>(self.Made().Get(id), NoKeyframeItem()).AsFootage()
+        const a = values.ValueOr<jsondoc.Object>(self.Assets().Get(id), jsondoc.NoObject())
+        if a.IsNull() return NoFootage()
+        const p = JsonUtilStr(a, "p", "")
+        var path Option<String> = .None
+        if strings.StartsWith(p, "data:") {
+            const comma = cells.IndexOf(p, ",", 0)
+            const data = values.DecodeBase64(cells.Substring(p, comma + 1, -1))
+            const dir = values.JoinPath([values.UserCacheDirectory(), "keyframe", "lottie"])
+            discard values.MakeDirectories(dir)
+            path = .Some(values.JoinPath([strings.Copy(dir), platform.ComputeForOctets(platform.ChecksumType.Sha1, data) + ".png"]))
+            var failure Option<values.Fault> = .None
+            while true {
+                const done = values.WriteFile(cells.OrEmpty(path), data) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                break
+            }
+            match failure {
+                Some(e): {
+                    return NoFootage()
+                }
+                None: {}
+            }
+        } else {
+            path = .Some(values.JoinPath([self.BaseDir(), JsonUtilStr(a, "u", ""), strings.Copy(p)]))
+        }
+        const f = NewFootage(cells.OrEmpty(path), FootageKind.Image)
+        f.SetWidth(values.IntOfF64(JsonUtilNum(a, "w", 0.0)))
+        f.SetHeight(values.IntOfF64(JsonUtilNum(a, "h", 0.0)))
+        f.base.SetName(JsonUtilStr(a, "nm", id))
+        self.Project().AddItem(f.base)
+        self.Made().Set(strings.Copy(id), f.base.Clone())
+        return f
+    }
+
+    fn LotValue(self, n jsondoc.Node) samples.Doubles {
+        if n.GetNodeType() == jsondoc.NodeType.Array return NodeArray(n)
+        return samples.DoublesOf([values.RealOfI64(n.GetInt()) if n.GetValueKind() == jsondoc.ValueKind.Int else n.GetDouble()])
+    }
+
+    fn FirstOf(self, o jsondoc.Object, key String, fallback f64) f64 {
+        if !o.HasMember(key) return fallback
+        const n = o.GetMember(key)
+        if n.GetNodeType() == jsondoc.NodeType.Array {
+            const a = NodeArray(n)
+            return a.At(0) if a.Size() > 0 else fallback
+        }
+        return JsonUtilNum(o, key, fallback)
+    }
+
+    fn Adapt(self, p Property, v samples.Doubles) samples.Doubles {
+        const r = samples.NewDoubles(p.Dims())
+        var i = 0
+        while i < p.Dims() {
+            r.Set(i, v.At(i) if i < v.Size() else (1.0 if p.Kind() == PropKind.Color && i == 3 else (p.Value().At(i) if i < p.Value().Size() else 0.0)))
+            i += 1
+        }
+        if p.Kind() == PropKind.Color {
+            var i2 = 0
+            while i2 < 3 && i2 < v.Size() {
+                r.Set(i2, rasters.SrgbToLinear(values.Single(numeric.Clamp(v.At(i2), 0.0, 1.0))))
+                i2 += 1
+            }
+        }
+        return r.Copy()
+    }
+
+    fn ReadProp(self, p Property, o jsondoc.Object, l KeyframeLayer, scale f64) void {
+        if p.IsNull() return
+        if o.HasMember("x") {
+            p.SetExpression(JsonUtilStr(o, "x", ""))
+        }
+        const k = o.GetMember("k")
+        var animated = JsonUtilNum(o, "a", 0.0) == 1.0
+        if !animated && k.GetNodeType() == jsondoc.NodeType.Array {
+            const arr = k.GetArray()
+            if arr.GetLength() > 0 && arr.GetElement(0).GetNodeType() == jsondoc.NodeType.Object && arr.GetElement(0).GetObject().HasMember("t") {
+                animated = true
+            }
+        }
+        if !animated {
+            const v = self.LotValue(k)
+            for i in range(0, v.Size(), 1) {
+                v.Set(i, v.At(i) * scale)
+            }
+            p.SetValue(self.Adapt(p, v))
+            return
+        }
+        const arr = k.GetArray()
+        var prevEnd = samples.NoDoubles()
+        var prev = NoKeyframe()
+        var i u32 = 0
+        while i < arr.GetLength() {
+            const ko = arr.GetElement(i).GetObject()
+            const t = JsonUtilNum(ko, "t", 0.0) / self.Fps()
+            const lt = l.LayerTime(t) if !l.IsNull() else t
+            var v = samples.NoDoubles()
+            if ko.HasMember("s") {
+                v = self.LotValue(ko.GetMember("s"))
+            } else {
+                if !prevEnd.IsNull() {
+                    v = prevEnd.Copy()
+                } else {
+                    i = values.AddU32(i, 1)
+                    continue
+                }
+            }
+            for c in range(0, v.Size(), 1) {
+                v.Set(c, v.At(c) * scale)
+            }
+            const key = NewKeyframe(lt)
+            key.SetValue(self.Adapt(p, v))
+            key.SetSpatialAuto(false)
+            key.SetTangentIn(samples.NewDoubles(p.Dims()))
+            key.SetTangentOut(samples.NewDoubles(p.Dims()))
+            if !prev.IsNull() && prev.OutInterp() != Interp.Hold {
+                key.SetInInterp(self.PrevInInterp())
+                key.SetEaseInX(self.PrevInX())
+                key.SetEaseInY(self.PrevInY())
+                if p.Spatial() && !self.PrevTi().IsNull() {
+                    key.SetTangentIn(self.AdaptRaw(p, self.PrevTi()))
+                }
+            }
+            p.Keys().Add(key.Clone())
+            self.ApplyEase(ko, key, p)
+            prevEnd = self.LotValue(ko.GetMember("e")) if ko.HasMember("e") else samples.NoDoubles()
+            if !prevEnd.IsNull() {
+                for c in range(0, prevEnd.Size(), 1) {
+                    prevEnd.Set(c, prevEnd.At(c) * scale)
+                }
+            }
+            prev = key.Clone()
+            i = values.AddU32(i, 1)
+        }
+        p.SortKeys()
+    }
+
+    fn AdaptRaw(self, p Property, v samples.Doubles) samples.Doubles {
+        const r = samples.NewDoubles(p.Dims())
+        var i = 0
+        while i < p.Dims() && i < v.Size() {
+            r.Set(i, v.At(i))
+            i += 1
+        }
+        return r.Copy()
+    }
+
+    fn ApplyEase(self, ko jsondoc.Object, key Keyframe, p Property) void {
+        if JsonUtilNum(ko, "h", 0.0) == 1.0 {
+            key.SetOutInterp(Interp.Hold)
+            self.SetPrevInInterp(Interp.Linear)
+            self.SetPrevTi(samples.NoDoubles())
+            return
+        }
+        var ox = 0.0
+        var oy = 0.0
+        var ix = 1.0
+        var iy = 1.0
+        if ko.HasMember("o") {
+            const o = ko.GetObjectMember("o")
+            ox = self.FirstOf(o, "x", 0.0)
+            oy = self.FirstOf(o, "y", 0.0)
+        }
+        if ko.HasMember("i") {
+            const i = ko.GetObjectMember("i")
+            ix = self.FirstOf(i, "x", 1.0)
+            iy = self.FirstOf(i, "y", 1.0)
+        }
+        const linear = numeric.Abs(ox - oy) < 1e-6 && numeric.Abs(ix - iy) < 1e-6
+        key.SetOutInterp(Interp.Linear if linear else Interp.Bezier)
+        key.SetEaseOutX(ox)
+        key.SetEaseOutY(oy)
+        self.SetPrevInInterp(Interp.Linear if linear else Interp.Bezier)
+        self.SetPrevInX(ix)
+        self.SetPrevInY(iy)
+        if ko.HasMember("to") {
+            key.SetTangentOut(self.AdaptRaw(p, NodeArray(ko.GetMember("to"))))
+        }
+        self.SetPrevTi(NodeArray(ko.GetMember("ti")) if ko.HasMember("ti") else samples.NoDoubles())
+    }
+
+    fn ReadPath(self, o jsondoc.Object) BezPath {
+        const p = NewBezPath()
+        p.SetClosed(BoolOf(o, "c", false))
+        if !o.HasMember("v") return p
+        const vs = o.GetArrayMember("v")
+        const ins = o.GetArrayMember("i") if o.HasMember("i") else jsondoc.NoArray()
+        const outs = o.GetArrayMember("o") if o.HasMember("o") else jsondoc.NoArray()
+        var i u32 = 0
+        while i < vs.GetLength() {
+            const v = NodeArray(vs.GetElement(i))
+            const iv = NodeArray(ins.GetElement(i)) if !ins.IsNull() && i < ins.GetLength() else samples.DoublesOf([0.0, 0.0])
+            const ov = NodeArray(outs.GetElement(i)) if !outs.IsNull() && i < outs.GetLength() else samples.DoublesOf([0.0, 0.0])
+            p.Add(v.At(0), v.At(1), iv.At(0), iv.At(1), ov.At(0), ov.At(1))
+            i = values.AddU32(i, 1)
+        }
+        return p
+    }
+
+    fn ReadPathProp(self, p Property, o jsondoc.Object, l KeyframeLayer) void {
+        if p.IsNull() return
+        const k = o.GetMember("k")
+        if k.GetNodeType() == jsondoc.NodeType.Object {
+            p.SetPath(self.ReadPath(k.GetObject()))
+            return
+        }
+        const arr = k.GetArray()
+        var prevE = jsondoc.NoObject()
+        var prev = NoKeyframe()
+        var i u32 = 0
+        while i < arr.GetLength() {
+            const ko = arr.GetElement(i).GetObject()
+            const t = JsonUtilNum(ko, "t", 0.0) / self.Fps()
+            var sv = jsondoc.NoObject()
+            if ko.HasMember("s") {
+                const sn = ko.GetMember("s")
+                sv = sn.GetArray().GetElement(0).GetObject() if sn.GetNodeType() == jsondoc.NodeType.Array else sn.GetObject()
+            } else {
+                if !prevE.IsNull() {
+                    sv = prevE.Clone()
+                }
+            }
+            if sv.IsNull() {
+                i = values.AddU32(i, 1)
+                continue
+            }
+            const key = NewKeyframe(l.LayerTime(t) if !l.IsNull() else t)
+            key.SetPath(self.ReadPath(sv))
+            if !prev.IsNull() && prev.OutInterp() != Interp.Hold {
+                key.SetInInterp(self.PrevInInterp())
+                key.SetEaseInX(self.PrevInX())
+                key.SetEaseInY(self.PrevInY())
+            }
+            self.ApplyEase(ko, key, p)
+            p.Keys().Add(key.Clone())
+            if ko.HasMember("e") {
+                const en = ko.GetMember("e")
+                prevE = en.GetArray().GetElement(0).GetObject() if en.GetNodeType() == jsondoc.NodeType.Array else en.GetObject()
+            } else {
+                prevE = jsondoc.NoObject()
+            }
+            prev = key.Clone()
+            i = values.AddU32(i, 1)
+        }
+        p.SortKeys()
+    }
+
+    fn Transform(self, l KeyframeLayer, ks jsondoc.Object) void {
+        const t = l.Transform()
+        if ks.HasMember("o") {
+            self.ReadProp(t.Prop("opacity"), ks.GetObjectMember("o"), l, 1.0)
+        }
+        if ks.HasMember("r") {
+            self.ReadProp(t.Prop("rotation"), ks.GetObjectMember("r"), l, 1.0)
+        }
+        if ks.HasMember("rz") {
+            self.ReadProp(t.Prop("rotation"), ks.GetObjectMember("rz"), l, 1.0)
+        }
+        if ks.HasMember("p") {
+            const po = ks.GetObjectMember("p")
+            if BoolOf(po, "s", false) {
+                const px = NewProperty("x", "x", PropKind.Scalar, samples.DoublesOf([0.0]))
+                const py = NewProperty("y", "y", PropKind.Scalar, samples.DoublesOf([0.0]))
+                if po.HasMember("x") {
+                    self.ReadProp(px, po.GetObjectMember("x"), l, 1.0)
+                }
+                if po.HasMember("y") {
+                    self.ReadProp(py, po.GetObjectMember("y"), l, 1.0)
+                }
+                const pp = t.Prop("position")
+                if px.Keys().Size() == 0 && py.Keys().Size() == 0 {
+                    pp.SetValue(samples.DoublesOf([px.Value().At(0), py.Value().At(0), 0.0]))
+                } else {
+                    const times = cells.NewSet<f64>(fn(value f64) f64 { value }, fn(left f64, right f64) bool { left == right }, fn(value f64) u64 { DoubleBits(value) }).Ordered(fn(a f64, b f64) i32 {
+                        -1 if a < b else (1 if a > b else 0)
+                    })
+                    for k in px.Keys().Items() {
+                        discard times.Add(k.Time())
+                    }
+                    for k2 in py.Keys().Items() {
+                        discard times.Add(k2.Time())
+                    }
+                    for tt in times.Keys().Items() {
+                        const k3 = pp.SetKey(tt, samples.DoublesOf([px.RawValueAt(tt).At(0), py.RawValueAt(tt).At(0), 0.0]))
+                        k3.SetSpatialAuto(false)
+                    }
+                }
+                self.Warn(i18n.Tr("Separated position dimensions were merged"))
+            } else {
+                self.ReadProp(t.Prop("position"), po, l, 1.0)
+            }
+        }
+        if ks.HasMember("a") {
+            self.ReadProp(t.Prop("anchor"), ks.GetObjectMember("a"), l, 1.0)
+        }
+        if ks.HasMember("s") {
+            self.ReadProp(t.Prop("scale"), ks.GetObjectMember("s"), l, 1.0)
+        }
+        if ks.HasMember("sk") {
+            self.ReadProp(t.Prop("skew"), ks.GetObjectMember("sk"), l, 1.0)
+        }
+        if ks.HasMember("sa") {
+            self.ReadProp(t.Prop("skew-axis"), ks.GetObjectMember("sa"), l, 1.0)
+        }
+        if ks.HasMember("rx") {
+            self.ReadProp(t.Prop("rotation-x"), ks.GetObjectMember("rx"), l, 1.0)
+        }
+        if ks.HasMember("ry") {
+            self.ReadProp(t.Prop("rotation-y"), ks.GetObjectMember("ry"), l, 1.0)
+        }
+        if ks.HasMember("or") {
+            self.ReadProp(t.Prop("orientation"), ks.GetObjectMember("or"), l, 1.0)
+        }
+    }
+
+    fn Masks(self, l KeyframeLayer, arr jsondoc.Array) void {
+        for e in arr.GetElements().Items() {
+            const o = e.GetObject()
+            var mode Option<String> = .None
+            const subject = JsonUtilStr(o, "mode", "a")
+            if subject == "s" {
+                mode = .Some("subtract")
+            }
+            if subject == "i" {
+                mode = .Some("intersect")
+            }
+            if subject == "l" {
+                mode = .Some("lighten")
+            }
+            if subject == "d" {
+                mode = .Some("darken")
+            }
+            if subject == "f" {
+                mode = .Some("difference")
+            }
+            if subject == "n" {
+                mode = .Some("none")
+            }
+            if subject != "s" && subject != "i" && subject != "l" && subject != "d" && subject != "f" && subject != "n" {
+                mode = .Some("add")
+            }
+            const g = Mask(NewBezPath(), cells.OrEmpty(mode))
+            g.base.SetName(JsonUtilStr(o, "nm", g.base.Name()))
+            g.base.SetKey(l.Masks().UniqueKey("mask"))
+            g.Attrs().Set("inverted", "true" if BoolOf(o, "inv", false) else "false")
+            if o.HasMember("pt") {
+                self.ReadPathProp(g.Prop("path"), o.GetObjectMember("pt"), l)
+            }
+            if o.HasMember("o") {
+                self.ReadProp(g.Prop("opacity"), o.GetObjectMember("o"), l, 1.0)
+            }
+            if o.HasMember("x") {
+                self.ReadProp(g.Prop("expansion"), o.GetObjectMember("x"), l, 1.0)
+            }
+            if o.HasMember("f") {
+                self.ReadProp(g.Prop("feather"), o.GetObjectMember("f"), l, 1.0)
+            }
+            discard l.Masks().AddGroup(g)
+        }
+    }
+
+    fn Shapes(self, into PropGroup, arr jsondoc.Array, l KeyframeLayer) void {
+        for e in arr.GetElements().Items() {
+            const o = e.GetObject()
+            const g = self.Shape(o, l)
+            if g.IsNull() continue
+            g.base.SetKey(into.UniqueKey(g.base.Key()))
+            discard into.AddGroup(g)
+        }
+    }
+
+    fn Stops(self, g PropGroup, go jsondoc.Object) void {
+        const n = values.IntOfF64(JsonUtilNum(go, "p", 2.0))
+        var k = go.GetObjectMember("k")
+        if JsonUtilNum(k, "a", 0.0) == 1.0 {
+            self.Warn(i18n.Tr("Animated gradient colours were imported as their first value"))
+            const first = k.GetArrayMember("k").GetElement(0).GetObject()
+            k = jsondoc.NewObject()
+            k.SetMember("k", first.GetMember("s"))
+        }
+        const v = NodeArray(k.GetMember("k"))
+        const r = samples.NewDoubles(n * 5)
+        var i = 0
+        while i < n && i * 4 + 3 < v.Size() {
+            r.Set(i * 5, v.At(i * 4))
+            for c in range(1, 4, 1) {
+                r.Set(i * 5 + c, rasters.SrgbToLinear(values.Single(v.At(i * 4 + c))))
+            }
+            r.Set(i * 5 + 4, 1.0)
+            if v.Size() >= n * 4 + n * 2 {
+                r.Set(i * 5 + 4, v.At(n * 4 + i * 2 + 1))
+            }
+            i += 1
+        }
+        g.Prop("stops").SetValue(r.Copy())
+    }
+
+    fn Shape(self, o jsondoc.Object, l KeyframeLayer) PropGroup {
+        const ty = JsonUtilStr(o, "ty", "")
+        var g = NoPropGroup()
+        if ty == "gr" {
+            g = ShapeGroup(JsonUtilStr(o, "nm", i18n.Tr("Group")))
+            if o.HasMember("it") {
+                const contents = g.Group("contents")
+                for e in o.GetArrayMember("it").GetElements().Items() {
+                    const io = e.GetObject()
+                    if JsonUtilStr(io, "ty", "") == "tr" {
+                        const tr = g.Group("transform")
+                        if io.HasMember("p") {
+                            self.ReadProp(tr.Prop("position"), io.GetObjectMember("p"), l, 1.0)
+                        }
+                        if io.HasMember("a") {
+                            self.ReadProp(tr.Prop("anchor"), io.GetObjectMember("a"), l, 1.0)
+                        }
+                        if io.HasMember("s") {
+                            self.ReadProp(tr.Prop("scale"), io.GetObjectMember("s"), l, 1.0)
+                        }
+                        if io.HasMember("r") {
+                            self.ReadProp(tr.Prop("rotation"), io.GetObjectMember("r"), l, 1.0)
+                        }
+                        if io.HasMember("o") {
+                            self.ReadProp(tr.Prop("opacity"), io.GetObjectMember("o"), l, 1.0)
+                        }
+                        if io.HasMember("sk") {
+                            self.ReadProp(tr.Prop("skew"), io.GetObjectMember("sk"), l, 1.0)
+                        }
+                        if io.HasMember("sa") {
+                            self.ReadProp(tr.Prop("skew-axis"), io.GetObjectMember("sa"), l, 1.0)
+                        }
+                        continue
+                    }
+                    const child = self.Shape(io, l)
+                    if child.IsNull() continue
+                    child.base.SetKey(contents.UniqueKey(child.base.Key()))
+                    discard contents.AddGroup(child)
+                }
+            }
+        }
+        if ty == "rc" {
+            g = Rect(100.0, 100.0, 0.0)
+            self.Rd(g, o, "p", "position", l)
+            self.Rd(g, o, "s", "size", l)
+            self.Rd(g, o, "r", "roundness", l)
+        }
+        if ty == "el" {
+            g = Ellipse(100.0, 100.0)
+            self.Rd(g, o, "p", "position", l)
+            self.Rd(g, o, "s", "size", l)
+        }
+        if ty == "sr" {
+            g = Star(JsonUtilNum(o, "sy", 1.0) == 2.0, 5, 100.0, 50.0)
+            self.Rd(g, o, "p", "position", l)
+            self.Rd(g, o, "pt", "points", l)
+            self.Rd(g, o, "r", "rotation", l)
+            self.Rd(g, o, "or", "outer-radius", l)
+            self.Rd(g, o, "os", "outer-roundness", l)
+            self.Rd(g, o, "ir", "inner-radius", l)
+            self.Rd(g, o, "is", "inner-roundness", l)
+        }
+        if ty == "sh" {
+            g = PathShape(NewBezPath())
+            if o.HasMember("ks") {
+                self.ReadPathProp(g.Prop("path"), o.GetObjectMember("ks"), l)
+            }
+        }
+        if ty == "fl" {
+            g = Fill(samples.DoublesOf([1.0, 1.0, 1.0, 1.0]))
+            self.Rd(g, o, "c", "color", l)
+            self.Rd(g, o, "o", "opacity", l)
+            if JsonUtilNum(o, "r", 1.0) == 2.0 {
+                g.Attrs().Set("rule", "evenodd")
+            }
+        }
+        if ty == "st" || ty == "gs" {
+            g = Stroke(samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 1.0) if ty == "st" else GradientStroke(1.0)
+            if ty == "st" {
+                self.Rd(g, o, "c", "color", l)
+            }
+            self.Rd(g, o, "o", "opacity", l)
+            self.Rd(g, o, "w", "width", l)
+            const lc = values.IntOfF64(JsonUtilNum(o, "lc", 1.0))
+            const lj = values.IntOfF64(JsonUtilNum(o, "lj", 1.0))
+            g.Attrs().Set("cap", "round" if lc == 2 else ("square" if lc == 3 else "butt"))
+            g.Attrs().Set("join", "round" if lj == 2 else ("bevel" if lj == 3 else "miter"))
+            if o.HasMember("ml") {
+                g.Prop("miter-limit").SetValue(samples.DoublesOf([JsonUtilNum(o, "ml", 4.0)]))
+            }
+            if o.HasMember("d") {
+                for de in o.GetArrayMember("d").GetElements().Items() {
+                    const d = de.GetObject()
+                    const n = JsonUtilStr(d, "n", "")
+                    const key = "dash" if n == "d" else ("gap" if n == "g" else "dash-offset")
+                    if d.HasMember("v") {
+                        self.ReadProp(g.Prop(key), d.GetObjectMember("v"), l, 1.0)
+                    }
+                }
+            }
+            if ty == "gs" {
+                self.Gradient(g, o, l)
+            }
+        }
+        if ty == "gf" {
+            g = GradientFill()
+            self.Rd(g, o, "o", "opacity", l)
+            self.Gradient(g, o, l)
+            if JsonUtilNum(o, "r", 1.0) == 2.0 {
+                g.Attrs().Set("rule", "evenodd")
+            }
+        }
+        if ty == "tm" {
+            g = FactoryTrim()
+            self.Rd(g, o, "s", "start", l)
+            self.Rd(g, o, "e", "end", l)
+            self.Rd(g, o, "o", "offset", l)
+            if JsonUtilNum(o, "m", 1.0) == 2.0 {
+                g.Attrs().Set("mode", "individually")
+            }
+        }
+        if ty == "rp" {
+            g = Repeater(3)
+            self.Rd(g, o, "c", "copies", l)
+            self.Rd(g, o, "o", "offset", l)
+            g.Attrs().Set("composite", "above" if JsonUtilNum(o, "m", 1.0) == 1.0 else "below")
+            if o.HasMember("tr") {
+                const tro = o.GetObjectMember("tr")
+                const rt = g.Group("transform")
+                self.Rd(rt, tro, "p", "position", l)
+                self.Rd(rt, tro, "a", "anchor", l)
+                self.Rd(rt, tro, "s", "scale", l)
+                self.Rd(rt, tro, "r", "rotation", l)
+                self.Rd(rt, tro, "so", "start-opacity", l)
+                self.Rd(rt, tro, "eo", "end-opacity", l)
+            }
+        }
+        if ty == "rd" {
+            g = FactoryRoundCorners(0.0)
+            self.Rd(g, o, "r", "radius", l)
+        }
+        if ty == "mm" {
+            g = Merge()
+            const modes = cells.TextsOf(["add", "merge", "add", "subtract", "intersect", "exclude"])
+            const mm = values.IntOfF64(JsonUtilNum(o, "mm", 2.0))
+            g.Attrs().Set("mode", modes.At(mm) if mm >= 0 && mm < modes.Size() else "add")
+        }
+        if ty == "op" {
+            g = OffsetPaths()
+            self.Rd(g, o, "a", "amount", l)
+            self.Rd(g, o, "ml", "miter-limit", l)
+            const oj = values.IntOfF64(JsonUtilNum(o, "lj", 1.0))
+            g.Attrs().Set("join", "round" if oj == 2 else ("bevel" if oj == 3 else "miter"))
+        }
+        if ty == "pb" {
+            g = FactoryPuckerBloat()
+            self.Rd(g, o, "a", "amount", l)
+        }
+        if ty == "tw" {
+            g = FactoryTwist()
+            self.Rd(g, o, "a", "angle", l)
+            self.Rd(g, o, "c", "center", l)
+        }
+        if ty == "zz" {
+            g = FactoryZigzag()
+            self.Rd(g, o, "s", "size", l)
+            self.Rd(g, o, "r", "ridges", l)
+        }
+        if ty != "gr" && ty != "rc" && ty != "el" && ty != "sr" && ty != "sh" && ty != "fl" && ty != "st" && ty != "gs" && ty != "gf" && ty != "tm" && ty != "rp" && ty != "rd" && ty != "mm" && ty != "op" && ty != "pb" && ty != "tw" && ty != "zz" {
+            self.Warn(i18n.Fill1(i18n.Tr("Lottie shape item “%s” is not supported"), ty))
+            return NoPropGroup()
+        }
+        g.base.SetName(JsonUtilStr(o, "nm", g.base.Name()))
+        g.SetEnabled(!BoolOf(o, "hd", false))
+        if o.HasMember("d") && ty != "st" && ty != "gs" {
+            g.Attrs().Set("direction", format.I32(values.IntOfF64(JsonUtilNum(o, "d", 1.0))))
+        }
+        return g
+    }
+
+    fn Gradient(self, g PropGroup, o jsondoc.Object, l KeyframeLayer) void {
+        g.Attrs().Set("gradient", "radial" if JsonUtilNum(o, "t", 1.0) == 2.0 else "linear")
+        self.Rd(g, o, "s", "start", l)
+        self.Rd(g, o, "e", "end", l)
+        self.Rd(g, o, "h", "highlight-length", l)
+        self.Rd(g, o, "a", "highlight-angle", l)
+        if o.HasMember("g") {
+            self.Stops(g, o.GetObjectMember("g"))
+        }
+    }
+
+    fn Rd(self, g PropGroup, o jsondoc.Object, member String, key String, l KeyframeLayer) void {
+        if !o.HasMember(member) return
+        const n = o.GetMember(member)
+        if n.GetNodeType() != jsondoc.NodeType.Object return
+        self.ReadProp(g.Prop(key), n.GetObject(), l, 1.0)
+    }
+
+    fn ReadDoc(self, s jsondoc.Object) TextDocument {
+        const d = NewTextDocument()
+        d.SetText(values.Replaced(JsonUtilStr(s, "t", ""), "\r", "\n"))
+        d.SetSize(JsonUtilNum(s, "s", 36.0))
+        const f = JsonUtilStr(s, "f", "Sans")
+        const fparts = cells.Split(f, "-", 2)
+        d.SetFont(fparts.At(0))
+        d.SetWeight(700 if strings.Contains(f, "Bold") else 400)
+        d.SetItalic(strings.Contains(f, "Italic"))
+        const j = values.IntOfF64(JsonUtilNum(s, "j", 0.0))
+        d.SetJustify(1 if j == 2 else (2 if j == 1 else (3 if j == 3 else 0)))
+        d.SetTracking(JsonUtilNum(s, "tr", 0.0))
+        d.SetLeading(JsonUtilNum(s, "lh", 0.0))
+        if s.HasMember("fc") {
+            const c = NodeArray(s.GetMember("fc"))
+            d.SetFill(samples.DoublesOf([rasters.SrgbToLinear(values.Single(c.At(0))), rasters.SrgbToLinear(values.Single(c.At(1))), rasters.SrgbToLinear(values.Single(c.At(2))), 1.0]))
+        }
+        if s.HasMember("sc") {
+            const c = NodeArray(s.GetMember("sc"))
+            d.SetStroke(samples.DoublesOf([rasters.SrgbToLinear(values.Single(c.At(0))), rasters.SrgbToLinear(values.Single(c.At(1))), rasters.SrgbToLinear(values.Single(c.At(2))), 1.0]))
+            d.SetStrokeWidth(JsonUtilNum(s, "sw", 0.0))
+            d.SetApplyStroke(d.StrokeWidth() > 0.0)
+            d.SetFillOverStroke(BoolOf(s, "of", true))
+        }
+        if s.HasMember("sz") {
+            const sz = NodeArray(s.GetMember("sz"))
+            d.SetBoxWidth(sz.At(0))
+            d.SetBoxHeight(sz.At(1) if sz.Size() > 1 else 0.0)
+        }
+        return d
+    }
+
+    fn Text(self, l KeyframeLayer, o jsondoc.Object) void {
+        if !o.HasMember("t") return
+        const t = o.GetObjectMember("t")
+        const tg = l.TextGroup()
+        const src = tg.Prop("source-text")
+        if t.HasMember("d") {
+            const ks = t.GetObjectMember("d").GetArrayMember("k")
+            const docs = ks.GetElements()
+            if docs.Size() == 1 {
+                src.SetText(self.ReadDoc(docs.At(0).GetObject().GetObjectMember("s")))
+            } else {
+                for e in docs.Items() {
+                    const ko = e.GetObject()
+                    discard src.SetTextKey(l.LayerTime(JsonUtilNum(ko, "t", 0.0) / self.Fps()), self.ReadDoc(ko.GetObjectMember("s")))
+                }
+            }
+            l.SetName(cells.Substring(src.TextAt(0.0).Text(), 0, 24) if cells.Length(src.TextAt(0.0).Text()) > 24 else src.TextAt(0.0).Text())
+        }
+        if t.HasMember("a") {
+            const animators = tg.Group("animators")
+            for e in t.GetArrayMember("a").GetElements().Items() {
+                const ao = e.GetObject()
+                const an = TextAnimator(JsonUtilStr(ao, "nm", i18n.Tr("Animator")))
+                an.base.SetKey(animators.UniqueKey("animator"))
+                if ao.HasMember("s") {
+                    const so = ao.GetObjectMember("s")
+                    const sel = RangeSelector()
+                    const bsel = values.IntOfF64(JsonUtilNum(so, "b", 1.0))
+                    sel.Attrs().Set("based-on", "characters-excluding-spaces" if bsel == 2 else ("words" if bsel == 3 else ("lines" if bsel == 4 else "characters")))
+                    const shapesIds = cells.TextsOf(["square", "square", "ramp-up", "ramp-down", "triangle", "round", "smooth"])
+                    const sh = values.IntOfF64(JsonUtilNum(so, "sh", 1.0))
+                    sel.Attrs().Set("shape", shapesIds.At(sh) if sh >= 0 && sh < shapesIds.Size() else "square")
+                    sel.Attrs().Set("units", "index" if JsonUtilNum(so, "r", 1.0) == 2.0 else "percent")
+                    sel.Attrs().Set("randomize", "true" if JsonUtilNum(so, "rn", 0.0) == 1.0 else "false")
+                    const modes = cells.TextsOf(["add", "add", "subtract", "intersect", "min", "max", "difference"])
+                    const m = values.IntOfF64(JsonUtilNum(so, "m", 1.0))
+                    sel.Attrs().Set("mode", modes.At(m) if m >= 0 && m < modes.Size() else "add")
+                    self.Rd(sel, so, "s", "start", l)
+                    self.Rd(sel, so, "e", "end", l)
+                    self.Rd(sel, so, "o", "offset", l)
+                    self.Rd(sel, so, "a", "amount", l)
+                    self.Rd(sel, so, "xe", "ease-high", l)
+                    self.Rd(sel, so, "ne", "ease-low", l)
+                    discard an.Group("selectors").AddGroup(sel)
+                }
+                if ao.HasMember("a") {
+                    const po = ao.GetObjectMember("a")
+                    const map = values.GridOf<String>(cells.TextsOf(["p", "position", "a", "anchor", "s", "scale", "r", "rotation", "sk", "skew", "o", "opacity", "fc", "fill-color", "sc", "stroke-color", "sw", "stroke-width", "t", "tracking"]), 2)
+                    var i = 0
+                    while i < map.Rows() {
+                        if !po.HasMember(map.At(i, 0)) {
+                            i += 1
+                            continue
+                        }
+                        const p = AnimatorProperty(map.At(i, 1))
+                        self.ReadProp(p, po.GetObjectMember(map.At(i, 0)), l, 1.0)
+                        discard an.Group("properties").AddProp(p)
+                        i += 1
+                    }
+                }
+                discard animators.AddGroup(an)
+            }
+        }
+    }
+}
+
+fn NoLottieImport() LottieImport { LottieImport { cell = cells.NullCell<lottieImportData>() } }
+
+fn lottieImportFields() lottieImportData {
+
+    lottieImportData {
+        warnings = cells.Texts()
+        project = NoProject()
+        fps = 30.0
+        assets = cells.TextMap<jsondoc.Object>(fn(value jsondoc.Object) jsondoc.Object { value.Clone() })
+        made = cells.TextMap<KeyframeItem>(fn(value KeyframeItem) KeyframeItem { value.Clone() })
+        baseDir = ""
+        prevInInterp = Interp.Linear
+        prevInX = 1.0
+        prevInY = 1.0
+        prevTi = samples.NoDoubles()
+    }
+}
+
+fn freshLottieImport() LottieImport {
+
+    LottieImport { cell = cells.NewCell(lottieImportFields()) }
+}
+
+fn NewLottieImport(project Project) LottieImport {
+    const made = freshLottieImport()
+    made.SetProject(project.Clone())
+    made
+}
+
+fn LottieImportHex(s String) samples.Doubles {
+    const h = cells.Substring(s, 1, -1) if strings.StartsWith(s, "#") else strings.Copy(s)
+    if cells.Length(h) < 6 return samples.DoublesOf([0.0, 0.0, 0.0, 1.0])
+    const r = samples.DoublesOf([0.0, 0.0, 0.0, 1.0])
+    for i in range(0, 3, 1) {
+        var v u64 = 0
+        discard values.TryUlongIn(cells.Substring(h, i * 2, 2), 16, &v)
+        r.Set(i, rasters.SrgbToLinear(values.Single(values.RealOfU64(v) / 255.0)))
+    }
+    return r.Copy()
+}

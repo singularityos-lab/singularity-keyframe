@@ -1,2 +1,8 @@
 option('iride', type: 'feature', value: 'disabled',
   description: 'Compile the Iride icon next to its SVG')
+option('foundation_binary', type: 'string', value: '',
+  description: 'Install this Foundation build of Keyframe')
+option('foundation_render_binary', type: 'string', value: '',
+  description: 'Install this Foundation build of the Keyframe render command')
+option('legacy_vala', type: 'boolean', value: false,
+  description: 'Build the legacy Vala implementation for comparison')

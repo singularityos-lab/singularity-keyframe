@@ -1,0 +1,68 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.values
+
+fn ShiftChar(ch u32, n i32) u32 {
+    if n == 0 return ch
+    if ch >= 97 && ch <= 122 return values.UintOfI32(97 + ((values.IntOfU32(values.SubU32(ch, 97)) + n) % 26 + 26) % 26)
+    if ch >= 65 && ch <= 90 return values.UintOfI32(65 + ((values.IntOfU32(values.SubU32(ch, 65)) + n) % 26 + 26) % 26)
+    if ch >= 48 && ch <= 57 return values.UintOfI32(48 + ((values.IntOfU32(values.SubU32(ch, 48)) + n) % 10 + 10) % 10)
+    return ch
+}
+
+fn TextOffsetsApply(text PropGroup, doc TextDocument, t f64) TextDocument {
+    const animators = text.Group("animators")
+    if animators.IsNull() return doc.Clone()
+    const users = cells.Handles<PropGroup>()
+    for an in animators.GroupsOfType("text.animator").Items() {
+        if !an.Enabled() continue
+        const props = an.Group("properties")
+        if !props.IsNull() && !props.Prop("character-offset").IsNull() {
+            users.Add(an.Clone())
+        }
+    }
+    if users.Size() == 0 return doc.Clone()
+    const tl = TextRendererLayoutGlyphs(doc)
+    const count = cells.CharCount(doc.Text())
+    const offsets = values.IntsFilled(numeric.MaxInt(count, tl.CharCount()) + 1, 0)
+    const done = cells.IntSet()
+    for an2 in users.Items() {
+        const val = an2.Group("properties").Prop("character-offset").ScalarAt(t)
+        const sels = an2.Group("selectors")
+        done.Clear()
+        for g in tl.Glyphs().Items() {
+            if g.CharIndex() < 0 || g.CharIndex() >= offsets.Size() || done.Has(g.CharIndex()) continue
+            discard done.Add(g.CharIndex())
+            var amt = 1.0
+            var first = true
+            if !sels.IsNull() {
+                for c in sels.Children().Items() {
+                    const sel = c.AsPropGroup()
+                    if sel.IsNull() || !sel.Enabled() continue
+                    amt = TextRendererCombine(amt, TextRendererSelectorAmount(sel, g, tl, t, text.base.OwnerLayer()), sel.Attr("mode", "add"), first)
+                    first = false
+                }
+            }
+            offsets.Set(g.CharIndex(), offsets.At(g.CharIndex()) + values.IntOfF64(numeric.Round(val * amt)))
+        }
+    }
+    const sb = cells.NewWriter()
+    var idx = 0
+    var i = 0
+    var ch u32 = 0
+    var changed = false
+    while cells.NextChar(doc.Text(), &idx, &ch) {
+        const nc u32 = ShiftChar(ch, offsets.At(i)) if i < offsets.Size() else ch
+        if nc != ch {
+            changed = true
+        }
+        sb.AppendChar(nc)
+        i += 1
+    }
+    if !changed return doc.Clone()
+    const r = doc.Copy()
+    r.SetText(sb.Text())
+    return r
+}

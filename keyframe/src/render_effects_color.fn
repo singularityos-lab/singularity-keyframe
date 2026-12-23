@@ -1,0 +1,441 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.text as strings
+
+struct displayFuncData {
+    run fn(&f64, &f64, &f64) void
+}
+
+struct DisplayFunc implements cells.Handle<DisplayFunc> {
+    cell cells.Cell<displayFuncData>
+
+    fn Clone(self) DisplayFunc { DisplayFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other DisplayFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, &r f64, &g f64, &b f64) void { self.cell.With(fn(data displayFuncData) void capture(&r, &g, &b) { runDisplayFunc(data.run, &r, &g, &b) }) }
+}
+
+fn NoDisplayFunc() DisplayFunc { DisplayFunc { cell = cells.NullCell<displayFuncData>() } }
+
+fn NewDisplayFunc($run fn(&f64, &f64, &f64) void) DisplayFunc { DisplayFunc { cell = cells.NewCell<displayFuncData>(displayFuncData { run = run }) } }
+
+fn runDisplayFunc(call fn(&f64, &f64, &f64) void, &r f64, &g f64, &b f64) void { call(&r, &g, &b) }
+
+struct curvePointsData {
+    xs samples.Doubles
+    ys samples.Doubles
+}
+
+struct CurvePoints implements cells.Handle<CurvePoints> {
+    cell cells.Cell<curvePointsData>
+
+    fn Clone(self) CurvePoints { CurvePoints { cell = self.cell.Clone() } }
+
+    fn Same(self, other CurvePoints) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Xs(self) samples.Doubles { cells.Read(self.cell, fn(data curvePointsData) samples.Doubles { data.xs.Clone() }) }
+
+    fn SetXs(self, value samples.Doubles) void { self.cell.Edit(fn(&data curvePointsData) void capture(value) { data.xs = value.Clone() }) }
+
+    fn Ys(self) samples.Doubles { cells.Read(self.cell, fn(data curvePointsData) samples.Doubles { data.ys.Clone() }) }
+
+    fn SetYs(self, value samples.Doubles) void { self.cell.Edit(fn(&data curvePointsData) void capture(value) { data.ys = value.Clone() }) }
+
+    fn Eval(self, x f64) f64 {
+        const n = self.Xs().Size()
+        if x <= self.Xs().At(0) return values.Single(self.Ys().At(0))
+        if x >= self.Xs().At(n - 1) return values.Single(self.Ys().At(n - 1))
+        var i = 0
+        while i < n - 2 && x > self.Xs().At(i + 1) {
+            i += 1
+        }
+        const h = self.Xs().At(i + 1) - self.Xs().At(i)
+        if h <= 0.0 return values.Single(self.Ys().At(i))
+        const m0 = self.Slope(i)
+        const m1 = self.Slope(i + 1)
+        const t = (x - self.Xs().At(i)) / h
+        const t2 = t * t
+        const t3 = t2 * t
+        return values.Single(numeric.Clamp((2.0 * t3 - 3.0 * t2 + 1.0) * self.Ys().At(i) + (t3 - 2.0 * t2 + t) * h * m0 + (-2.0 * t3 + 3.0 * t2) * self.Ys().At(i + 1) + (t3 - t2) * h * m1, 0.0, 1.0))
+    }
+
+    fn Slope(self, i i32) f64 {
+        const n = self.Xs().Size()
+        if i == 0 return (self.Ys().At(1) - self.Ys().At(0)) / numeric.Max(1e-9, self.Xs().At(1) - self.Xs().At(0))
+        if i == n - 1 return (self.Ys().At(n - 1) - self.Ys().At(n - 2)) / numeric.Max(1e-9, self.Xs().At(n - 1) - self.Xs().At(n - 2))
+        return (self.Ys().At(i + 1) - self.Ys().At(i - 1)) / numeric.Max(1e-9, self.Xs().At(i + 1) - self.Xs().At(i - 1))
+    }
+}
+
+fn NoCurvePoints() CurvePoints { CurvePoints { cell = cells.NullCell<curvePointsData>() } }
+
+fn curvePointsFields() curvePointsData {
+
+    curvePointsData {
+        xs = samples.DoublesOf([0.0, 1.0])
+        ys = samples.DoublesOf([0.0, 1.0])
+    }
+}
+
+fn freshCurvePoints() CurvePoints {
+
+    CurvePoints { cell = cells.NewCell(curvePointsFields()) }
+}
+
+fn NewCurvePoints() CurvePoints {
+    const made = freshCurvePoints()
+    made
+}
+
+fn CurvePointsParse(s String) CurvePoints {
+    const c = NewCurvePoints()
+    var xs = samples.NewDoubles(0)
+    var ys = samples.NewDoubles(0)
+    for pair in cells.Split(cells.Strip(s), " ", 0).Items() {
+        const p = cells.Split(pair, ",", 0)
+        if p.Size() != 2 continue
+        xs.Add(values.ParseReal(p.At(0)))
+        ys.Add(values.ParseReal(p.At(1)))
+    }
+    if xs.Size() >= 2 {
+        c.SetXs(xs.Copy())
+        c.SetYs(ys.Copy())
+    }
+    return c
+}
+
+fn PerDisplay(img rasters.FloatImage, f DisplayFunc) void {
+    const f2 = f.Clone()
+    PerPixel(img, NewPixelFunc(fn(&r f64, &g f64, &b f64, &a f64) void capture($f2) {
+        var er = rasters.LinearToSrgb(numeric.Clamp(r, 0.0, 1.0))
+        var eg = rasters.LinearToSrgb(numeric.Clamp(g, 0.0, 1.0))
+        var eb = rasters.LinearToSrgb(numeric.Clamp(b, 0.0, 1.0))
+        const hr = values.Single(numeric.Max(0.0, values.Single(r - 1.0)))
+        const hg = values.Single(numeric.Max(0.0, values.Single(g - 1.0)))
+        const hb = values.Single(numeric.Max(0.0, values.Single(b - 1.0)))
+        f2.Call(&er, &eg, &eb)
+        r = values.Single(rasters.SrgbToLinear(numeric.Clamp(er, 0.0, 1.0)) + hr)
+        g = values.Single(rasters.SrgbToLinear(numeric.Clamp(eg, 0.0, 1.0)) + hg)
+        b = values.Single(rasters.SrgbToLinear(numeric.Clamp(eb, 0.0, 1.0)) + hb)
+    }))
+}
+
+fn EffectsColorRegister() void {
+    EffectRegistryAdd(NewEffectDef("brightness-contrast", i18n.Tr("Brightness & Contrast"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("brightness", i18n.Tr("Brightness"), 0.0).Range(-150.0, 150.0))
+        discard g.AddProp(Scalar("contrast", i18n.Tr("Contrast"), 0.0).Range(-100.0, 100.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const br = values.Single(fx.Num("brightness", t) / 150.0 * 0.5)
+        const co = values.Single(fx.Num("contrast", t) / 100.0)
+        const k = values.Single(1.0 / numeric.Max(0.009999999776482582, values.Single(1.0 - co)) if co >= 0.0 else values.Single(1.0 + co))
+        PerDisplay(ctx.Buf().Img(), NewDisplayFunc(fn(&r f64, &g f64, &b f64) void capture(br, k) {
+            r = values.Single(values.Single(values.Single(values.Single(r + br) - 0.5) * k) + 0.5)
+            g = values.Single(values.Single(values.Single(values.Single(g + br) - 0.5) * k) + 0.5)
+            b = values.Single(values.Single(values.Single(values.Single(b + br) - 0.5) * k) + 0.5)
+        }))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("hue-saturation", i18n.Tr("Hue/Saturation"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Angle("hue", i18n.Tr("Master Hue"), 0.0))
+        discard g.AddProp(Scalar("saturation", i18n.Tr("Master Saturation"), 0.0).Range(-100.0, 100.0))
+        discard g.AddProp(Scalar("lightness", i18n.Tr("Master Lightness"), 0.0).Range(-100.0, 100.0))
+        discard g.AddProp(Toggle("colorize", i18n.Tr("Colorize"), false))
+        discard g.AddProp(Angle("colorize-hue", i18n.Tr("Colorize Hue"), 0.0))
+        discard g.AddProp(Scalar("colorize-saturation", i18n.Tr("Colorize Saturation"), 25.0).Range(0.0, 100.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const dh = values.Single(fx.Num("hue", t) / 360.0)
+        const ds = values.Single(fx.Num("saturation", t) / 100.0)
+        const dl = values.Single(fx.Num("lightness", t) / 100.0)
+        const colorize = fx.Toggle("colorize", t)
+        const ch = values.Single(fx.Num("colorize-hue", t) / 360.0)
+        const cs = values.Single(fx.Num("colorize-saturation", t) / 100.0)
+        PerDisplay(ctx.Buf().Img(), NewDisplayFunc(fn(&r f64, &g f64, &b f64) void capture(colorize, ch, cs, dh, ds, dl) {
+            var h = 0.0
+            var s = 0.0
+            var l = 0.0
+            RgbToHsl(r, g, b, &h, &s, &l)
+            if colorize {
+                h = ch
+                s = cs
+            } else {
+                h = values.Single(h + dh)
+                h = values.Single(h - values.Single(numeric.Floor(h)))
+                s = values.Single(s + values.Single(values.Single(values.Single(1.0 - s) * ds) * s)) if ds >= 0.0 else values.Single(s * values.Single(1.0 + ds))
+            }
+            l = values.Single(l + values.Single(values.Single(1.0 - l) * dl)) if dl >= 0.0 else values.Single(l * values.Single(1.0 + dl))
+            HslToRgb(h, numeric.Clamp(s, 0.0, 1.0), numeric.Clamp(l, 0.0, 1.0), &r, &g, &b)
+        }))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("levels", i18n.Tr("Levels"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Choice("channel", i18n.Tr("Channel"), cells.TextsOf([i18n.Tr("RGB"), i18n.Tr("Red"), i18n.Tr("Green"), i18n.Tr("Blue"), i18n.Tr("Alpha")]), 0))
+        discard g.AddProp(Scalar("input-black", i18n.Tr("Input Black"), 0.0).Range(0.0, 1.0).UiRange(0.0, 1.0))
+        discard g.AddProp(Scalar("input-white", i18n.Tr("Input White"), 1.0).Range(0.0, 1.0).UiRange(0.0, 1.0))
+        discard g.AddProp(Scalar("gamma", i18n.Tr("Gamma"), 1.0).Range(0.1, 10.0).UiRange(0.1, 4.0))
+        discard g.AddProp(Scalar("output-black", i18n.Tr("Output Black"), 0.0).Range(0.0, 1.0).UiRange(0.0, 1.0))
+        discard g.AddProp(Scalar("output-white", i18n.Tr("Output White"), 1.0).Range(0.0, 1.0).UiRange(0.0, 1.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const ch = fx.Choice("channel", t)
+        const ib = values.Single(fx.Num("input-black", t))
+        const iw = values.Single(fx.Num("input-white", t))
+        const gm = values.Single(fx.Num("gamma", t))
+        const ob = values.Single(fx.Num("output-black", t))
+        const ow = values.Single(fx.Num("output-white", t))
+        const span = values.Single(numeric.Max(9.999999747378752e-06, values.Single(iw - ib)))
+        if ch == 4 {
+            const img = ctx.Buf().Img()
+            const n = img.PixelCount()
+            var i u64 = 0
+            while i < n {
+                const a = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+                const na = values.Single(ob + values.Single(values.Single(ow - ob) * values.Single(numeric.Pow(numeric.Clamp(values.Single(values.Single(a - ib) / span), 0.0, 1.0), values.Single(1.0 / gm)))))
+                const k = values.Single(na / a) if a > 9.999999974752427e-07 else 0.0
+                for c in range(0, 3, 1) {
+                    img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * k))
+                }
+                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), na)
+                i = values.AddU64(i, 1)
+            }
+            return
+        }
+        PerDisplay(ctx.Buf().Img(), NewDisplayFunc(fn(&r f64, &g f64, &b f64) void capture(ch, ob, ow, ib, span, gm) {
+            if ch == 0 || ch == 1 {
+                r = values.Single(ob + values.Single(values.Single(ow - ob) * values.Single(numeric.Pow(numeric.Clamp(values.Single(values.Single(r - ib) / span), 0.0, 1.0), values.Single(1.0 / gm)))))
+            }
+            if ch == 0 || ch == 2 {
+                g = values.Single(ob + values.Single(values.Single(ow - ob) * values.Single(numeric.Pow(numeric.Clamp(values.Single(values.Single(g - ib) / span), 0.0, 1.0), values.Single(1.0 / gm)))))
+            }
+            if ch == 0 || ch == 3 {
+                b = values.Single(ob + values.Single(values.Single(ow - ob) * values.Single(numeric.Pow(numeric.Clamp(values.Single(values.Single(b - ib) / span), 0.0, 1.0), values.Single(1.0 / gm)))))
+            }
+        }))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("curves", i18n.Tr("Curves"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        g.Attrs().Set("rgb", "0,0 1,1")
+        g.Attrs().Set("red", "0,0 1,1")
+        g.Attrs().Set("green", "0,0 1,1")
+        g.Attrs().Set("blue", "0,0 1,1")
+        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const master = CurvePointsParse(fx.Attr("rgb", "0,0 1,1"))
+        const cr = CurvePointsParse(fx.Attr("red", "0,0 1,1"))
+        const cg = CurvePointsParse(fx.Attr("green", "0,0 1,1"))
+        const cb = CurvePointsParse(fx.Attr("blue", "0,0 1,1"))
+        const lut = samples.NewSingles(3 * 1024)
+        for i in range(0, 1024, 1) {
+            const x = values.Single(f64.From(i) / 1023.0)
+            lut.Set(i, cr.Eval(master.Eval(x)))
+            lut.Set(1024 + i, cg.Eval(master.Eval(x)))
+            lut.Set(2048 + i, cb.Eval(master.Eval(x)))
+        }
+        const orig = ctx.Buf().Img().Copy()
+        const lut2 = lut.Clone()
+        PerDisplay(ctx.Buf().Img(), NewDisplayFunc(fn(&r f64, &g f64, &b f64) void capture($lut2) {
+            r = lut2.At(values.IntOfF64(values.Single(numeric.Clamp(r, 0.0, 1.0) * 1023.0)))
+            g = lut2.At(1024 + values.IntOfF64(values.Single(numeric.Clamp(g, 0.0, 1.0) * 1023.0)))
+            b = lut2.At(2048 + values.IntOfF64(values.Single(numeric.Clamp(b, 0.0, 1.0) * 1023.0)))
+        }))
+        MixOriginal(ctx.Buf().Img(), orig, 1.0 - fx.Num("blend", t) / 100.0)
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("exposure", i18n.Tr("Exposure"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("exposure", i18n.Tr("Exposure"), 0.0).Range(-20.0, 20.0).UiRange(-5.0, 5.0))
+        discard g.AddProp(Scalar("offset", i18n.Tr("Offset"), 0.0).Range(-2.0, 2.0).UiRange(-0.5, 0.5))
+        discard g.AddProp(Scalar("gamma", i18n.Tr("Gamma Correction"), 1.0).Range(0.01, 10.0).UiRange(0.1, 3.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const k = values.Single(numeric.Pow(2.0, values.Single(fx.Num("exposure", t))))
+        const off = values.Single(fx.Num("offset", t))
+        const gm = values.Single(fx.Num("gamma", t))
+        PerPixel(ctx.Buf().Img(), NewPixelFunc(fn(&r f64, &g f64, &b f64, &a f64) void capture(k, off, gm) {
+            r = values.Single(numeric.Pow(numeric.Max(0.0, values.Single(values.Single(r * k) + off)), values.Single(1.0 / gm)))
+            g = values.Single(numeric.Pow(numeric.Max(0.0, values.Single(values.Single(g * k) + off)), values.Single(1.0 / gm)))
+            b = values.Single(numeric.Pow(numeric.Max(0.0, values.Single(values.Single(b * k) + off)), values.Single(1.0 / gm)))
+        }))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("tint", i18n.Tr("Tint"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("black", i18n.Tr("Map Black To"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
+        discard g.AddProp(Color("white", i18n.Tr("Map White To"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard g.AddProp(Percent("amount", i18n.Tr("Amount to Tint"), 100.0).Range(0.0, 100.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const bl = fx.Vec("black", t)
+        const wh = fx.Vec("white", t)
+        const amt = values.Single(fx.Num("amount", t) / 100.0)
+        const bl2 = bl.Clone()
+        const wh2 = wh.Clone()
+        PerPixel(ctx.Buf().Img(), NewPixelFunc(fn(&r f64, &g f64, &b f64, &a f64) void capture($bl2, $wh2, amt) {
+            var l = numeric.Clamp(Luma(r, g, b), 0.0, 1.0)
+            l = rasters.LinearToSrgb(l)
+            const tr = values.Single(bl2.At(0) + (wh2.At(0) - bl2.At(0)) * l)
+            const tg = values.Single(bl2.At(1) + (wh2.At(1) - bl2.At(1)) * l)
+            const tb = values.Single(bl2.At(2) + (wh2.At(2) - bl2.At(2)) * l)
+            r = values.Single(r + values.Single(values.Single(tr - r) * amt))
+            g = values.Single(g + values.Single(values.Single(tg - g) * amt))
+            b = values.Single(b + values.Single(values.Single(tb - b) * amt))
+        }))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("tritone", i18n.Tr("Tritone"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("highlights", i18n.Tr("Highlights"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard g.AddProp(Color("midtones", i18n.Tr("Midtones"), samples.DoublesOf([0.43, 0.32, 0.18, 1.0])))
+        discard g.AddProp(Color("shadows", i18n.Tr("Shadows"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
+        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const hi = fx.Vec("highlights", t)
+        const mi = fx.Vec("midtones", t)
+        const sh = fx.Vec("shadows", t)
+        const orig = ctx.Buf().Img().Copy()
+        const sh2 = sh.Clone()
+        const mi2 = mi.Clone()
+        const hi2 = hi.Clone()
+        PerDisplay(ctx.Buf().Img(), NewDisplayFunc(fn(&r f64, &g f64, &b f64) void capture($sh2, $mi2, $hi2) {
+            const l = values.Single(values.Single(values.Single(0.29899999499320984 * r) + values.Single(0.5870000123977661 * g)) + values.Single(0.11400000005960464 * b))
+            var lo = samples.NoDoubles()
+            var up = samples.NoDoubles()
+            var u = 0.0
+            if l < 0.5 {
+                lo = sh2.Copy()
+                up = mi2.Copy()
+                u = values.Single(l * 2.0)
+            } else {
+                lo = mi2.Copy()
+                up = hi2.Copy()
+                u = (l - 0.5) * 2.0
+            }
+            r = rasters.LinearToSrgb(values.Single(lo.At(0) + (up.At(0) - lo.At(0)) * u))
+            g = rasters.LinearToSrgb(values.Single(lo.At(1) + (up.At(1) - lo.At(1)) * u))
+            b = rasters.LinearToSrgb(values.Single(lo.At(2) + (up.At(2) - lo.At(2)) * u))
+        }))
+        MixOriginal(ctx.Buf().Img(), orig, 1.0 - fx.Num("blend", t) / 100.0)
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("color-balance", i18n.Tr("Color Balance"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        for tone in cells.TextsOf(["shadow", "midtone", "highlight"]).Items() {
+            discard g.AddProp(Scalar(tone + "-red", i18n.Tr("Shadow Red Balance") if tone == "shadow" else (i18n.Tr("Midtone Red Balance") if tone == "midtone" else i18n.Tr("Highlight Red Balance")), 0.0).Range(-100.0, 100.0))
+            discard g.AddProp(Scalar(tone + "-green", i18n.Tr("Shadow Green Balance") if tone == "shadow" else (i18n.Tr("Midtone Green Balance") if tone == "midtone" else i18n.Tr("Highlight Green Balance")), 0.0).Range(-100.0, 100.0))
+            discard g.AddProp(Scalar(tone + "-blue", i18n.Tr("Shadow Blue Balance") if tone == "shadow" else (i18n.Tr("Midtone Blue Balance") if tone == "midtone" else i18n.Tr("Highlight Blue Balance")), 0.0).Range(-100.0, 100.0))
+        }
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const sv = samples.DoublesOf([fx.Num("shadow-red", t), fx.Num("shadow-green", t), fx.Num("shadow-blue", t)])
+        const mv = samples.DoublesOf([fx.Num("midtone-red", t), fx.Num("midtone-green", t), fx.Num("midtone-blue", t)])
+        const hv = samples.DoublesOf([fx.Num("highlight-red", t), fx.Num("highlight-green", t), fx.Num("highlight-blue", t)])
+        const sv2 = sv.Clone()
+        const mv2 = mv.Clone()
+        const hv2 = hv.Clone()
+        PerDisplay(ctx.Buf().Img(), NewDisplayFunc(fn(&r f64, &g f64, &b f64) void capture($sv2, $mv2, $hv2) {
+            const c = samples.SinglesOf([(r * 1.0), (g * 1.0), (b * 1.0)])
+            for k in range(0, 3, 1) {
+                const v = c.At(k)
+                const ws = values.Single(values.Single(1.0 - v) * values.Single(1.0 - v))
+                const wh = values.Single(v * v)
+                const wm = values.Single(values.Single(1.0 - ws) - wh)
+                c.Set(k, values.Single(v + values.Single((sv2.At(k) * ws + mv2.At(k) * wm + hv2.At(k) * wh) / 100.0 * 0.5)))
+            }
+            r = c.At(0)
+            g = c.At(1)
+            b = c.At(2)
+        }))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("channel-mixer", i18n.Tr("Channel Mixer"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        const outs = cells.TextsOf(["red", "green", "blue"])
+        const labels = cells.TextsOf([i18n.Tr("Red-Red"), i18n.Tr("Red-Green"), i18n.Tr("Red-Blue"), i18n.Tr("Green-Red"), i18n.Tr("Green-Green"), i18n.Tr("Green-Blue"), i18n.Tr("Blue-Red"), i18n.Tr("Blue-Green"), i18n.Tr("Blue-Blue")])
+        var li = 0
+        for o in outs.Items() {
+            for i in outs.Items() {
+                const before = li
+                li += 1
+                discard g.AddProp(Scalar(o + "-" + i, labels.At(before), 100.0 if strings.Equal(o, i) else 0.0).Range(-200.0, 200.0))
+            }
+        }
+        discard g.AddProp(Toggle("monochrome", i18n.Tr("Monochrome"), false))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const m = samples.NewDoubles(9)
+        const outs = cells.TextsOf(["red", "green", "blue"])
+        for o in range(0, 3, 1) {
+            for i in range(0, 3, 1) {
+                m.Set(o * 3 + i, fx.Num(outs.At(o) + "-" + outs.At(i), t) / 100.0)
+            }
+        }
+        const mono = fx.Toggle("monochrome", t)
+        const m2 = m.Clone()
+        PerPixel(ctx.Buf().Img(), NewPixelFunc(fn(&r f64, &g f64, &b f64, &a f64) void capture($m2, mono) {
+            const nr = values.Single(m2.At(0) * (r * 1.0) + m2.At(1) * (g * 1.0) + m2.At(2) * (b * 1.0))
+            var ng = values.Single(m2.At(3) * (r * 1.0) + m2.At(4) * (g * 1.0) + m2.At(5) * (b * 1.0))
+            var nb = values.Single(m2.At(6) * (r * 1.0) + m2.At(7) * (g * 1.0) + m2.At(8) * (b * 1.0))
+            if mono {
+                nb = nr
+                ng = nb
+            }
+            r = values.Single(numeric.Max(0.0, nr))
+            g = values.Single(numeric.Max(0.0, ng))
+            b = values.Single(numeric.Max(0.0, nb))
+        }))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("black-white", i18n.Tr("Black & White"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Toggle("tint", i18n.Tr("Tint"), false))
+        discard g.AddProp(Color("tint-color", i18n.Tr("Tint Color"), samples.DoublesOf([0.9, 0.8, 0.6, 1.0])))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const tint = fx.Toggle("tint", t)
+        const tc = fx.Vec("tint-color", t)
+        const tc2 = tc.Clone()
+        PerPixel(ctx.Buf().Img(), NewPixelFunc(fn(&r f64, &g f64, &b f64, &a f64) void capture(tint, $tc2) {
+            const l = Luma(r, g, b)
+            r = values.Single(l * values.Single(tc2.At(0))) if tint else l
+            g = values.Single(l * values.Single(tc2.At(1))) if tint else l
+            b = values.Single(l * values.Single(tc2.At(2))) if tint else l
+        }))
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("color-lut", i18n.Tr("Apply Color LUT"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        g.Attrs().Set("file", "")
+        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const path = fx.Attr("file", "")
+        if path == "" return
+        const lut = values.NewVar<Lut3D>(NoLut3D(), fn(value Lut3D) Lut3D { value.Clone() })
+        var failure Option<values.Fault> = .None
+        while true {
+            var text Option<String> = .None
+            const got = values.ReadFile(ctx.Renderer().Project().ResolvePath(path)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            text = .Some(got.Text())
+            const got2 = Lut3DParseCube(cells.OrEmpty(text)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            lut.Set(got2.Clone())
+            break
+        }
+        match failure {
+            Some(e): {
+                return
+            }
+            None: {}
+        }
+        const orig = ctx.Buf().Img().Copy()
+        const lut2 = lut.Clone()
+        PerDisplay(ctx.Buf().Img(), NewDisplayFunc(fn(&r f64, &g f64, &b f64) void capture($lut2) {
+            lut2.Get().Apply(&r, &g, &b)
+        }))
+        MixOriginal(ctx.Buf().Img(), orig, 1.0 - fx.Num("blend", t) / 100.0)
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("color-convert", i18n.Tr("Color Space Transform"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        g.Attrs().Set("from", "srgb")
+        g.Attrs().Set("to", "linear-srgb")
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        Unpremultiply(img)
+        Convert(img, fx.Attr("from", "srgb"), fx.Attr("to", "linear-srgb"))
+        Premultiply(img)
+    }), NoEffectMargin()))
+}

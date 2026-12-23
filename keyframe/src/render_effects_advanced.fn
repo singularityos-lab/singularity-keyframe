@@ -1,0 +1,8 @@
+package keyframe
+
+
+
+fn EffectsAdvancedRegister() void {
+    ParticlesRegister()
+    PuppetRegister()
+}

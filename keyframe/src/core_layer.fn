@@ -1,0 +1,696 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.text as strings
+
+enum LayerKind {
+    Solid
+    Null
+    Shape
+    Text
+    Footage
+    Precomp
+    Camera
+    Light
+    Audio
+    Model
+    Particles
+}
+
+methods LayerKind {
+    fn Value(self) i32 {
+        match self {
+            Solid: 0
+            Null: 1
+            Shape: 2
+            Text: 3
+            Footage: 4
+            Precomp: 5
+            Camera: 6
+            Light: 7
+            Audio: 8
+            Model: 9
+            Particles: 10
+        }
+    }
+
+    fn ToId(self) String {
+        match self {
+            Null: {
+                return "null"
+            }
+            Shape: {
+                return "shape"
+            }
+            Text: {
+                return "text"
+            }
+            Footage: {
+                return "footage"
+            }
+            Precomp: {
+                return "precomp"
+            }
+            Camera: {
+                return "camera"
+            }
+            Light: {
+                return "light"
+            }
+            Audio: {
+                return "audio"
+            }
+            Model: {
+                return "model"
+            }
+            Particles: {
+                return "particles"
+            }
+            _: {
+                return "solid"
+            }
+        }
+    }
+
+    fn IsVisual(self) bool {
+        return self.Value() != LayerKind.Camera.Value() && self.Value() != LayerKind.Light.Value() && self.Value() != LayerKind.Audio.Value() && self.Value() != LayerKind.Null.Value()
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn LayerKindOf(value i32) LayerKind {
+    if value == 1 return LayerKind.Null
+    if value == 2 return LayerKind.Shape
+    if value == 3 return LayerKind.Text
+    if value == 4 return LayerKind.Footage
+    if value == 5 return LayerKind.Precomp
+    if value == 6 return LayerKind.Camera
+    if value == 7 return LayerKind.Light
+    if value == 8 return LayerKind.Audio
+    if value == 9 return LayerKind.Model
+    if value == 10 return LayerKind.Particles
+    LayerKind.Solid
+}
+
+fn LayerKindFromId(s Option<String>) LayerKind {
+    if cells.IsText(s, "null") return LayerKind.Null
+    if cells.IsText(s, "shape") return LayerKind.Shape
+    if cells.IsText(s, "text") return LayerKind.Text
+    if cells.IsText(s, "footage") return LayerKind.Footage
+    if cells.IsText(s, "precomp") return LayerKind.Precomp
+    if cells.IsText(s, "camera") return LayerKind.Camera
+    if cells.IsText(s, "light") return LayerKind.Light
+    if cells.IsText(s, "audio") return LayerKind.Audio
+    if cells.IsText(s, "model") return LayerKind.Model
+    if cells.IsText(s, "particles") return LayerKind.Particles
+    return LayerKind.Solid
+}
+
+enum MatteMode {
+    None
+    Alpha
+    AlphaInverted
+    Luma
+    LumaInverted
+}
+
+methods MatteMode {
+    fn Value(self) i32 {
+        match self {
+            None: 0
+            Alpha: 1
+            AlphaInverted: 2
+            Luma: 3
+            LumaInverted: 4
+        }
+    }
+
+    fn ToId(self) String {
+        match self {
+            Alpha: {
+                return "alpha"
+            }
+            AlphaInverted: {
+                return "alpha-inverted"
+            }
+            Luma: {
+                return "luma"
+            }
+            LumaInverted: {
+                return "luma-inverted"
+            }
+            _: {
+                return "none"
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn MatteModeOf(value i32) MatteMode {
+    if value == 1 return MatteMode.Alpha
+    if value == 2 return MatteMode.AlphaInverted
+    if value == 3 return MatteMode.Luma
+    if value == 4 return MatteMode.LumaInverted
+    MatteMode.None
+}
+
+fn MatteModeFromId(s Option<String>) MatteMode {
+    if cells.IsText(s, "alpha") return MatteMode.Alpha
+    if cells.IsText(s, "alpha-inverted") return MatteMode.AlphaInverted
+    if cells.IsText(s, "luma") return MatteMode.Luma
+    if cells.IsText(s, "luma-inverted") return MatteMode.LumaInverted
+    return MatteMode.None
+}
+
+enum AutoOrient {
+    Off
+    AlongPath
+    TowardsCamera
+}
+
+methods AutoOrient {
+    fn Value(self) i32 {
+        match self {
+            Off: 0
+            AlongPath: 1
+            TowardsCamera: 2
+        }
+    }
+
+    fn ToId(self) String {
+        match self {
+            AlongPath: {
+                return "path"
+            }
+            TowardsCamera: {
+                return "camera"
+            }
+            _: {
+                return "off"
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn AutoOrientOf(value i32) AutoOrient {
+    if value == 1 return AutoOrient.AlongPath
+    if value == 2 return AutoOrient.TowardsCamera
+    AutoOrient.Off
+}
+
+fn AutoOrientFromId(s Option<String>) AutoOrient {
+    if cells.IsText(s, "path") return AutoOrient.AlongPath
+    if cells.IsText(s, "camera") return AutoOrient.TowardsCamera
+    return AutoOrient.Off
+}
+
+enum LightType {
+    Parallel
+    Spot
+    Point
+    Ambient
+}
+
+methods LightType {
+    fn Value(self) i32 {
+        match self {
+            Parallel: 0
+            Spot: 1
+            Point: 2
+            Ambient: 3
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn LightTypeOf(value i32) LightType {
+    if value == 1 return LightType.Spot
+    if value == 2 return LightType.Point
+    if value == 3 return LightType.Ambient
+    LightType.Parallel
+}
+
+struct weakKeyframeLayer {
+    cell cells.Weak<keyframeLayerData>
+
+    fn Clone(self) weakKeyframeLayer { weakKeyframeLayer { cell = self.cell.Clone() } }
+
+    fn Get(self) KeyframeLayer { KeyframeLayer { cell = self.cell.Get() } }
+}
+
+struct keyframeLayerData {
+    id String
+    name String
+    kind LayerKind
+    sourceId String
+    label i32
+    video bool
+    audio bool
+    solo bool
+    locked bool
+    shy bool
+    motionBlur bool
+    threeD bool
+    adjustment bool
+    collapse bool
+    guide bool
+    frameBlend bool
+    parentId String
+    inPoint f64
+    outPoint f64
+    startTime f64
+    stretch f64
+    blend rasters.BlendMode
+    matteId String
+    matteMode MatteMode
+    preserveTransparency bool
+    autoOrient AutoOrient
+    solidColor samples.Doubles
+    solidWidth i32
+    solidHeight i32
+    timeRemap bool
+    comment String
+    root PropGroup
+    comp weakComposition
+    revision i32
+}
+
+struct KeyframeLayer implements cells.Handle<KeyframeLayer> {
+    cell cells.Cell<keyframeLayerData>
+
+    fn Clone(self) KeyframeLayer { KeyframeLayer { cell = self.cell.Clone() } }
+
+    fn Same(self, other KeyframeLayer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Weak(self) weakKeyframeLayer { weakKeyframeLayer { cell = self.cell.Weak() } }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data keyframeLayerData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data keyframeLayerData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Kind(self) LayerKind { cells.Read(self.cell, fn(data keyframeLayerData) LayerKind { data.kind }) }
+
+    fn SetKind(self, value LayerKind) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.kind = value }) }
+
+    fn SourceId(self) String { cells.Read(self.cell, fn(data keyframeLayerData) String { strings.Copy(data.sourceId) }) }
+
+    fn SetSourceId(self, value String) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.sourceId = strings.Copy(value) }) }
+
+    fn Label(self) i32 { cells.Read(self.cell, fn(data keyframeLayerData) i32 { data.label }) }
+
+    fn SetLabel(self, value i32) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.label = value }) }
+
+    fn Video(self) bool { cells.Read(self.cell, fn(data keyframeLayerData) bool { data.video }) }
+
+    fn SetVideo(self, value bool) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.video = value }) }
+
+    fn Audio(self) bool { cells.Read(self.cell, fn(data keyframeLayerData) bool { data.audio }) }
+
+    fn SetAudio(self, value bool) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.audio = value }) }
+
+    fn Solo(self) bool { cells.Read(self.cell, fn(data keyframeLayerData) bool { data.solo }) }
+
+    fn SetSolo(self, value bool) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.solo = value }) }
+
+    fn Locked(self) bool { cells.Read(self.cell, fn(data keyframeLayerData) bool { data.locked }) }
+
+    fn SetLocked(self, value bool) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.locked = value }) }
+
+    fn Shy(self) bool { cells.Read(self.cell, fn(data keyframeLayerData) bool { data.shy }) }
+
+    fn SetShy(self, value bool) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.shy = value }) }
+
+    fn MotionBlur(self) bool { cells.Read(self.cell, fn(data keyframeLayerData) bool { data.motionBlur }) }
+
+    fn SetMotionBlur(self, value bool) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.motionBlur = value }) }
+
+    fn ThreeD(self) bool { cells.Read(self.cell, fn(data keyframeLayerData) bool { data.threeD }) }
+
+    fn SetThreeD(self, value bool) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.threeD = value }) }
+
+    fn Adjustment(self) bool { cells.Read(self.cell, fn(data keyframeLayerData) bool { data.adjustment }) }
+
+    fn SetAdjustment(self, value bool) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.adjustment = value }) }
+
+    fn Collapse(self) bool { cells.Read(self.cell, fn(data keyframeLayerData) bool { data.collapse }) }
+
+    fn SetCollapse(self, value bool) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.collapse = value }) }
+
+    fn Guide(self) bool { cells.Read(self.cell, fn(data keyframeLayerData) bool { data.guide }) }
+
+    fn SetGuide(self, value bool) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.guide = value }) }
+
+    fn FrameBlend(self) bool { cells.Read(self.cell, fn(data keyframeLayerData) bool { data.frameBlend }) }
+
+    fn SetFrameBlend(self, value bool) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.frameBlend = value }) }
+
+    fn ParentId(self) String { cells.Read(self.cell, fn(data keyframeLayerData) String { strings.Copy(data.parentId) }) }
+
+    fn SetParentId(self, value String) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.parentId = strings.Copy(value) }) }
+
+    fn InPoint(self) f64 { cells.Read(self.cell, fn(data keyframeLayerData) f64 { data.inPoint }) }
+
+    fn SetInPoint(self, value f64) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.inPoint = value }) }
+
+    fn OutPoint(self) f64 { cells.Read(self.cell, fn(data keyframeLayerData) f64 { data.outPoint }) }
+
+    fn SetOutPoint(self, value f64) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.outPoint = value }) }
+
+    fn StartTime(self) f64 { cells.Read(self.cell, fn(data keyframeLayerData) f64 { data.startTime }) }
+
+    fn SetStartTime(self, value f64) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.startTime = value }) }
+
+    fn Stretch(self) f64 { cells.Read(self.cell, fn(data keyframeLayerData) f64 { data.stretch }) }
+
+    fn SetStretch(self, value f64) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.stretch = value }) }
+
+    fn Blend(self) rasters.BlendMode { cells.Read(self.cell, fn(data keyframeLayerData) rasters.BlendMode { data.blend }) }
+
+    fn SetBlend(self, value rasters.BlendMode) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.blend = value }) }
+
+    fn MatteId(self) String { cells.Read(self.cell, fn(data keyframeLayerData) String { strings.Copy(data.matteId) }) }
+
+    fn SetMatteId(self, value String) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.matteId = strings.Copy(value) }) }
+
+    fn MatteMode(self) MatteMode { cells.Read(self.cell, fn(data keyframeLayerData) MatteMode { data.matteMode }) }
+
+    fn SetMatteMode(self, value MatteMode) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.matteMode = value }) }
+
+    fn PreserveTransparency(self) bool { cells.Read(self.cell, fn(data keyframeLayerData) bool { data.preserveTransparency }) }
+
+    fn SetPreserveTransparency(self, value bool) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.preserveTransparency = value }) }
+
+    fn AutoOrient(self) AutoOrient { cells.Read(self.cell, fn(data keyframeLayerData) AutoOrient { data.autoOrient }) }
+
+    fn SetAutoOrient(self, value AutoOrient) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.autoOrient = value }) }
+
+    fn SolidColor(self) samples.Doubles { cells.Read(self.cell, fn(data keyframeLayerData) samples.Doubles { data.solidColor.Clone() }) }
+
+    fn SetSolidColor(self, value samples.Doubles) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.solidColor = value.Clone() }) }
+
+    fn SolidWidth(self) i32 { cells.Read(self.cell, fn(data keyframeLayerData) i32 { data.solidWidth }) }
+
+    fn SetSolidWidth(self, value i32) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.solidWidth = value }) }
+
+    fn SolidHeight(self) i32 { cells.Read(self.cell, fn(data keyframeLayerData) i32 { data.solidHeight }) }
+
+    fn SetSolidHeight(self, value i32) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.solidHeight = value }) }
+
+    fn TimeRemap(self) bool { cells.Read(self.cell, fn(data keyframeLayerData) bool { data.timeRemap }) }
+
+    fn SetTimeRemap(self, value bool) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.timeRemap = value }) }
+
+    fn Comment(self) String { cells.Read(self.cell, fn(data keyframeLayerData) String { strings.Copy(data.comment) }) }
+
+    fn SetComment(self, value String) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.comment = strings.Copy(value) }) }
+
+    fn Root(self) PropGroup { cells.Read(self.cell, fn(data keyframeLayerData) PropGroup { data.root.Clone() }) }
+
+    fn SetRoot(self, value PropGroup) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.root = value.Clone() }) }
+
+    fn Comp(self) Composition { cells.Read(self.cell, fn(data keyframeLayerData) Composition { data.comp.Get() }) }
+
+    fn SetComp(self, value Composition) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.comp = value.Weak() }) }
+
+    fn Revision(self) i32 { cells.Read(self.cell, fn(data keyframeLayerData) i32 { data.revision }) }
+
+    fn SetRevision(self, value i32) void { self.cell.Edit(fn(&data keyframeLayerData) void capture(value) { data.revision = value }) }
+
+    fn Transform(self) PropGroup {
+        return self.Root().Group("transform")
+    }
+
+    fn Masks(self) PropGroup {
+        return self.Root().Group("masks")
+    }
+
+    fn Effects(self) PropGroup {
+        return self.Root().Group("effects")
+    }
+
+    fn Contents(self) PropGroup {
+        return self.Root().Group("contents")
+    }
+
+    fn TextGroup(self) PropGroup {
+        return self.Root().Group("text")
+    }
+
+    fn Tprop(self, key String) Property {
+        const t = self.Transform()
+        return t.Prop(key) if !t.IsNull() else NoProperty()
+    }
+
+    fn MarkChanged(self) void {
+        self.SetRevision(self.Revision() + 1)
+        if !self.Comp().IsNull() {
+            self.Comp().LayerChanged(self)
+        }
+    }
+
+    fn LayerTime(self, compTime f64) f64 {
+        return (compTime - self.StartTime()) / (1.0 if numeric.Abs(self.Stretch()) < 1e-9 else self.Stretch())
+    }
+
+    fn CompTime(self, layerTime f64) f64 {
+        return layerTime * self.Stretch() + self.StartTime()
+    }
+
+    fn SourceTime(self, compTime f64) f64 {
+        const lt = self.LayerTime(compTime)
+        if self.TimeRemap() {
+            const p = self.Root().Prop("time-remap")
+            if !p.IsNull() return p.ScalarAt(lt)
+        }
+        return lt
+    }
+
+    fn ActiveAt(self, t f64) bool {
+        return t >= self.InPoint() - 1e-9 && t < self.OutPoint() - 1e-9
+    }
+
+    fn ParentLayer(self) KeyframeLayer {
+        if self.ParentId() == "" || self.Comp().IsNull() return NoKeyframeLayer()
+        return self.Comp().LayerById(self.ParentId())
+    }
+
+    fn LocalMatrix(self, compT f64) Mat4 {
+        const t = self.LayerTime(compT)
+        const tr = self.Transform()
+        const a = tr.Vec("anchor", t)
+        const p = tr.Vec("position", t)
+        const s = tr.Vec("scale", t)
+        var rz = tr.Num("rotation", t)
+        if self.AutoOrient() == AutoOrient.AlongPath {
+            const pp = tr.Prop("position")
+            if !pp.IsNull() && pp.Varies() {
+                const v = pp.VelocityAt(t, 1e-3)
+                if numeric.Hypot(v.At(0), v.At(1)) > 1e-6 {
+                    rz += numeric.Atan2(v.At(1), v.At(0)) * 180.0 / numeric.Pi()
+                } else {
+                    const v2 = pp.VelocityAt(t + 0.02, 1e-3)
+                    const v1 = pp.VelocityAt(t - 0.02, 1e-3)
+                    const vv = v2.Clone() if numeric.Hypot(v2.At(0), v2.At(1)) > numeric.Hypot(v1.At(0), v1.At(1)) else v1.Clone()
+                    if numeric.Hypot(vv.At(0), vv.At(1)) > 1e-6 {
+                        rz += numeric.Atan2(vv.At(1), vv.At(0)) * 180.0 / numeric.Pi()
+                    }
+                }
+            }
+        }
+        const skewAmount = tr.Num("skew", t)
+        const skewAxis = tr.Num("skew-axis", t)
+        var m = Mat4Translation(p.At(0), p.At(1), p.At(2) if self.ThreeD() && p.Size() > 2 else 0.0)
+        if self.ThreeD() {
+            var o = tr.Vec("orientation", t)
+            if self.AutoOrient() == AutoOrient.TowardsCamera && !self.Comp().IsNull() {
+                const cam = self.Comp().ActiveCamera(compT)
+                if !cam.IsNull() {
+                    const cp = cam.WorldPosition(compT)
+                    const dx = cp.X - p.At(0)
+                    const dy = cp.Y - p.At(1)
+                    const dz = cp.Z - (p.At(2) if p.Size() > 2 else 0.0)
+                    o = samples.DoublesOf([-numeric.Atan2(dy, numeric.Hypot(dx, dz)) * 180.0 / numeric.Pi(), numeric.Atan2(dx, -dz) * 180.0 / numeric.Pi(), 0.0])
+                    o.Set(1, -o.At(1))
+                    o.Set(0, -o.At(0))
+                }
+            }
+            m = m.Multiply(Mat4RotationX(o.At(0))).Multiply(Mat4RotationY(o.At(1))).Multiply(Mat4RotationZ(o.At(2)))
+            m = m.Multiply(Mat4RotationX(tr.Num("rotation-x", t))).Multiply(Mat4RotationY(tr.Num("rotation-y", t)))
+        }
+        m = m.Multiply(Mat4RotationZ(rz))
+        m = m.Multiply(Mat4Skew(skewAmount, skewAxis))
+        m = m.Multiply(Mat4Scaling(s.At(0) / 100.0, s.At(1) / 100.0, s.At(2) / 100.0 if self.ThreeD() && s.Size() > 2 else 1.0))
+        m = m.Multiply(Mat4Translation(-a.At(0), -a.At(1), -a.At(2) if self.ThreeD() && a.Size() > 2 else 0.0))
+        return m
+    }
+
+    fn WorldMatrix(self, compT f64, depth i32) Mat4 {
+        const local = self.LocalMatrix(compT)
+        const parent = self.ParentLayer()
+        if parent.IsNull() || parent.Same(self) || depth > 32 return local
+        return parent.WorldMatrix(compT, depth + 1).Multiply(local)
+    }
+
+    fn WorldPosition(self, compT f64) Vec3 {
+        const m = self.WorldMatrix(compT, 0)
+        if self.Kind() == LayerKind.Camera || self.Kind() == LayerKind.Light {
+            const parent = self.ParentLayer()
+            const p = self.Transform().Vec("position", self.LayerTime(compT))
+            const local = NewVec3(p.At(0), p.At(1), p.At(2) if p.Size() > 2 else 0.0)
+            return parent.WorldMatrix(compT, 0).TransformPoint(local) if !parent.IsNull() else local
+        }
+        return m.TransformPoint(NewVec3(0.0, 0.0, 0.0))
+    }
+
+    fn OpacityAt(self, compT f64) f64 {
+        return self.Transform().Num("opacity", self.LayerTime(compT)) / 100.0
+    }
+
+    fn IsThreeD(self) bool {
+        return self.ThreeD() || self.Kind() == LayerKind.Camera || self.Kind() == LayerKind.Light
+    }
+
+    fn Duplicate(self) KeyframeLayer {
+        const l = NewKeyframeLayer(self.Kind(), self.Name())
+        l.CopyFrom(self)
+        return l
+    }
+
+    fn CopyFrom(self, o KeyframeLayer) void {
+        self.SetSourceId(o.SourceId())
+        self.SetLabel(o.Label())
+        self.SetVideo(o.Video())
+        self.SetAudio(o.Audio())
+        self.SetSolo(o.Solo())
+        self.SetLocked(o.Locked())
+        self.SetShy(o.Shy())
+        self.SetMotionBlur(o.MotionBlur())
+        self.SetThreeD(o.ThreeD())
+        self.SetAdjustment(o.Adjustment())
+        self.SetCollapse(o.Collapse())
+        self.SetGuide(o.Guide())
+        self.SetFrameBlend(o.FrameBlend())
+        self.SetParentId(o.ParentId())
+        self.SetInPoint(o.InPoint())
+        self.SetOutPoint(o.OutPoint())
+        self.SetStartTime(o.StartTime())
+        self.SetStretch(o.Stretch())
+        self.SetBlend(o.Blend())
+        self.SetMatteId(o.MatteId())
+        self.SetMatteMode(o.MatteMode())
+        self.SetPreserveTransparency(o.PreserveTransparency())
+        self.SetAutoOrient(o.AutoOrient())
+        self.SetSolidColor(o.SolidColor().Copy())
+        self.SetSolidWidth(o.SolidWidth())
+        self.SetSolidHeight(o.SolidHeight())
+        self.SetTimeRemap(o.TimeRemap())
+        self.SetComment(o.Comment())
+        self.SetRoot(o.Root().Duplicate().AsPropGroup())
+        self.Root().SetLayer(self.Clone())
+        self.Root().base.SetName(self.Name())
+    }
+
+    fn AllProps(self) cells.List<Property> {
+        const r = cells.Handles<Property>()
+        self.Root().VisitProps(r)
+        return r
+    }
+
+    fn KeyTimes(self) cells.List<f64> {
+        const all = cells.Reals()
+        for p in self.AllProps().Items() {
+            for k in p.Keys().Items() {
+                all.Add(k.Time())
+            }
+        }
+        all.Sort(fn(a f64, b f64) i32 {
+            -1 if a < b else (1 if a > b else 0)
+        })
+        const times = cells.Reals()
+        for t in all.Items() {
+            if times.Size() > 0 && numeric.Abs(t - times.At(times.Size() - 1)) < 1e-6 continue
+            times.Add(t)
+        }
+        return times
+    }
+
+    fn LightType(self) LightType {
+        const g = self.Root().Group("light")
+        return LightTypeOf(numeric.ParseInt(g.Attr("type", "2"))) if !g.IsNull() else LightType.Point
+    }
+}
+
+fn NoKeyframeLayer() KeyframeLayer { KeyframeLayer { cell = cells.NullCell<keyframeLayerData>() } }
+
+fn keyframeLayerFields() keyframeLayerData {
+
+    keyframeLayerData {
+        id = ""
+        name = ""
+        kind = LayerKind.Solid
+        sourceId = ""
+        label = 0
+        video = true
+        audio = true
+        solo = false
+        locked = false
+        shy = false
+        motionBlur = false
+        threeD = false
+        adjustment = false
+        collapse = false
+        guide = false
+        frameBlend = false
+        parentId = ""
+        inPoint = 0.0
+        outPoint = 10.0
+        startTime = 0.0
+        stretch = 1.0
+        blend = rasters.BlendMode.Normal
+        matteId = ""
+        matteMode = MatteMode.None
+        preserveTransparency = false
+        autoOrient = AutoOrient.Off
+        solidColor = samples.DoublesOf([0.5, 0.5, 0.5, 1.0])
+        solidWidth = 1920
+        solidHeight = 1080
+        timeRemap = false
+        comment = ""
+        root = NoPropGroup()
+        comp = NoComposition().Weak()
+        revision = 0
+    }
+}
+
+fn freshKeyframeLayer() KeyframeLayer {
+
+    KeyframeLayer { cell = cells.NewCell(keyframeLayerFields()) }
+}
+
+fn NewKeyframeLayer(kind LayerKind, name String) KeyframeLayer {
+    const made = freshKeyframeLayer()
+    made.SetKind(kind)
+    made.SetName(strings.Copy(name))
+    made.SetIdValue(KeyframeLayerNewId())
+    made.SetRoot(NewPropGroup("layer", "", name))
+    made.Root().SetLayer(made.Clone())
+    made
+}
+
+fn KeyframeLayerNewId() String {
+    return values.Hex(u64.From(values.RandomUint()), 8) + values.Hex(values.UlongOfI32(values.RandomBetween(0, 0xffff)), 4)
+}

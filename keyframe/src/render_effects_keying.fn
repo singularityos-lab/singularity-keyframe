@@ -1,0 +1,318 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+
+fn StraightDisplay(img rasters.FloatImage) samples.Singles {
+    const n = img.PixelCount()
+    const outPx = samples.NewSingles(values.IntOfU64(values.MulU64(n, 4)))
+    var i u64 = 0
+    while i < n {
+        const a = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+        outPx.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), a)
+        if a <= 9.999999974752427e-07 {
+            i = values.AddU64(i, 1)
+            continue
+        }
+        for c in range(0, 3, 1) {
+            outPx.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), rasters.LinearToSrgb(numeric.Clamp(values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) / a), 0.0, 1.0)))
+        }
+        i = values.AddU64(i, 1)
+    }
+    return outPx.Copy()
+}
+
+fn WriteBack(img rasters.FloatImage, disp samples.Singles, alpha samples.Singles) void {
+    const n = img.PixelCount()
+    var i u64 = 0
+    while i < n {
+        const a = numeric.Clamp(alpha.At(values.IntOfU64(i)), 0.0, 1.0)
+        for c in range(0, 3, 1) {
+            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(rasters.SrgbToLinear(numeric.Clamp(disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))), 0.0, 1.0)) * a))
+        }
+        img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), a)
+        i = values.AddU64(i, 1)
+    }
+}
+
+fn EffectsKeyingRefine(alpha samples.Singles, w i32, h i32, chokePx f64, softenPx f64, contrast f64) void {
+    if numeric.Abs(chokePx) > 0.01 {
+        const sd = SignedDistance(alpha, w, h)
+        var i u64 = 0
+        while i < values.UlongOfI32(alpha.Size()) {
+            const lim = numeric.Clamp(values.Single(values.Single(sd.At(values.IntOfU64(i)) - chokePx) + 0.5), 0.0, 1.0)
+            alpha.Set(values.IntOfU64(i), values.Single(numeric.Min(alpha.At(values.IntOfU64(i)), lim) if chokePx > 0.0 else numeric.Max(alpha.At(values.IntOfU64(i)), lim)))
+            i = values.AddU64(i, 1)
+        }
+    }
+    if softenPx > 0.05 {
+        GaussianPlane(alpha, w, h, softenPx / 2.0, softenPx / 2.0)
+    }
+    if contrast > 0.001 {
+        const k = values.Single(1.0 + contrast * 4.0)
+        var i u64 = 0
+        while i < values.UlongOfI32(alpha.Size()) {
+            alpha.Set(values.IntOfU64(i), numeric.Clamp(values.Single(values.Single(values.Single(alpha.At(values.IntOfU64(i)) - 0.5) * k) + 0.5), 0.0, 1.0))
+            i = values.AddU64(i, 1)
+        }
+    }
+}
+
+fn Dominant(s samples.Doubles) i32 {
+    if s.At(1) >= s.At(0) && s.At(1) >= s.At(2) return 1
+    if s.At(2) >= s.At(0) && s.At(2) >= s.At(1) return 2
+    return 0
+}
+
+fn EffectsKeyingRegister() void {
+    EffectRegistryAdd(NewEffectDef("color-key", i18n.Tr("Color Key"), i18n.Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("key-color", i18n.Tr("Key Color"), samples.DoublesOf([0.0, 1.0, 0.0, 1.0])))
+        discard g.AddProp(Scalar("tolerance", i18n.Tr("Color Tolerance"), 40.0).Range(0.0, 255.0))
+        discard g.AddProp(Scalar("edge-thin", i18n.Tr("Edge Thin"), 0.0).Range(-5.0, 5.0))
+        discard g.AddProp(Scalar("edge-feather", i18n.Tr("Edge Feather"), 0.0).Range(0.0, 50.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const disp = StraightDisplay(img)
+        const kc = fx.Vec("key-color", t)
+        const kr = rasters.LinearToSrgb(values.Single(kc.At(0)))
+        const kg = rasters.LinearToSrgb(values.Single(kc.At(1)))
+        const kb = rasters.LinearToSrgb(values.Single(kc.At(2)))
+        const tol = fx.Num("tolerance", t) / 255.0
+        const n = img.PixelCount()
+        const alpha = samples.NewSingles(values.IntOfU64(n))
+        var i u64 = 0
+        while i < n {
+            const d = numeric.Max(numeric.Max(numeric.Abs(disp.At(values.IntOfU64(values.MulU64(i, 4))) - kr), numeric.Abs(disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) - kg)), numeric.Abs(disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) - kb))
+            alpha.Set(values.IntOfU64(i), 0.0 if d <= tol else disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))))
+            i = values.AddU64(i, 1)
+        }
+        EffectsKeyingRefine(alpha, img.Width(), img.Height(), ctx.Px(fx.Num("edge-thin", t)), ctx.Px(fx.Num("edge-feather", t)), 0.0)
+        WriteBack(img, disp, alpha)
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("linear-color-key", i18n.Tr("Linear Color Key"), i18n.Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("key-color", i18n.Tr("Key Color"), samples.DoublesOf([0.0, 0.0, 1.0, 1.0])))
+        discard g.AddProp(Choice("space", i18n.Tr("Match colors"), cells.TextsOf([i18n.Tr("Using RGB"), i18n.Tr("Using Hue"), i18n.Tr("Using Chroma")]), 0))
+        discard g.AddProp(Percent("tolerance", i18n.Tr("Matching Tolerance"), 10.0).Range(0.0, 100.0))
+        discard g.AddProp(Percent("softness", i18n.Tr("Matching Softness"), 10.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("operation", i18n.Tr("Key Operation"), cells.TextsOf([i18n.Tr("Key Colors"), i18n.Tr("Keep Colors")]), 0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const disp = StraightDisplay(img)
+        const kc = fx.Vec("key-color", t)
+        const kr = rasters.LinearToSrgb(values.Single(kc.At(0)))
+        const kg = rasters.LinearToSrgb(values.Single(kc.At(1)))
+        const kb = rasters.LinearToSrgb(values.Single(kc.At(2)))
+        var kh = 0.0
+        var ks = 0.0
+        var kl = 0.0
+        RgbToHsl(kr, kg, kb, &kh, &ks, &kl)
+        const space = fx.Choice("space", t)
+        const tol = fx.Num("tolerance", t) / 100.0
+        const soft = fx.Num("softness", t) / 100.0
+        const keep = fx.Choice("operation", t) == 1
+        const n = img.PixelCount()
+        const alpha = samples.NewSingles(values.IntOfU64(n))
+        var i u64 = 0
+        while i < n {
+            const r = disp.At(values.IntOfU64(values.MulU64(i, 4)))
+            const g2 = disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)))
+            const b = disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))
+            var d = 0.0
+            if space == 1 {
+                var h = 0.0
+                var s = 0.0
+                var l = 0.0
+                RgbToHsl(r, g2, b, &h, &s, &l)
+                const dh = numeric.Abs(values.Single(h - kh))
+                d = numeric.Min(dh, 1.0 - dh) * 2.0
+                if s < 0.05 {
+                    d = 1.0
+                }
+            } else {
+                if space == 2 {
+                    const sum = values.Single(numeric.Max(9.999999747378752e-05, values.Single(values.Single(r + g2) + b)))
+                    const ksum = values.Single(numeric.Max(9.999999747378752e-05, values.Single(values.Single(kr + kg) + kb)))
+                    d = numeric.Hypot(values.Single(values.Single(r / sum) - values.Single(kr / ksum)), values.Single(values.Single(g2 / sum) - values.Single(kg / ksum))) * 2.0
+                } else {
+                    d = numeric.Sqrt(values.Single(values.Single(values.Single(values.Single(r - kr) * values.Single(r - kr)) + values.Single(values.Single(g2 - kg) * values.Single(g2 - kg))) + values.Single(values.Single(b - kb) * values.Single(b - kb)))) / numeric.Sqrt(3.0)
+                }
+            }
+            var m = numeric.Clamp((d - tol) / soft, 0.0, 1.0) if soft > 0.0 else f64.From(1 if d > tol else 0)
+            if keep {
+                m = 1.0 - m
+            }
+            alpha.Set(values.IntOfU64(i), values.Single(disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * values.Single(m)))
+            i = values.AddU64(i, 1)
+        }
+        WriteBack(img, disp, alpha)
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("luma-key", i18n.Tr("Luma Key"), i18n.Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Choice("type", i18n.Tr("Key Type"), cells.TextsOf([i18n.Tr("Key Out Brighter"), i18n.Tr("Key Out Darker"), i18n.Tr("Key Out Similar"), i18n.Tr("Key Out Dissimilar")]), 1))
+        discard g.AddProp(Scalar("threshold", i18n.Tr("Threshold"), 0.0).Range(0.0, 255.0))
+        discard g.AddProp(Scalar("tolerance", i18n.Tr("Tolerance"), 0.0).Range(0.0, 255.0))
+        discard g.AddProp(Scalar("edge-thin", i18n.Tr("Edge Thin"), 0.0).Range(-5.0, 5.0))
+        discard g.AddProp(Scalar("edge-feather", i18n.Tr("Edge Feather"), 0.0).Range(0.0, 50.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const disp = StraightDisplay(img)
+        const typeValue = fx.Choice("type", t)
+        const th = fx.Num("threshold", t) / 255.0
+        const tol = fx.Num("tolerance", t) / 255.0
+        const n = img.PixelCount()
+        const alpha = samples.NewSingles(values.IntOfU64(n))
+        var i u64 = 0
+        while i < n {
+            const l = 0.299 * disp.At(values.IntOfU64(values.MulU64(i, 4))) + 0.587 * disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) + 0.114 * disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))
+            var outKey = false
+            if typeValue == 0 {
+                outKey = l > th
+            }
+            if typeValue == 2 {
+                outKey = numeric.Abs(l - th) <= tol
+            }
+            if typeValue == 3 {
+                outKey = numeric.Abs(l - th) > tol
+            }
+            if typeValue != 0 && typeValue != 2 && typeValue != 3 {
+                outKey = l < th
+            }
+            alpha.Set(values.IntOfU64(i), 0.0 if outKey else disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))))
+            i = values.AddU64(i, 1)
+        }
+        EffectsKeyingRefine(alpha, img.Width(), img.Height(), ctx.Px(fx.Num("edge-thin", t)), ctx.Px(fx.Num("edge-feather", t)), 0.0)
+        WriteBack(img, disp, alpha)
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("keylight", i18n.Tr("Keylight"), i18n.Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Choice("view", i18n.Tr("View"), cells.TextsOf([i18n.Tr("Final Result"), i18n.Tr("Combined Matte"), i18n.Tr("Status"), i18n.Tr("Screen Matte")]), 0))
+        discard g.AddProp(Color("screen-color", i18n.Tr("Screen Colour"), samples.DoublesOf([0.1, 0.75, 0.15, 1.0])))
+        discard g.AddProp(Scalar("screen-gain", i18n.Tr("Screen Gain"), 100.0).Range(0.0, 200.0))
+        discard g.AddProp(Scalar("screen-balance", i18n.Tr("Screen Balance"), 50.0).Range(0.0, 100.0))
+        discard g.AddProp(Color("despill-bias", i18n.Tr("Despill Bias"), samples.DoublesOf([0.5, 0.5, 0.5, 1.0])))
+        discard g.AddProp(Color("alpha-bias", i18n.Tr("Alpha Bias"), samples.DoublesOf([0.5, 0.5, 0.5, 1.0])))
+        discard g.AddProp(Toggle("despill", i18n.Tr("Despill"), true))
+        discard g.AddProp(Scalar("clip-black", i18n.Tr("Clip Black"), 0.0).Range(0.0, 100.0))
+        discard g.AddProp(Scalar("clip-white", i18n.Tr("Clip White"), 100.0).Range(0.0, 100.0))
+        discard g.AddProp(Scalar("shrink-grow", i18n.Tr("Screen Shrink/Grow"), 0.0).Range(-50.0, 50.0).UiRange(-10.0, 10.0))
+        discard g.AddProp(Scalar("softness", i18n.Tr("Screen Softness"), 0.0).Range(0.0, 100.0).UiRange(0.0, 20.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const disp = StraightDisplay(img)
+        const sc = fx.Vec("screen-color", t)
+        const s = samples.DoublesOf([rasters.LinearToSrgb(values.Single(sc.At(0))), rasters.LinearToSrgb(values.Single(sc.At(1))), rasters.LinearToSrgb(values.Single(sc.At(2)))])
+        const d = Dominant(s)
+        const o1 = (d + 1) % 3
+        const o2 = (d + 2) % 3
+        const bal = fx.Num("screen-balance", t) / 100.0
+        const gain = fx.Num("screen-gain", t) / 100.0
+        var sdiff = s.At(d) - (bal * s.At(o1) + (1.0 - bal) * s.At(o2))
+        if sdiff < 1e-4 {
+            sdiff = 1e-4
+        }
+        const ab = fx.Vec("alpha-bias", t)
+        const abal = ab.At(o1) / (ab.At(o1) + ab.At(o2)) if ab.At(o1) + ab.At(o2) > 0.0 else 0.5
+        const cb = fx.Num("clip-black", t) / 100.0
+        var cw = fx.Num("clip-white", t) / 100.0
+        if cw <= cb {
+            cw = cb + 1e-3
+        }
+        const n = img.PixelCount()
+        const alpha = samples.NewSingles(values.IntOfU64(n))
+        const screen = samples.NewSingles(values.IntOfU64(n))
+        var i u64 = 0
+        while i < n {
+            const cd = disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(d))))
+            const c1 = disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(o1))))
+            const c2 = disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(o2))))
+            const mixOther = (bal * 0.5 + abal * 0.5) * c1 + (1.0 - (bal * 0.5 + abal * 0.5)) * c2
+            const diff = cd - mixOther
+            var a = 1.0 - numeric.Clamp(diff / sdiff * gain, 0.0, 1.0)
+            screen.Set(values.IntOfU64(i), values.Single(a))
+            a = numeric.Clamp((a - cb) / (cw - cb), 0.0, 1.0)
+            alpha.Set(values.IntOfU64(i), values.Single(values.Single(a) * disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))))
+            i = values.AddU64(i, 1)
+        }
+        EffectsKeyingRefine(alpha, img.Width(), img.Height(), -ctx.Px(fx.Num("shrink-grow", t)), ctx.Px(fx.Num("softness", t)), 0.0)
+        if fx.Toggle("despill", t) {
+            const db = fx.Vec("despill-bias", t)
+            const dbal = db.At(o1) / (db.At(o1) + db.At(o2)) if db.At(o1) + db.At(o2) > 0.0 else 0.5
+            var i2 u64 = 0
+            while i2 < n {
+                const limit = dbal * disp.At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(o1)))) + (1.0 - dbal) * disp.At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(o2))))
+                if disp.At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(d)))) > limit {
+                    disp.Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(d))), values.Single(limit))
+                }
+                i2 = values.AddU64(i2, 1)
+            }
+        }
+        const viewValue = fx.Choice("view", t)
+        if viewValue == 0 {
+            WriteBack(img, disp, alpha)
+            return
+        }
+        var i2 u64 = 0
+        while i2 < n {
+            var v = 0.0
+            if viewValue == 1 {
+                v = alpha.At(values.IntOfU64(i2))
+            } else {
+                if viewValue == 3 {
+                    v = screen.At(values.IntOfU64(i2))
+                } else {
+                    v = 0.0 if alpha.At(values.IntOfU64(i2)) <= 0.0010000000474974513 else (1.0 if alpha.At(values.IntOfU64(i2)) >= 0.9990000128746033 else 0.5)
+                }
+            }
+            const lin = rasters.SrgbToLinear(v)
+            img.Data().Set(values.IntOfU64(values.MulU64(i2, 4)), lin)
+            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 1)), lin)
+            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 2)), lin)
+            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3)), 1.0)
+            i2 = values.AddU64(i2, 1)
+        }
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("spill-suppressor", i18n.Tr("Spill Suppressor"), i18n.Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("color", i18n.Tr("Color To Suppress"), samples.DoublesOf([0.0, 1.0, 0.0, 1.0])))
+        discard g.AddProp(Percent("amount", i18n.Tr("Suppression"), 100.0).Range(0.0, 200.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const disp = StraightDisplay(img)
+        const c = fx.Vec("color", t)
+        const d = Dominant(c)
+        const o1 = (d + 1) % 3
+        const o2 = (d + 2) % 3
+        const amt = values.Single(fx.Num("amount", t) / 100.0)
+        const n = img.PixelCount()
+        const alpha = samples.NewSingles(values.IntOfU64(n))
+        var i u64 = 0
+        while i < n {
+            alpha.Set(values.IntOfU64(i), disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))))
+            const avg = values.Single(values.Single(disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(o1)))) + disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(o2))))) / 2.0)
+            const excess = values.Single(numeric.Max(0.0, values.Single(disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(d)))) - avg)))
+            disp.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(d))), values.Single(disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(d)))) - excess * numeric.Min(1.0, amt)))
+            i = values.AddU64(i, 1)
+        }
+        WriteBack(img, disp, alpha)
+    }), NoEffectMargin()))
+    EffectRegistryAdd(NewEffectDef("matte-refine", i18n.Tr("Refine Matte"), i18n.Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("choke", i18n.Tr("Choke"), 0.0).Range(-100.0, 100.0).UiRange(-20.0, 20.0))
+        discard g.AddProp(Scalar("soften", i18n.Tr("Soften"), 0.0).Range(0.0, 100.0).UiRange(0.0, 20.0))
+        discard g.AddProp(Percent("contrast", i18n.Tr("Contrast"), 0.0).Range(0.0, 100.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const img = ctx.Buf().Img()
+        const disp = StraightDisplay(img)
+        const n = img.PixelCount()
+        const alpha = samples.NewSingles(values.IntOfU64(n))
+        var i u64 = 0
+        while i < n {
+            alpha.Set(values.IntOfU64(i), disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))))
+            i = values.AddU64(i, 1)
+        }
+        EffectsKeyingRefine(alpha, img.Width(), img.Height(), ctx.Px(fx.Num("choke", t)), ctx.Px(fx.Num("soften", t)), fx.Num("contrast", t) / 100.0)
+        WriteBack(img, disp, alpha)
+    }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
+        numeric.Max(0.0, -fx.Num("choke", t)) + fx.Num("soften", t)
+    })))
+}

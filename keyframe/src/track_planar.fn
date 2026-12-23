@@ -1,0 +1,246 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+
+struct planarResultData {
+    firstFrame i32
+    direction i32
+    fps f64
+    corners cells.List<f64>
+    confidence samples.Doubles
+}
+
+struct PlanarResult implements cells.Handle<PlanarResult> {
+    cell cells.Cell<planarResultData>
+
+    fn Clone(self) PlanarResult { PlanarResult { cell = self.cell.Clone() } }
+
+    fn Same(self, other PlanarResult) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn FirstFrame(self) i32 { cells.Read(self.cell, fn(data planarResultData) i32 { data.firstFrame }) }
+
+    fn SetFirstFrame(self, value i32) void { self.cell.Edit(fn(&data planarResultData) void capture(value) { data.firstFrame = value }) }
+
+    fn Direction(self) i32 { cells.Read(self.cell, fn(data planarResultData) i32 { data.direction }) }
+
+    fn SetDirection(self, value i32) void { self.cell.Edit(fn(&data planarResultData) void capture(value) { data.direction = value }) }
+
+    fn Fps(self) f64 { cells.Read(self.cell, fn(data planarResultData) f64 { data.fps }) }
+
+    fn SetFps(self, value f64) void { self.cell.Edit(fn(&data planarResultData) void capture(value) { data.fps = value }) }
+
+    fn Corners(self) cells.List<f64> { cells.Read(self.cell, fn(data planarResultData) cells.List<f64> { data.corners.Clone() }) }
+
+    fn SetCorners(self, value cells.List<f64>) void { self.cell.Edit(fn(&data planarResultData) void capture(value) { data.corners = value.Clone() }) }
+
+    fn Confidence(self) samples.Doubles { cells.Read(self.cell, fn(data planarResultData) samples.Doubles { data.confidence.Clone() }) }
+
+    fn SetConfidence(self, value samples.Doubles) void { self.cell.Edit(fn(&data planarResultData) void capture(value) { data.confidence = value.Clone() }) }
+
+    fn Frames(self) i32 {
+        return self.Corners().Size() / 8
+    }
+
+    fn CompTime(self, i i32) f64 {
+        return f64.From(self.FirstFrame() + i * self.Direction()) / self.Fps()
+    }
+
+    fn Corner(self, frame i32, index i32) f64 {
+        return self.Corners().At(frame * 8 + index)
+    }
+}
+
+fn NoPlanarResult() PlanarResult { PlanarResult { cell = cells.NullCell<planarResultData>() } }
+
+fn planarResultFields() planarResultData {
+
+    planarResultData {
+        firstFrame = 0
+        direction = 1
+        fps = 0.0
+        corners = cells.Reals()
+        confidence = samples.NewDoubles(0)
+    }
+}
+
+fn freshPlanarResult() PlanarResult {
+
+    PlanarResult { cell = cells.NewCell(planarResultFields()) }
+}
+
+fn NewPlanarResult() PlanarResult {
+    const made = freshPlanarResult()
+    made
+}
+
+fn Inside(quad samples.Doubles, x f64, y f64) bool {
+    var c = false
+    var i = 0
+    var j = 3
+    while i < 4 {
+        const xi = quad.At(i * 2)
+        const yi = quad.At(i * 2 + 1)
+        const xj = quad.At(j * 2)
+        const yj = quad.At(j * 2 + 1)
+        if yi > y != yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+            c = !c
+        }
+        const before = i
+        i += 1
+        j = before
+    }
+    return c
+}
+
+fn Seed(plane rasters.Plane, quad samples.Doubles, max i32) samples.Doubles {
+    var minx = numeric.MaxReal()
+    var miny = numeric.MaxReal()
+    var maxx = -numeric.MaxReal()
+    var maxy = -numeric.MaxReal()
+    for i in range(0, 4, 1) {
+        minx = numeric.Min(minx, quad.At(i * 2))
+        maxx = numeric.Max(maxx, quad.At(i * 2))
+        miny = numeric.Min(miny, quad.At(i * 2 + 1))
+        maxy = numeric.Max(maxy, quad.At(i * 2 + 1))
+    }
+    const all = rasters.GoodFeatures(plane, max * 3, 6.0, 0.01, samples.DoublesOf([minx, miny, maxx - minx, maxy - miny]))
+    var r = samples.NewDoubles(0)
+    for i in range(0, all.Size(), 2) {
+        if !Inside(quad, all.At(i), all.At(i + 1)) continue
+        r.Add(all.At(i))
+        r.Add(all.At(i + 1))
+        if r.Size() / 2 >= max break
+    }
+    return r.Copy()
+}
+
+fn PlanarTrackerTrack(renderer KeyframeRenderer, source KeyframeLayer, start f64, end f64, corners samples.Doubles, maxFeatures i32, progress TrackProgress) PlanarResult {
+    const src = NewTrackSource(renderer, source)
+    const res = NewPlanarResult()
+    res.SetFps(src.Fps())
+    const f0 = src.FrameOf(start)
+    const f1 = src.FrameOf(end)
+    const step = 1 if f1 >= f0 else -1
+    res.SetFirstFrame(f0)
+    res.SetDirection(step)
+    for c in corners.Items() {
+        res.Corners().Add(c)
+    }
+    res.SetConfidence(samples.DoublesOf([1.0]))
+    const pyr0 = src.Pyramid(f0)
+    if pyr0.IsNull() return res
+    var origin = Seed(pyr0.Levels().At(0), corners, maxFeatures)
+    var current = origin.Copy()
+    var prev = pyr0.Clone()
+    var hcur = rasters.TrackingIdentity()
+    const total = values.AbsI32(f1 - f0)
+    var done = 0
+    var f = f0 + step
+    while f <= f1 if step > 0 else f >= f1 {
+        const pyr = src.Pyramid(f)
+        if pyr.IsNull() break
+        var ok = cells.NullList<bool>()
+        const moved = rasters.TrackFeatures(prev, pyr, current, 21, 0.25, &ok)
+        var so = samples.NewDoubles(0)
+        var dc = samples.NewDoubles(0)
+        for i in range(0, ok.Size(), 1) {
+            if !ok.At(i) continue
+            so.Add(origin.At(i * 2))
+            so.Add(origin.At(i * 2 + 1))
+            dc.Add(moved.At(i * 2))
+            dc.Add(moved.At(i * 2 + 1))
+        }
+        var inl = cells.Flags()
+        var hm = samples.NoDoubles()
+        if so.Size() >= 8 {
+            hm = rasters.Ransac(rasters.MotionModel.Homography, so, dc, 1.5, 400, &inl, 7)
+        }
+        var conf = 0.0
+        if !hm.IsNull() {
+            hcur = hm.Copy()
+            var good = 0
+            var no = samples.NewDoubles(0)
+            var nc = samples.NewDoubles(0)
+            for i in range(0, inl.Size(), 1) {
+                if !inl.At(i) continue
+                good += 1
+                no.Add(so.At(i * 2))
+                no.Add(so.At(i * 2 + 1))
+                nc.Add(dc.At(i * 2))
+                nc.Add(dc.At(i * 2 + 1))
+            }
+            conf = f64.From(good) / numeric.Max(1.0, f64.From(origin.Size() / 2))
+            origin = no.Copy()
+            current = nc.Copy()
+        } else {
+            origin = samples.NewDoubles(0)
+            current = samples.NewDoubles(0)
+        }
+        const quad = samples.NewDoubles(8)
+        for k in range(0, 4, 1) {
+            var result f64 = 0.0
+            var result2 f64 = 0.0
+            rasters.TrackingApply(hcur, corners.At(k * 2), corners.At(k * 2 + 1), &result, &result2)
+            quad.Set(k * 2, result)
+            quad.Set(k * 2 + 1, result2)
+        }
+        for q in quad.Items() {
+            res.Corners().Add(q)
+        }
+        res.SetConfidence(TrackAppend(res.Confidence(), conf))
+        if origin.Size() / 2 < maxFeatures / 3 {
+            const hinv = rasters.TrackingInvert(hcur)
+            const fresh = Seed(pyr.Levels().At(0), quad, maxFeatures)
+            if !hinv.IsNull() {
+                for i in range(0, fresh.Size(), 2) {
+                    var ox = 0.0
+                    var oy = 0.0
+                    rasters.TrackingApply(hinv, fresh.At(i), fresh.At(i + 1), &ox, &oy)
+                    origin.Add(ox)
+                    origin.Add(oy)
+                    current.Add(fresh.At(i))
+                    current.Add(fresh.At(i + 1))
+                }
+            }
+        }
+        prev = pyr.Clone()
+        done += 1
+        if !progress.IsNull() && !progress.Call(f64.From(done) / f64.From(total) if total > 0 else 1.0) break
+        f += step
+    }
+    return res
+}
+
+fn ApplyCornerPin(res PlanarResult, source KeyframeLayer, target KeyframeLayer) PropGroup {
+    if res.Frames() == 0 return NoPropGroup()
+    const fx = EffectRegistryAddToLayer(target, "corner-pin")
+    if fx.IsNull() return NoPropGroup()
+    const keys = cells.TextsOf(["upper-left", "upper-right", "lower-right", "lower-left"])
+    var i = 0
+    while i < res.Frames() {
+        const t = res.CompTime(i)
+        const lt = target.LayerTime(t)
+        const sw = source.WorldMatrix(t, 0)
+        const tinv = target.WorldMatrix(t, 0).Inverted()
+        if tinv.IsNull() {
+            i += 1
+            continue
+        }
+        for k in range(0, 4, 1) {
+            const c = sw.TransformPoint(NewVec3(res.Corner(i, k * 2), res.Corner(i, k * 2 + 1), 0.0))
+            const l = tinv.TransformPoint(c)
+            discard fx.Prop(keys.At(k)).SetKey(lt, samples.DoublesOf([l.X, l.Y]))
+        }
+        i += 1
+    }
+    target.MarkChanged()
+    return fx
+}

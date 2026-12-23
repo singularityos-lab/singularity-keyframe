@@ -1,0 +1,50 @@
+package keyframe
+
+import sinty.numeric
+import sinty.values
+import sit.gio as gio
+import std.format
+
+extern c fn nativeDoubleBits(value f64) u64 as keyframe_double_bits
+
+extern c fn nativeSleep(milliseconds i32) void as keyframe_sleep
+
+/// The bits of a number rounded to 32 bits.
+fn singleBits(value f64) u32 { numeric.SingleBits(value) }
+
+/// The number 32 bits stand for.
+fn singleOfBits(bits u32) f64 { numeric.SingleOfBits(bits) }
+
+/// The bits of a number.
+fn DoubleBits(value f64) u64 {
+    // SAFETY: a pure function of its argument.
+    unsafe { nativeDoubleBits(value) }
+}
+
+/// Stops the calling thread for a while.
+fn SleepMs(milliseconds i32) void {
+    // SAFETY: only blocks the calling thread.
+    unsafe { nativeSleep(milliseconds) }
+}
+
+/// A program of the search path, or none.
+fn FindProgram(name String) Option<String> { gio.FindProgramInPath(name) }
+
+/// A number with zeros in front up to a count of digits.
+fn PadNumber(number i32, digits i32) String {
+    if number >= 0 { return zeros(digits - i32.From(format.I32(number).Len())) + format.I32(number) }
+    const plain = format.I64(-i64.From(number))
+    "-" + zeros(digits - 1 - i32.From(plain.Len())) + plain
+}
+
+fn zeros(count i32) String {
+    var made = ""
+    for _ in range(0, count, 1) { made = made + "0" }
+    made
+}
+
+/// A number with a fixed count of decimals and a point.
+fn Fixed(value f64, digits i32) String { values.Fixed(value, digits) }
+
+/// The shorter of the fixed and the exponent form with a count of digits.
+fn SystemGeneral(value f64, digits i32) String { values.FormatReal(value, "%." + format.I32(digits) + "g") }

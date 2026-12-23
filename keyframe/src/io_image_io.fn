@@ -1,0 +1,215 @@
+package keyframe
+
+import std.format
+import sit
+import sinty.imaging
+import sinty.numeric
+import sinty.rasters
+import sinty.streams
+import sinty.values
+import std.text as strings
+
+fn ImageIOLoad(path String, colorSpace String) Result<rasters.FloatImage, values.Fault> {
+    const lower = values.Down(path)
+    var img = rasters.NoFloatImage()
+    if strings.EndsWith(lower, ".exr") {
+        var data = values.NoOctets()
+        const got = values.ReadFile(path) else fault { return .Err(fault) }
+        data = got.Clone()
+        const got2 = ExrDecode(data) else fault { return .Err(fault) }
+        img = got2.Clone()
+        if colorSpace != "srgb" && colorSpace != "linear" {
+            ToWorking(img, colorSpace, "linear-srgb")
+        }
+        return .Ok(img)
+    }
+    if strings.EndsWith(lower, ".tif") || strings.EndsWith(lower, ".tiff") {
+        var data = values.NoOctets()
+        const got = values.ReadFile(path) else fault { return .Err(fault) }
+        data = got.Clone()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got2 = TiffDecode(data) else fault {
+                failure = .Some(fault)
+                break
+            }
+            img = got2.Clone()
+            if colorSpace == "srgb" && !LastWasFloat() {
+                Linearize(img)
+            } else {
+                if colorSpace != "linear" && colorSpace != "srgb" {
+                    ToWorking(img, colorSpace, "linear-srgb")
+                }
+            }
+            return .Ok(img.Clone())
+        }
+    }
+    const loaded = sit.NewTextureFromFilename(path) else problem { return .Err(values.NewFault("GdkPixbufError", problem.Message)) }
+    const texture = loaded
+    img = rasters.FloatImageFromTexture(texture, colorSpace == "srgb")
+    if colorSpace != "srgb" && colorSpace != "linear" {
+        ToWorking(img, colorSpace, "linear-srgb")
+    }
+    return .Ok(img)
+}
+
+fn Linearize(img rasters.FloatImage) void {
+    const n = img.PixelCount()
+    var i u64 = 0
+    while i < n {
+        for c in range(0, 3, 1) {
+            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), rasters.SrgbToLinear(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))))))
+        }
+        i = values.AddU64(i, 1)
+    }
+}
+
+fn Put32be(b values.Octets, v u32) void {
+    const x = values.OctetsOfInts([i32.From(values.ByteOfU32(v >> 24)), i32.From(values.ByteOfU32(v >> 16)), i32.From(values.ByteOfU32(v >> 8)), i32.From(values.ByteOfU32(v))])
+    b.AddAll(x)
+}
+
+fn PngChunk(outData values.Octets, typeValue String, payload values.Octets) void {
+    Put32be(outData, values.UintOfI32(payload.Size()))
+    const tb = values.NewOctets(0)
+    tb.AddAll(values.OctetsOfText(typeValue))
+    tb.AddAll(payload)
+    outData.AddAll(tb)
+    Put32be(outData, streams.Crc32(0, tb))
+}
+
+fn DeflateZlib(raw values.Octets, level i32) Result<values.Octets, values.Fault> {
+    const conv = streams.ZipSettings { Format = streams.ZipFormat.Zlib Level = level }
+    const mem = streams.NewMemoryOutput()
+    const stream = streams.DeflateOutput(mem, conv.Format, conv.Level)
+    var written u64 = 0
+    var count i64 = 0
+    const got = stream.WriteAll(raw, &count, streams.NoCancellable()) else fault { return .Err(fault) }
+    written = values.UlongOfI64(count)
+    const got2 = stream.Close(streams.NoCancellable()) else fault { return .Err(fault) }
+    const r = mem.StealData()
+    r.Resize(mem.DataSize())
+    return .Ok(r.Copy())
+}
+
+fn InflateZlib(data values.Octets, expected u64) Result<values.Octets, values.Fault> {
+    const conv = streams.ZipSettings { Format = streams.ZipFormat.Zlib Level = -1 }
+    const stream = streams.InflateInput(streams.InputFromOctets(data.Copy()), conv.Format)
+    const outBuf = values.NewOctets(0)
+    const chunk = values.NewOctets(65536)
+    var n i64 = 0
+    while true {
+        const got = stream.Read(chunk, streams.NoCancellable()) else fault { return .Err(fault) }
+        n = got
+        if !(n > 0) break
+        outBuf.AddAll(chunk.Slice(0, values.IntOfI64(n)))
+    }
+    return .Ok(outBuf.Clone())
+}
+
+fn EncodePng(premul rasters.FloatImage, bitDepth i32, alpha bool, encodeSrgb bool) Result<values.Octets, values.Fault> {
+    const img = Unpremultiplied(premul)
+    const w = img.Width()
+    const h = img.Height()
+    const channels = 4 if alpha else 3
+    const bps = 2 if bitDepth >= 16 else 1
+    const row = 1 + w * channels * bps
+    const raw = values.NewOctets(values.IntOfU64(values.MulU64(values.UlongOfI32(row), values.UlongOfI32(h))))
+    for y in range(0, h, 1) {
+        raw.Set(values.IntOfU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(row))), 0)
+        for x in range(0, w, 1) {
+            const i = img.Offset(x, y)
+            for c in range(0, channels, 1) {
+                var v = img.Data().At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))))
+                if c < 3 && encodeSrgb {
+                    v = rasters.LinearToSrgb(numeric.Clamp(v, 0.0, 1.0))
+                }
+                v = numeric.Clamp(v, 0.0, 1.0)
+                const o = values.AddU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(row)), 1), values.MulU64(values.AddU64(values.MulU64(values.UlongOfI32(x), values.UlongOfI32(channels)), values.UlongOfI32(c)), values.UlongOfI32(bps)))
+                if bps == 2 {
+                    const s = values.UshortOfF64(values.Single(numeric.Round(values.Single(v * 65535.0))))
+                    raw.Set(values.IntOfU64(o), values.ByteOfU16(s >> 8))
+                    raw.Set(values.IntOfU64(values.AddU64(o, 1)), values.ByteOfI32(i32.From(s) & 0xff))
+                } else {
+                    raw.Set(values.IntOfU64(o), values.ByteOfF64(values.Single(numeric.Round(values.Single(v * 255.0)))))
+                }
+            }
+        }
+    }
+    const outData = values.NewOctets(0)
+    const sig = values.OctetsOfInts([137, 80, 78, 71, 13, 10, 26, 10])
+    outData.AddAll(sig)
+    const ihdr = values.NewOctets(0)
+    Put32be(ihdr, values.UintOfI32(w))
+    Put32be(ihdr, values.UintOfI32(h))
+    const rest = values.OctetsOfInts([i32.From(values.ByteOfI32(bps * 8)), i32.From(values.ByteOfI32(6 if alpha else 2)), 0, 0, 0])
+    ihdr.AddAll(rest)
+    PngChunk(outData, "IHDR", ihdr)
+    if encodeSrgb {
+        PngChunk(outData, "sRGB", values.OctetsOfInts([0]))
+    }
+    const got = DeflateZlib(raw, 6) else fault { return .Err(fault) }
+    PngChunk(outData, "IDAT", got)
+    PngChunk(outData, "IEND", values.NewOctets(0))
+    return .Ok(outData.Clone())
+}
+
+fn SavePng(premul rasters.FloatImage, path String, bitDepth i32, alpha bool) Result<bool, values.Fault> {
+    const got = EncodePng(premul, bitDepth, alpha, true) else fault { return .Err(fault) }
+    const done = values.WriteFile(path, got) else fault { return .Err(fault) }
+    discard done
+    .Ok(true)
+}
+
+fn SavePixbuf(premul rasters.FloatImage, path String, typeValue String, quality i32, alpha bool) Result<bool, values.Fault> {
+    const img = Unpremultiplied(premul)
+    const px = img.ToRgba8(true)
+    if !alpha { flattenOnBlack(px) }
+    const limited = numeric.ClampInt(quality, 1, 100)
+    if typeValue == "webp" { return saveWebp(px, img.Width(), img.Height(), path, limited) }
+    const raster = imaging.Raster { Width = img.Width() Height = img.Height() Channels = 4 Pixels = plainOctets(px) }
+    const encoded = if typeValue == "jpeg" { imaging.EncodeJpeg(raster, limited) } else { imaging.EncodePng(raster) }
+    const data = encoded else { return .Err(values.NewFault("GdkPixbufError.FAILED", path)) }
+    const written = values.WriteFile(path, octetsOfPlain(data)) else fault { return .Err(fault) }
+    discard written
+    .Ok(true)
+}
+
+fn plainOctets(data values.Octets) numeric.Octets {
+    const made = numeric.OctetsOf(data.ToBytes()) else { return numeric.NewOctets(0) }
+    made
+}
+
+fn octetsOfPlain(data numeric.Octets) values.Octets {
+    const made = data.ToBytes() else { return values.NewOctets(0) }
+    values.OctetsOfBytes(made)
+}
+
+/// Lays straight RGBA rows over black and makes them opaque.
+fn flattenOnBlack(rows values.Octets) void {
+    for index in range(0, rows.Size() / 4, 1) {
+        const at = index * 4
+        const alpha = i32.From(rows.At(at + 3))
+        for channel in range(0, 3, 1) { rows.Set(at + channel, values.ByteOfI32((i32.From(rows.At(at + channel)) * alpha + 127) / 255)) }
+        rows.Set(at + 3, 255)
+    }
+}
+
+fn saveWebp(rows values.Octets, width i32, height i32, path String, quality i32) Result<bool, values.Fault> {
+    const graph = MediaGraphParse("appsrc name=src format=time caps=video/x-raw,format=RGBA,width=" + format.I32(width) + ",height=" + format.I32(height) + ",framerate=0/1 ! videoconvert ! webpenc quality=" + format.I32(quality) + " ! filesink name=out")
+    if graph.IsNull() { return .Err(values.NewFault("GdkPixbufError.UNKNOWN_TYPE", path)) }
+    graph.SetLocation("out", path)
+    discard graph.Play()
+    discard graph.Push("src", rows, 0, 0)
+    graph.End("src")
+    const ended = graph.Finish(60)
+    graph.Stop()
+    if !ended || graph.Error() != "" { return .Err(values.NewFault("GdkPixbufError.FAILED", graph.Error())) }
+    .Ok(true)
+}
+
+/// Tells whether pictures of a type can be written.
+fn PixbufCanSave(typeValue String) bool {
+    if typeValue == "webp" { return MediaGraphHasElement("webpenc") }
+    typeValue == "jpeg" || typeValue == "png"
+}

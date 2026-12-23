@@ -1,0 +1,537 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.values
+import std.format
+import std.text as strings
+
+fn FromFloat(f f64) u16 {
+    const x = singleBits(f)
+    const sign = (x >> 16) & 0x8000
+    const exp = values.IntOfU32((x >> 23) & 0xff) - 127 + 15
+    var mant = x & 0x7fffff
+    if ((x >> 23) & 0xff) == 0xff {
+        return values.UshortOfU32((sign | 0x7c00) | values.UintOfI32(0x200 if mant != 0 else 0))
+    }
+    if exp >= 31 return values.UshortOfU32(sign | 0x7c00)
+    if exp <= 0 {
+        if exp < -10 return values.UshortOfU32(sign)
+        mant = mant | 0x800000
+        const shift = 14 - exp
+        var halfMant = mant >> values.UintOfI32(shift)
+        if ((mant >> values.UintOfI32(shift - 1)) & 1) != 0 {
+            halfMant = values.AddU32(halfMant, 1)
+        }
+        return values.UshortOfU32(sign | halfMant)
+    }
+    var r = (sign | values.ShlU32(values.UintOfI32(exp), 10)) | (mant >> 13)
+    if (mant & 0x1000) != 0 {
+        r = values.AddU32(r, 1)
+    }
+    return values.UshortOfU32(r)
+}
+
+fn ToFloat(h u16) f64 {
+    const sign = values.ShlU32(u32.From(h) & 0x8000, 16)
+    const exp = (u32.From(h) >> 10) & 0x1f
+    var mant = u32.From(h) & 0x3ff
+    var bits u32 = 0
+    if exp == 0 {
+        if mant == 0 {
+            bits = sign
+        } else {
+            var e = -1
+            while true {
+                e += 1
+                mant = values.ShlU32(mant, 1)
+                if !((mant & 0x400) == 0) break
+            }
+            mant = mant & 0x3ff
+            bits = (sign | values.ShlU32(values.UintOfI32(127 - 15 - e), 23)) | values.ShlU32(mant, 13)
+        }
+    } else {
+        if exp == 31 {
+            bits = (sign | 0x7f800000) | values.ShlU32(mant, 13)
+        } else {
+            bits = (sign | values.ShlU32(values.SubU32(values.AddU32(exp, 127), 15), 23)) | values.ShlU32(mant, 13)
+        }
+    }
+    return singleOfBits(bits)
+}
+
+struct readerData {
+    d values.Octets
+    pos u64
+}
+
+struct Reader implements cells.Handle<Reader> {
+    cell cells.Cell<readerData>
+
+    fn Clone(self) Reader { Reader { cell = self.cell.Clone() } }
+
+    fn Same(self, other Reader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn D(self) values.Octets { cells.Read(self.cell, fn(data readerData) values.Octets { data.d.Clone() }) }
+
+    fn SetD(self, value values.Octets) void { self.cell.Edit(fn(&data readerData) void capture(value) { data.d = value.Clone() }) }
+
+    fn Pos(self) u64 { cells.Read(self.cell, fn(data readerData) u64 { data.pos }) }
+
+    fn SetPos(self, value u64) void { self.cell.Edit(fn(&data readerData) void capture(value) { data.pos = value }) }
+
+    fn Seek(self, target u64) Result<bool, values.Fault> {
+        if target > values.UlongOfI32(self.D().Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Truncated EXR"))
+        }
+        self.SetPos(target)
+        .Ok(true)
+    }
+
+    fn U32(self) Result<u32, values.Fault> {
+        if self.Pos() > values.UlongOfI32(self.D().Size()) || values.SubU64(values.UlongOfI32(self.D().Size()), self.Pos()) < 4 {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Truncated EXR"))
+        }
+        const v = ((u32.From(self.D().At(values.IntOfU64(self.Pos()))) | (u32.From(self.D().At(values.IntOfU64(values.AddU64(self.Pos(), 1)))) << 8)) | (u32.From(self.D().At(values.IntOfU64(values.AddU64(self.Pos(), 2)))) << 16)) | (u32.From(self.D().At(values.IntOfU64(values.AddU64(self.Pos(), 3)))) << 24)
+        self.SetPos(values.AddU64(self.Pos(), 4))
+        return .Ok(v)
+    }
+
+    fn U64(self) Result<u64, values.Fault> {
+        const got = self.U32() else fault { return .Err(fault) }
+        const lo = u64.From(got)
+        const got2 = self.U32() else fault { return .Err(fault) }
+        const hi = u64.From(got2)
+        return .Ok(lo | values.ShlU64(hi, 32))
+    }
+
+    fn Cstr(self) Result<String, values.Fault> {
+        const sb = cells.NewWriter()
+        while self.Pos() < values.UlongOfI32(self.D().Size()) && i32.From(self.D().At(values.IntOfU64(self.Pos()))) != 0 {
+            const before = self.Pos()
+            self.SetPos(values.AddU64(self.Pos(), 1))
+            sb.Append(values.ByteText(self.D().At(values.IntOfU64(before))))
+        }
+        if self.Pos() >= values.UlongOfI32(self.D().Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Truncated EXR header"))
+        }
+        self.SetPos(values.AddU64(self.Pos(), 1))
+        return .Ok(sb.Text())
+    }
+}
+
+fn NoReader() Reader { Reader { cell = cells.NullCell<readerData>() } }
+
+fn readerFields() readerData {
+
+    readerData {
+        d = values.NoOctets()
+        pos = 0
+    }
+}
+
+fn freshReader() Reader {
+
+    Reader { cell = cells.NewCell(readerFields()) }
+}
+
+fn NewReader(d values.Octets) Reader {
+    const made = freshReader()
+    made.SetD(d.Clone())
+    made
+}
+
+struct channelData {
+    name String
+    typeValue i32
+}
+
+struct ExrChannel implements cells.Handle<ExrChannel> {
+    cell cells.Cell<channelData>
+
+    fn Clone(self) ExrChannel { ExrChannel { cell = self.cell.Clone() } }
+
+    fn Same(self, other ExrChannel) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data channelData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data channelData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Type(self) i32 { cells.Read(self.cell, fn(data channelData) i32 { data.typeValue }) }
+
+    fn SetType(self, value i32) void { self.cell.Edit(fn(&data channelData) void capture(value) { data.typeValue = value }) }
+}
+
+fn NoChannel() ExrChannel { ExrChannel { cell = cells.NullCell<channelData>() } }
+
+fn channelFields() channelData {
+
+    channelData {
+        name = ""
+        typeValue = 0
+    }
+}
+
+fn freshChannel() ExrChannel {
+
+    ExrChannel { cell = cells.NewCell(channelFields()) }
+}
+
+fn NewChannel() ExrChannel {
+    const made = freshChannel()
+    made
+}
+
+fn ExrDecode(data values.Octets) Result<rasters.FloatImage, values.Fault> {
+    const r = NewReader(data)
+    const got = r.U32() else fault { return .Err(fault) }
+    if got != 20000630 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Not an OpenEXR file"))
+    }
+    const got2 = r.U32() else fault { return .Err(fault) }
+    const version = got2
+    if (version & 0x200) != 0 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.UNSUPPORTED", "Tiled OpenEXR files are not supported"))
+    }
+    const channels = cells.Handles<ExrChannel>()
+    var compression = 0
+    var x0 = 0
+    var y0 = 0
+    var x1 = 0
+    var y1 = 0
+    while true {
+        const got3 = r.Cstr() else fault { return .Err(fault) }
+        const name = strings.Copy(got3)
+        if name == "" break
+        const got4 = r.Cstr() else fault { return .Err(fault) }
+        const typeValue = strings.Copy(got4)
+        const got5 = r.U32() else fault { return .Err(fault) }
+        const size = got5
+        const end = values.AddU64(r.Pos(), u64.From(size))
+        if end > values.UlongOfI32(data.Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Truncated EXR header"))
+        }
+        if name == "channels" && typeValue == "chlist" {
+            while values.AddU64(r.Pos(), 1) < end && channels.Size() < 64 {
+                const c = NewChannel()
+                const got6 = r.Cstr() else fault { return .Err(fault) }
+                c.SetName(strings.Copy(got6))
+                const got7 = r.U32() else fault { return .Err(fault) }
+                c.SetType(values.IntOfU32(got7))
+                const done = r.Seek(values.AddU64(r.Pos(), 12)) else fault { return .Err(fault) }
+                discard done
+                channels.Add(c.Clone())
+            }
+        } else {
+            if name == "compression" {
+                if size < 1 {
+                    return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Truncated EXR header"))
+                }
+                compression = i32.From(r.D().At(values.IntOfU64(r.Pos())))
+            } else {
+                if name == "dataWindow" {
+                    const got6 = r.U32() else fault { return .Err(fault) }
+                    x0 = values.IntOfU32(got6)
+                    const got7 = r.U32() else fault { return .Err(fault) }
+                    y0 = values.IntOfU32(got7)
+                    const got8 = r.U32() else fault { return .Err(fault) }
+                    x1 = values.IntOfU32(got8)
+                    const got9 = r.U32() else fault { return .Err(fault) }
+                    y1 = values.IntOfU32(got9)
+                }
+            }
+        }
+        const done = r.Seek(end) else fault { return .Err(fault) }
+        discard done
+    }
+    const w64 = i64.From(x1) - i64.From(x0) + 1
+    const h64 = i64.From(y1) - i64.From(y0) + 1
+    if w64 <= 0 || h64 <= 0 || w64 > 32768 || h64 > 32768 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Bad EXR size"))
+    }
+    const w = values.IntOfI64(w64)
+    const h = values.IntOfI64(h64)
+    const linesPerBlock = 16 if compression == 3 else (32 if compression == 4 else 1)
+    if compression > 3 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.UNSUPPORTED", "OpenEXR compression " + format.I32(compression) + " is not supported"))
+    }
+    const blocks = (h + linesPerBlock - 1) / linesPerBlock
+    const items = cells.NewList<u64>(fn(value u64) u64 { value }, fn(left u64, right u64) bool { left == right })
+    items.Resize(blocks, 0)
+    const offsets = items.Clone()
+    for i in range(0, blocks, 1) {
+        const got3 = r.U64() else fault { return .Err(fault) }
+        offsets.Set(i, got3)
+    }
+    var lineBytes u64 = 0
+    for c in channels.Items() {
+        lineBytes = values.AddU64(lineBytes, values.MulU64(values.UlongOfI32(w), values.UlongOfI32(2 if c.Type() == 1 else 4)))
+    }
+    const img = rasters.NewFloatImage(w, h)
+    var hasAlpha = false
+    for c2 in channels.Items() {
+        if c2.Name() == "A" {
+            hasAlpha = true
+        }
+    }
+    if !hasAlpha {
+        img.Fill(0.0, 0.0, 0.0, 1.0)
+    }
+    for b in range(0, blocks, 1) {
+        const done = r.Seek(offsets.At(b)) else fault { return .Err(fault) }
+        discard done
+        const got3 = r.U32() else fault { return .Err(fault) }
+        const y64 = i64.From(values.IntOfU32(got3)) - i64.From(y0)
+        const got4 = r.U32() else fault { return .Err(fault) }
+        const size = got4
+        if values.AddU64(r.Pos(), u64.From(size)) > values.UlongOfI32(data.Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Truncated EXR block"))
+        }
+        if y64 < 0 || y64 >= i64.From(h) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Bad EXR block position"))
+        }
+        const y = values.IntOfI64(y64)
+        const lines = numeric.MinInt(linesPerBlock, h - y)
+        const expected = values.MulU64(lineBytes, values.UlongOfI32(lines))
+        const block = data.Slice(values.IntOfU64(r.Pos()), values.IntOfU64(values.AddU64(r.Pos(), u64.From(size))))
+        var raw = values.NoOctets()
+        if compression == 0 || u64.From(size) == expected {
+            raw = block.Copy()
+        } else {
+            if compression == 1 {
+                raw = Unrle(block, expected)
+            } else {
+                const got5 = InflateZlib(block, expected) else fault { return .Err(fault) }
+                raw = Unpredict(got5)
+            }
+        }
+        if values.UlongOfI32(raw.Size()) < expected {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Bad EXR block"))
+        }
+        var p u64 = 0
+        for ly in range(0, lines, 1) {
+            for c3 in channels.Items() {
+                const ch = 0 if c3.Name() == "R" else (1 if c3.Name() == "G" else (2 if c3.Name() == "B" else (3 if c3.Name() == "A" else (4 if c3.Name() == "Y" else -1))))
+                for x in range(0, w, 1) {
+                    var v = 0.0
+                    if c3.Type() == 1 {
+                        v = ToFloat(values.UshortOfI32(i32.From(raw.At(values.IntOfU64(p))) | (i32.From(raw.At(values.IntOfU64(values.AddU64(p, 1)))) << 8)))
+                        p = values.AddU64(p, 2)
+                    } else {
+                        if c3.Type() == 2 {
+                            const bits = ((u32.From(raw.At(values.IntOfU64(p))) | (u32.From(raw.At(values.IntOfU64(values.AddU64(p, 1)))) << 8)) | (u32.From(raw.At(values.IntOfU64(values.AddU64(p, 2)))) << 16)) | (u32.From(raw.At(values.IntOfU64(values.AddU64(p, 3)))) << 24)
+                            v = singleOfBits(bits)
+                            p = values.AddU64(p, 4)
+                        } else {
+                            const u = ((u32.From(raw.At(values.IntOfU64(p))) | (u32.From(raw.At(values.IntOfU64(values.AddU64(p, 1)))) << 8)) | (u32.From(raw.At(values.IntOfU64(values.AddU64(p, 2)))) << 16)) | (u32.From(raw.At(values.IntOfU64(values.AddU64(p, 3)))) << 24)
+                            v = f64.From(u)
+                            p = values.AddU64(p, 4)
+                        }
+                    }
+                    const o = img.Offset(x, y + ly)
+                    if ch == 4 {
+                        img.Data().Set(values.IntOfU64(values.AddU64(o, 2)), v)
+                        img.Data().Set(values.IntOfU64(values.AddU64(o, 1)), img.Data().At(values.IntOfU64(values.AddU64(o, 2))))
+                        img.Data().Set(values.IntOfU64(o), img.Data().At(values.IntOfU64(values.AddU64(o, 1))))
+                    } else {
+                        if ch >= 0 {
+                            img.Data().Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(ch))), v)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if hasAlpha {
+        Unpremultiply(img)
+    }
+    return .Ok(img)
+}
+
+fn Unrle(src values.Octets, expected u64) values.Octets {
+    const outData = values.NewOctets(0)
+    var i u64 = 0
+    while i < values.UlongOfI32(src.Size()) {
+        const before = i
+        i = values.AddU64(i, 1)
+        const n = values.SmallOfU8(src.At(values.IntOfU64(before)))
+        if i32.From(n) < 0 {
+            const count = i32.From(-n)
+            if values.AddU64(i, values.UlongOfI32(count)) > values.UlongOfI32(src.Size()) break
+            outData.AddAll(src.Slice(values.IntOfU64(i), values.IntOfU64(values.AddU64(i, values.UlongOfI32(count)))))
+            i = values.AddU64(i, values.UlongOfI32(count))
+        } else {
+            if i >= values.UlongOfI32(src.Size()) break
+            const rep = values.NewOctets(i32.From(n) + 1)
+            var k = 0
+            while k <= i32.From(n) {
+                rep.Set(k, src.At(values.IntOfU64(i)))
+                k += 1
+            }
+            outData.AddAll(rep)
+            i = values.AddU64(i, 1)
+        }
+        if values.UlongOfI32(outData.Size()) > expected break
+    }
+    return Unpredict(outData.Clone())
+}
+
+fn Unpredict(t values.Octets) values.Octets {
+    for i in range(1, t.Size(), 1) {
+        t.Set(i, values.ByteOfI32((i32.From(t.At(i - 1)) + i32.From(t.At(i)) - 128) & 0xff))
+    }
+    const outData = values.NewOctets(t.Size())
+    const half = (t.Size() + 1) / 2
+    for i in range(0, t.Size(), 1) {
+        outData.Set(i, t.At(i / 2) if i % 2 == 0 else t.At(half + i / 2))
+    }
+    return outData.Copy()
+}
+
+fn Predict(raw values.Octets) values.Octets {
+    const t = values.NewOctets(raw.Size())
+    const half = (raw.Size() + 1) / 2
+    for i in range(0, raw.Size(), 1) {
+        if i % 2 == 0 {
+            t.Set(i / 2, raw.At(i))
+        } else {
+            t.Set(half + i / 2, raw.At(i))
+        }
+    }
+    var prev = i32.From(t.At(0)) if t.Size() > 0 else 0
+    for i in range(1, t.Size(), 1) {
+        const d = i32.From(t.At(i)) - prev + 128 + 256
+        prev = i32.From(t.At(i))
+        t.Set(i, values.ByteOfI32(d & 0xff))
+    }
+    return t.Copy()
+}
+
+fn ExrPut32(b values.Octets, v u32) void {
+    const x = values.OctetsOfInts([i32.From(values.ByteOfU32(v)), i32.From(values.ByteOfU32(v >> 8)), i32.From(values.ByteOfU32(v >> 16)), i32.From(values.ByteOfU32(v >> 24))])
+    b.AddAll(x)
+}
+
+fn ExrAttr(b values.Octets, name String, typeValue String, valueValue values.Octets) void {
+    b.AddAll(values.OctetsOfText(name))
+    b.AddAll(values.OctetsOfInts([0]))
+    b.AddAll(values.OctetsOfText(typeValue))
+    b.AddAll(values.OctetsOfInts([0]))
+    ExrPut32(b, values.UintOfI32(valueValue.Size()))
+    b.AddAll(valueValue)
+}
+
+fn ExrEncode(premul rasters.FloatImage, half bool, zip bool, alpha bool) Result<values.Octets, values.Fault> {
+    const w = premul.Width()
+    const h = premul.Height()
+    const names = cells.TextsOf(["A", "B", "G", "R"]) if alpha else cells.TextsOf(["B", "G", "R"])
+    const idx = cells.IntsOf([3, 2, 1, 0]) if alpha else cells.IntsOf([2, 1, 0])
+    const b = values.NewOctets(0)
+    ExrPut32(b, 20000630)
+    ExrPut32(b, 2)
+    const ch = values.NewOctets(0)
+    for n in names.Items() {
+        ch.AddAll(values.OctetsOfText(n))
+        ch.AddAll(values.OctetsOfInts([0]))
+        ExrPut32(ch, 1 if half else 2)
+        ExrPut32(ch, 0)
+        ExrPut32(ch, 1)
+        ExrPut32(ch, 1)
+    }
+    ch.AddAll(values.OctetsOfInts([0]))
+    ExrAttr(b, "channels", "chlist", ch)
+    ExrAttr(b, "compression", "compression", values.OctetsOfInts([i32.From(values.ByteOfI32(3 if zip else 0))]))
+    const box = values.NewOctets(0)
+    ExrPut32(box, 0)
+    ExrPut32(box, 0)
+    ExrPut32(box, values.UintOfI32(w - 1))
+    ExrPut32(box, values.UintOfI32(h - 1))
+    ExrAttr(b, "dataWindow", "box2i", box)
+    ExrAttr(b, "displayWindow", "box2i", box)
+    ExrAttr(b, "lineOrder", "lineOrder", values.OctetsOfInts([0]))
+    const par = values.NewOctets(0)
+    const one = 1.0
+    ExrPut32(par, singleBits(one))
+    ExrAttr(b, "pixelAspectRatio", "float", par)
+    const swc = values.NewOctets(0)
+    ExrPut32(swc, 0)
+    ExrPut32(swc, 0)
+    ExrAttr(b, "screenWindowCenter", "v2f", swc)
+    ExrAttr(b, "screenWindowWidth", "float", par)
+    b.AddAll(values.OctetsOfInts([0]))
+    const lines = 16 if zip else 1
+    const blocks = (h + lines - 1) / lines
+    const tablePos = values.UlongOfI32(b.Size())
+    for i in range(0, blocks * 2, 1) {
+        ExrPut32(b, 0)
+    }
+    const items = cells.NewList<u64>(fn(value u64) u64 { value }, fn(left u64, right u64) bool { left == right })
+    items.Resize(blocks, 0)
+    const offsets = items.Clone()
+    const bps = 2 if half else 4
+    for blk in range(0, blocks, 1) {
+        const y0 = blk * lines
+        const n2 = numeric.MinInt(lines, h - y0)
+        const raw = values.NewOctets(values.IntOfU64(values.MulU64(values.MulU64(values.MulU64(values.UlongOfI32(n2), values.UlongOfI32(w)), values.UlongOfI32(names.Size())), values.UlongOfI32(bps))))
+        var p u64 = 0
+        for ly in range(0, n2, 1) {
+            for c in range(0, names.Size(), 1) {
+                for x in range(0, w, 1) {
+                    const v = premul.Data().At(values.IntOfU64(values.AddU64(premul.Offset(x, y0 + ly), values.UlongOfI32(idx.At(c)))))
+                    if half {
+                        const hv = FromFloat(v)
+                        const before = p
+                        p = values.AddU64(p, 1)
+                        raw.Set(values.IntOfU64(before), values.ByteOfU16(hv))
+                        const before2 = p
+                        p = values.AddU64(p, 1)
+                        raw.Set(values.IntOfU64(before2), values.ByteOfU16(hv >> 8))
+                    } else {
+                        const bits = singleBits(v)
+                        const before = p
+                        p = values.AddU64(p, 1)
+                        raw.Set(values.IntOfU64(before), values.ByteOfU32(bits))
+                        const before2 = p
+                        p = values.AddU64(p, 1)
+                        raw.Set(values.IntOfU64(before2), values.ByteOfU32(bits >> 8))
+                        const before3 = p
+                        p = values.AddU64(p, 1)
+                        raw.Set(values.IntOfU64(before3), values.ByteOfU32(bits >> 16))
+                        const before4 = p
+                        p = values.AddU64(p, 1)
+                        raw.Set(values.IntOfU64(before4), values.ByteOfU32(bits >> 24))
+                    }
+                }
+            }
+        }
+        var payload = raw.Copy()
+        if zip {
+            const got = DeflateZlib(Predict(raw), 6) else fault { return .Err(fault) }
+            const z = got.Clone()
+            if z.Size() < raw.Size() {
+                payload = z.Copy()
+            }
+        }
+        offsets.Set(blk, values.UlongOfI32(b.Size()))
+        ExrPut32(b, values.UintOfI32(y0))
+        ExrPut32(b, values.UintOfI32(payload.Size()))
+        b.AddAll(payload)
+    }
+    for i in range(0, blocks, 1) {
+        const o = values.AddU64(tablePos, values.UlongOfI32(i * 8))
+        const v = offsets.At(i)
+        for k in range(0, 8, 1) {
+            b.Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(k))), values.ByteOfU64(v >> values.UlongOfI32(8 * k)))
+        }
+    }
+    return .Ok(b.Clone())
+}

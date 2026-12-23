@@ -1,0 +1,58 @@
+package keyframe
+
+import sinty.cells
+import sinty.values
+import std.text as strings
+
+test "vector import" {
+    SetFailures(0)
+    const dir = TmpDir()
+    const svg = values.JoinPath([strings.Copy(dir), "art.svg"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(svg, values.OctetsOfText("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"100\" viewBox=\"0 0 200 100\">" + "<rect x=\"10\" y=\"10\" width=\"80\" height=\"80\" fill=\"#ff0000\" stroke=\"#0000ff\" stroke-width=\"4\"/>" + "<circle cx=\"150\" cy=\"50\" r=\"40\" fill=\"#00ff00\"/></svg>")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const p = NewProject()
+        const comp = NewComposition("C", 200, 100, 30.0, 1.0)
+        p.AddItem(comp.base)
+        const got = LayersFromFile(comp, svg) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const layers = got.Clone()
+        Check(layers.Size() >= 1, "svg becomes at least one layer")
+        const shape = layers.At(layers.Size() - 1)
+        Check(shape.Kind() == LayerKind.Shape, "shape layer created")
+        Check(shape.Contents().Children().Size() >= 2, "one group per svg element")
+        for l in layers.Items() {
+            comp.AddLayer(l, 0)
+        }
+        const r = NewKeyframeRenderer(p)
+        const s = NewRenderSettings()
+        s.SetUseCache(false)
+        const img = r.Render(comp, 0.0, s)
+        var cr = 0.0
+        var cg = 0.0
+        var cb = 0.0
+        var ca = 0.0
+        img.GetPixel(50, 50, &cr, &cg, &cb, &ca)
+        Check(cr > 0.9 && cg < 0.1 && ca > 0.99, "rect filled red")
+        img.GetPixel(150, 50, &cr, &cg, &cb, &ca)
+        Check(cg > 0.9 && cr < 0.1, "circle filled green")
+        img.GetPixel(10, 50, &cr, &cg, &cb, &ca)
+        Check(cb > 0.5, "rect stroke blue")
+        const shapeProp = shape.Contents().Find("group/contents/path/path").AsProperty()
+        Check(!shapeProp.IsNull() && shapeProp.Kind() == PropKind.Path, "paths are animatable path properties")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, e.Message)
+        }
+        None: {}
+    }
+    expect(Failures() == 0)
+}

@@ -1,0 +1,353 @@
+package keyframe
+
+import sinty.cells
+import sinty.platform
+import sinty.streams
+import sinty.values
+import std.format
+
+struct zipReaderEntryData {
+    method u16
+    compressed u32
+    size u32
+    offset u32
+}
+
+struct ZipReaderEntry implements cells.Handle<ZipReaderEntry> {
+    cell cells.Cell<zipReaderEntryData>
+
+    fn Clone(self) ZipReaderEntry { ZipReaderEntry { cell = self.cell.Clone() } }
+
+    fn Same(self, other ZipReaderEntry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Method(self) u16 { cells.Read(self.cell, fn(data zipReaderEntryData) u16 { data.method }) }
+
+    fn SetMethod(self, value u16) void { self.cell.Edit(fn(&data zipReaderEntryData) void capture(value) { data.method = value }) }
+
+    fn Compressed(self) u32 { cells.Read(self.cell, fn(data zipReaderEntryData) u32 { data.compressed }) }
+
+    fn SetCompressed(self, value u32) void { self.cell.Edit(fn(&data zipReaderEntryData) void capture(value) { data.compressed = value }) }
+
+    fn Size(self) u32 { cells.Read(self.cell, fn(data zipReaderEntryData) u32 { data.size }) }
+
+    fn SetSize(self, value u32) void { self.cell.Edit(fn(&data zipReaderEntryData) void capture(value) { data.size = value }) }
+
+    fn Offset(self) u32 { cells.Read(self.cell, fn(data zipReaderEntryData) u32 { data.offset }) }
+
+    fn SetOffset(self, value u32) void { self.cell.Edit(fn(&data zipReaderEntryData) void capture(value) { data.offset = value }) }
+}
+
+fn NoZipReaderEntry() ZipReaderEntry { ZipReaderEntry { cell = cells.NullCell<zipReaderEntryData>() } }
+
+fn zipReaderEntryFields() zipReaderEntryData {
+
+    zipReaderEntryData {
+        method = 0
+        compressed = 0
+        size = 0
+        offset = 0
+    }
+}
+
+fn freshZipReaderEntry() ZipReaderEntry {
+
+    ZipReaderEntry { cell = cells.NewCell(zipReaderEntryFields()) }
+}
+
+fn NewZipReaderEntry() ZipReaderEntry {
+    const made = freshZipReaderEntry()
+    made
+}
+
+struct keyframeZipReaderData {
+    data values.Octets
+    entries cells.Map<String, ZipReaderEntry>
+}
+
+struct KeyframeZipReader implements cells.Handle<KeyframeZipReader> {
+    cell cells.Cell<keyframeZipReaderData>
+
+    fn Clone(self) KeyframeZipReader { KeyframeZipReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other KeyframeZipReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data keyframeZipReaderData) values.Octets { data.data.Clone() }) }
+
+    fn SetData(self, value values.Octets) void { self.cell.Edit(fn(&data keyframeZipReaderData) void capture(value) { data.data = value.Clone() }) }
+
+    fn Entries(self) cells.Map<String, ZipReaderEntry> { cells.Read(self.cell, fn(data keyframeZipReaderData) cells.Map<String, ZipReaderEntry> { data.entries.Clone() }) }
+
+    fn SetEntries(self, value cells.Map<String, ZipReaderEntry>) void { self.cell.Edit(fn(&data keyframeZipReaderData) void capture(value) { data.entries = value.Clone() }) }
+
+    fn U16(self, i i32) u16 {
+        return values.UshortOfI32(i32.From(self.Data().At(i)) | (i32.From(self.Data().At(i + 1)) << 8))
+    }
+
+    fn U32(self, i i32) u32 {
+        return ((u32.From(self.Data().At(i)) | (u32.From(self.Data().At(i + 1)) << 8)) | (u32.From(self.Data().At(i + 2)) << 16)) | (u32.From(self.Data().At(i + 3)) << 24)
+    }
+
+    fn Has(self, name String) bool {
+        return self.Entries().Has(name)
+    }
+
+    fn Names(self) cells.Set<String> {
+        return self.Entries().Keys()
+    }
+
+    fn Read(self, name String) Result<values.Octets, values.Fault> {
+        var e = values.ValueOr<ZipReaderEntry>(self.Entries().Get(name), NoZipReaderEntry())
+        if e.IsNull() {
+            for k in self.Entries().Keys().Items() {
+                if platform.CaseFold(k) == platform.CaseFold(name) {
+                    e = values.ValueOr<ZipReaderEntry>(self.Entries().Get(k), NoZipReaderEntry())
+                    break
+                }
+            }
+        }
+        if e.IsNull() return .Ok(values.NoOctets())
+        if i64.From(e.Offset()) + 30 > i64.From(self.Data().Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ZipError.FORMAT", "bad local header"))
+        }
+        const p = values.IntOfU32(e.Offset())
+        if self.U32(p) != 0x04034b50 {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ZipError.FORMAT", "bad local header"))
+        }
+        const first = i64.From(p) + 30 + i64.From(self.U16(p + 26)) + i64.From(self.U16(p + 28))
+        const last = first + i64.From(e.Compressed())
+        if last > i64.From(self.Data().Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ZipError.FORMAT", "truncated entry"))
+        }
+        const start = values.IntOfI64(first)
+        const end = values.IntOfI64(last)
+        const raw = self.Data().Slice(start, end)
+        if i32.From(e.Method()) == 0 return .Ok(raw.Copy())
+        if i32.From(e.Method()) != 8 {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ZipError.UNSUPPORTED", "compression method " + format.U16(e.Method())))
+        }
+        const conv = streams.ZipSettings { Format = streams.ZipFormat.Raw Level = -1 }
+        const input = streams.InputFromOctets(raw.Copy())
+        const stream = streams.InflateInput(input, conv.Format)
+        const outBuf = values.NewOctets(0)
+        const chunk = values.NewOctets(65536)
+        var n i64 = 0
+        while true {
+            const got = stream.Read(chunk, streams.NoCancellable()) else fault { return .Err(fault) }
+            n = got
+            if !(n > 0) break
+            outBuf.AddAll(chunk.Slice(0, values.IntOfI64(n)))
+        }
+        return .Ok(outBuf.Clone())
+    }
+
+    fn ReadText(self, name String) Result<Option<String>, values.Fault> {
+        const got = self.Read(name) else fault { return .Err(fault) }
+        const b = got.Clone()
+        if b.IsNull() return .Ok(.None)
+        const sb = cells.NewWriter()
+        sb.Append(cells.Substring(b.Text(), 0, b.Size()))
+        return .Ok(.Some(sb.Text()))
+    }
+}
+
+fn NoKeyframeZipReader() KeyframeZipReader { KeyframeZipReader { cell = cells.NullCell<keyframeZipReaderData>() } }
+
+fn keyframeZipReaderFields() keyframeZipReaderData {
+
+    keyframeZipReaderData {
+        data = values.NoOctets()
+        entries = cells.TextMap<ZipReaderEntry>(fn(value ZipReaderEntry) ZipReaderEntry { value.Clone() })
+    }
+}
+
+fn freshKeyframeZipReader() KeyframeZipReader {
+
+    KeyframeZipReader { cell = cells.NewCell(keyframeZipReaderFields()) }
+}
+
+fn NewKeyframeZipReader(data values.Octets) Result<KeyframeZipReader, values.Fault> {
+    const made = freshKeyframeZipReader()
+    made.SetData(data.Copy())
+    var eocd = -1
+    var i = data.Size() - 22
+    while i >= 0 && i >= data.Size() - 65557 {
+        if made.U32(i) == 0x06054b50 {
+            eocd = i
+            break
+        }
+        i -= 1
+    }
+    if eocd < 0 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ZipError.FORMAT", "not a zip file"))
+    }
+    const count = i32.From(made.U16(eocd + 10))
+    const dir = i64.From(made.U32(eocd + 16))
+    if dir > i64.From(data.Size()) {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ZipError.FORMAT", "bad central directory"))
+    }
+    var pos = values.IntOfI64(dir)
+    for n in range(0, count, 1) {
+        if i64.From(pos) + 46 > i64.From(data.Size()) || made.U32(pos) != 0x02014b50 {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ZipError.FORMAT", "bad central directory"))
+        }
+        const e = NewZipReaderEntry()
+        e.SetMethod(made.U16(pos + 10))
+        e.SetCompressed(made.U32(pos + 20))
+        e.SetSize(made.U32(pos + 24))
+        const nameLen = i32.From(made.U16(pos + 28))
+        const extraLen = i32.From(made.U16(pos + 30))
+        const commentLen = i32.From(made.U16(pos + 32))
+        e.SetOffset(made.U32(pos + 42))
+        if i64.From(pos) + 46 + i64.From(nameLen) > i64.From(data.Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ZipError.FORMAT", "bad central directory"))
+        }
+        const nb = cells.NewWriter()
+        nb.Append(cells.Substring(values.TextFrom(data, pos + 46), 0, nameLen))
+        made.Entries().Set(nb.Text(), e.Clone())
+        pos += 46 + nameLen + extraLen + commentLen
+    }
+    .Ok(made)
+}
+
+struct keyframeZipWriterData {
+    outData values.Octets
+    central values.Octets
+    count i32
+}
+
+struct KeyframeZipWriter implements cells.Handle<KeyframeZipWriter> {
+    cell cells.Cell<keyframeZipWriterData>
+
+    fn Clone(self) KeyframeZipWriter { KeyframeZipWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other KeyframeZipWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn OutData(self) values.Octets { cells.Read(self.cell, fn(data keyframeZipWriterData) values.Octets { data.outData.Clone() }) }
+
+    fn SetOutData(self, value values.Octets) void { self.cell.Edit(fn(&data keyframeZipWriterData) void capture(value) { data.outData = value.Clone() }) }
+
+    fn Central(self) values.Octets { cells.Read(self.cell, fn(data keyframeZipWriterData) values.Octets { data.central.Clone() }) }
+
+    fn SetCentral(self, value values.Octets) void { self.cell.Edit(fn(&data keyframeZipWriterData) void capture(value) { data.central = value.Clone() }) }
+
+    fn Count(self) i32 { cells.Read(self.cell, fn(data keyframeZipWriterData) i32 { data.count }) }
+
+    fn SetCount(self, value i32) void { self.cell.Edit(fn(&data keyframeZipWriterData) void capture(value) { data.count = value }) }
+
+    fn AddText(self, name String, text String, compress bool) Result<bool, values.Fault> {
+        const done = self.Add(name, values.OctetsOfText(text), compress) else fault { return .Err(fault) }
+        discard done
+        .Ok(true)
+    }
+
+    fn Add(self, name String, content values.Octets, compress bool) Result<bool, values.Fault> {
+        const crc = streams.Crc32(0, content)
+        var payload = content.Copy()
+        var method u16 = 0
+        if compress && content.Size() > 0 {
+            const conv = streams.ZipSettings { Format = streams.ZipFormat.Raw Level = 6 }
+            const mem = streams.NewMemoryOutput()
+            const stream = streams.DeflateOutput(mem, conv.Format, conv.Level)
+            var written u64 = 0
+            var count i64 = 0
+            const got = stream.WriteAll(content, &count, streams.NoCancellable()) else fault { return .Err(fault) }
+            written = values.UlongOfI64(count)
+            const got2 = stream.Close(streams.NoCancellable()) else fault { return .Err(fault) }
+            payload = mem.StealData()
+            payload.Resize(mem.DataSize())
+            method = 8
+        }
+        const offset = values.UintOfI32(self.OutData().Size())
+        KeyframeZipWriterPut32(self.OutData(), 0x04034b50)
+        KeyframeZipWriterPut16(self.OutData(), 20)
+        KeyframeZipWriterPut16(self.OutData(), 0x0800)
+        KeyframeZipWriterPut16(self.OutData(), u32.From(method))
+        KeyframeZipWriterPut16(self.OutData(), 0)
+        KeyframeZipWriterPut16(self.OutData(), 0x21)
+        KeyframeZipWriterPut32(self.OutData(), crc)
+        KeyframeZipWriterPut32(self.OutData(), values.UintOfI32(payload.Size()))
+        KeyframeZipWriterPut32(self.OutData(), values.UintOfI32(content.Size()))
+        KeyframeZipWriterPut16(self.OutData(), values.UintOfI32(cells.Length(name)))
+        KeyframeZipWriterPut16(self.OutData(), 0)
+        self.OutData().AddAll(values.OctetsOfText(name))
+        self.OutData().AddAll(payload)
+        KeyframeZipWriterPut32(self.Central(), 0x02014b50)
+        KeyframeZipWriterPut16(self.Central(), 20)
+        KeyframeZipWriterPut16(self.Central(), 20)
+        KeyframeZipWriterPut16(self.Central(), 0x0800)
+        KeyframeZipWriterPut16(self.Central(), u32.From(method))
+        KeyframeZipWriterPut16(self.Central(), 0)
+        KeyframeZipWriterPut16(self.Central(), 0x21)
+        KeyframeZipWriterPut32(self.Central(), crc)
+        KeyframeZipWriterPut32(self.Central(), values.UintOfI32(payload.Size()))
+        KeyframeZipWriterPut32(self.Central(), values.UintOfI32(content.Size()))
+        KeyframeZipWriterPut16(self.Central(), values.UintOfI32(cells.Length(name)))
+        KeyframeZipWriterPut16(self.Central(), 0)
+        KeyframeZipWriterPut16(self.Central(), 0)
+        KeyframeZipWriterPut16(self.Central(), 0)
+        KeyframeZipWriterPut16(self.Central(), 0)
+        KeyframeZipWriterPut32(self.Central(), 0)
+        KeyframeZipWriterPut32(self.Central(), offset)
+        self.Central().AddAll(values.OctetsOfText(name))
+        self.SetCount(self.Count() + 1)
+        .Ok(true)
+    }
+
+    fn Finish(self) values.Octets {
+        const cdOffset = values.UintOfI32(self.OutData().Size())
+        const cdSize = values.UintOfI32(self.Central().Size())
+        self.OutData().AddAll(self.Central())
+        KeyframeZipWriterPut32(self.OutData(), 0x06054b50)
+        KeyframeZipWriterPut16(self.OutData(), 0)
+        KeyframeZipWriterPut16(self.OutData(), 0)
+        KeyframeZipWriterPut16(self.OutData(), values.UintOfI32(self.Count()))
+        KeyframeZipWriterPut16(self.OutData(), values.UintOfI32(self.Count()))
+        KeyframeZipWriterPut32(self.OutData(), cdSize)
+        KeyframeZipWriterPut32(self.OutData(), cdOffset)
+        KeyframeZipWriterPut16(self.OutData(), 0)
+        return self.OutData().Clone()
+    }
+}
+
+fn NoKeyframeZipWriter() KeyframeZipWriter { KeyframeZipWriter { cell = cells.NullCell<keyframeZipWriterData>() } }
+
+fn keyframeZipWriterFields() keyframeZipWriterData {
+
+    keyframeZipWriterData {
+        outData = values.NewOctets(0)
+        central = values.NewOctets(0)
+        count = 0
+    }
+}
+
+fn freshKeyframeZipWriter() KeyframeZipWriter {
+
+    KeyframeZipWriter { cell = cells.NewCell(keyframeZipWriterFields()) }
+}
+
+fn NewKeyframeZipWriter() KeyframeZipWriter {
+    const made = freshKeyframeZipWriter()
+    made
+}
+
+fn KeyframeZipWriterPut16(b values.Octets, v u32) void {
+    const x = values.OctetsOfInts([i32.From(values.ByteOfU32(v & 0xff)), i32.From(values.ByteOfU32((v >> 8) & 0xff))])
+    b.AddAll(x)
+}
+
+fn KeyframeZipWriterPut32(b values.Octets, v u32) void {
+    const x = values.OctetsOfInts([i32.From(values.ByteOfU32(v & 0xff)), i32.From(values.ByteOfU32((v >> 8) & 0xff)), i32.From(values.ByteOfU32((v >> 16) & 0xff)), i32.From(values.ByteOfU32((v >> 24) & 0xff))])
+    b.AddAll(x)
+}

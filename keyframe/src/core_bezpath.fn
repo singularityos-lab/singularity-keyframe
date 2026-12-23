@@ -1,0 +1,515 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.samples
+import sinty.shapes
+import sinty.values
+import sit
+
+struct Vertex {
+    X f64
+    Y f64
+    InX f64
+    InY f64
+    OutX f64
+    OutY f64
+    Feather f64
+
+}
+
+fn ZeroVertex() Vertex {
+    Vertex { X = 0.0 Y = 0.0 InX = 0.0 InY = 0.0 OutX = 0.0 OutY = 0.0 Feather = 0.0 }
+}
+
+fn valueVertex(from Option<Vertex>) Vertex {
+    match from {
+        Some(held): held
+        None: panic("no value")
+    }
+}
+
+fn NewVertex(x f64, y f64, inX f64, inY f64, outX f64, outY f64) Vertex {
+    var made = ZeroVertex()
+    made.X = x
+    made.Y = y
+    made.InX = inX
+    made.InY = inY
+    made.OutX = outX
+    made.OutY = outY
+    made.Feather = 1.0
+    made
+}
+
+struct bezPathData {
+    v cells.List<Vertex>
+    closed bool
+}
+
+struct BezPath implements cells.Handle<BezPath> {
+    cell cells.Cell<bezPathData>
+
+    fn Clone(self) BezPath { BezPath { cell = self.cell.Clone() } }
+
+    fn Same(self, other BezPath) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn V(self) cells.List<Vertex> { cells.Read(self.cell, fn(data bezPathData) cells.List<Vertex> { data.v.Clone() }) }
+
+    fn SetV(self, value cells.List<Vertex>) void { self.cell.Edit(fn(&data bezPathData) void capture(value) { data.v = value.Clone() }) }
+
+    fn Closed(self) bool { cells.Read(self.cell, fn(data bezPathData) bool { data.closed }) }
+
+    fn SetClosed(self, value bool) void { self.cell.Edit(fn(&data bezPathData) void capture(value) { data.closed = value }) }
+
+    fn Count(self) i32 {
+        return self.V().Size()
+    }
+
+    fn Copy(self) BezPath {
+        const r = NewBezPath()
+        r.SetV(self.V().Copy())
+        r.SetClosed(self.Closed())
+        return r
+    }
+
+    fn Push(self, x Vertex) void {
+        const items = cells.NewList<Vertex>(fn(value Vertex) Vertex { value }, fn(left Vertex, right Vertex) bool { false })
+        items.Resize(self.V().Size() + 1, ZeroVertex())
+        const n = items.Clone()
+        for i in range(0, self.V().Size(), 1) {
+            n.Set(i, self.V().At(i))
+        }
+        n.Set(self.V().Size(), x)
+        self.SetV(n.Copy())
+    }
+
+    fn Add(self, x f64, y f64, inX f64, inY f64, outX f64, outY f64) void {
+        self.Push(NewVertex(x, y, inX, inY, outX, outY))
+    }
+
+    fn Segment(self, i i32, &b shapes.Bezier) void {
+        const n = self.V().Size()
+        const a = self.V().At(i)
+        const c = self.V().At((i + 1) % n)
+        b = shapes.NewBezier(shapes.NewPoint(a.X, a.Y), shapes.NewPoint(a.X + a.OutX, a.Y + a.OutY), shapes.NewPoint(c.X + c.InX, c.Y + c.InY), shapes.NewPoint(c.X, c.Y))
+    }
+
+    fn SegmentCount(self) i32 {
+        if self.V().Size() < 2 return 0
+        return self.V().Size() if self.Closed() else self.V().Size() - 1
+    }
+
+    fn Length(self) f64 {
+        var total = 0.0
+        var i = 0
+        while i < self.SegmentCount() {
+            var b = shapes.ZeroBezier()
+            self.Segment(i, &b)
+            total += b.Length(0.01)
+            i += 1
+        }
+        return total
+    }
+
+    fn ToPathData(self) shapes.PathData {
+        const pd = shapes.NewPathData()
+        self.AppendTo(pd)
+        return pd
+    }
+
+    fn AppendTo(self, pd shapes.PathData) void {
+        if self.V().Size() == 0 return
+        pd.MoveTo(self.V().At(0).X, self.V().At(0).Y)
+        var i = 0
+        while i < self.SegmentCount() {
+            var b = shapes.ZeroBezier()
+            self.Segment(i, &b)
+            if BezPathIsLine(b) {
+                pd.LineTo(b.P3.X, b.P3.Y)
+            } else {
+                pd.CurveTo(b.P1.X, b.P1.Y, b.P2.X, b.P2.Y, b.P3.X, b.P3.Y)
+            }
+            i += 1
+        }
+        if self.Closed() {
+            pd.Close()
+        }
+    }
+
+    fn ToCairo(self, cr sit.Canvas) void {
+        if self.V().Size() == 0 return
+        cr.MoveTo(self.V().At(0).X, self.V().At(0).Y)
+        var i = 0
+        while i < self.SegmentCount() {
+            var b = shapes.ZeroBezier()
+            self.Segment(i, &b)
+            cr.CurveTo(b.P1.X, b.P1.Y, b.P2.X, b.P2.Y, b.P3.X, b.P3.Y)
+            i += 1
+        }
+        if self.Closed() {
+            cr.ClosePath()
+        }
+    }
+
+    fn Transform(self, m Mat4) void {
+        var i = 0
+        while i < self.V().Size() {
+            const p = m.TransformPoint(NewVec3(self.V().At(i).X, self.V().At(i).Y, 0.0))
+            const pi = m.TransformPoint(NewVec3(self.V().At(i).X + self.V().At(i).InX, self.V().At(i).Y + self.V().At(i).InY, 0.0))
+            const po = m.TransformPoint(NewVec3(self.V().At(i).X + self.V().At(i).OutX, self.V().At(i).Y + self.V().At(i).OutY, 0.0))
+            var changed = self.V().At(i)
+            changed.X = p.X
+            self.V().Set(i, changed)
+            var changed2 = self.V().At(i)
+            changed2.Y = p.Y
+            self.V().Set(i, changed2)
+            var changed3 = self.V().At(i)
+            changed3.InX = pi.X - p.X
+            self.V().Set(i, changed3)
+            var changed4 = self.V().At(i)
+            changed4.InY = pi.Y - p.Y
+            self.V().Set(i, changed4)
+            var changed5 = self.V().At(i)
+            changed5.OutX = po.X - p.X
+            self.V().Set(i, changed5)
+            var changed6 = self.V().At(i)
+            changed6.OutY = po.Y - p.Y
+            self.V().Set(i, changed6)
+            i += 1
+        }
+    }
+
+    fn Bounds(self, &r shapes.Rect) void {
+        for i in range(0, self.V().Size(), 1) {
+            r = r.Include(self.V().At(i).X, self.V().At(i).Y)
+            r = r.Include(self.V().At(i).X + self.V().At(i).InX, self.V().At(i).Y + self.V().At(i).InY)
+            r = r.Include(self.V().At(i).X + self.V().At(i).OutX, self.V().At(i).Y + self.V().At(i).OutY)
+        }
+    }
+
+    fn Resampled(self, count i32) BezPath {
+        if self.V().Size() == count || self.V().Size() == 0 return self.Copy()
+        const r = self.Copy()
+        while r.V().Size() < count {
+            var best = 0
+            var bestLen = -1.0
+            var i = 0
+            while i < r.SegmentCount() {
+                var b = shapes.ZeroBezier()
+                r.Segment(i, &b)
+                const l = b.Length(0.01)
+                if l > bestLen {
+                    bestLen = l
+                    best = i
+                }
+                i += 1
+            }
+            if r.SegmentCount() == 0 {
+                r.Push(r.V().At(r.V().Size() - 1))
+                continue
+            }
+            r.SplitSegment(best, 0.5)
+        }
+        if r.V().Size() > count {
+            r.V().Resize(count, ZeroVertex())
+        }
+        return r
+    }
+
+    fn SplitSegment(self, i i32, t f64) void {
+        var b = shapes.ZeroBezier()
+        var left = shapes.ZeroBezier()
+        var right = shapes.ZeroBezier()
+        self.Segment(i, &b)
+        b.Split(t, &left, &right)
+        const n = self.V().Size()
+        const next = (i + 1) % n
+        var changed = self.V().At(i)
+        changed.OutX = left.P1.X - left.P0.X
+        self.V().Set(i, changed)
+        var changed2 = self.V().At(i)
+        changed2.OutY = left.P1.Y - left.P0.Y
+        self.V().Set(i, changed2)
+        const mid = NewVertex(left.P3.X, left.P3.Y, left.P2.X - left.P3.X, left.P2.Y - left.P3.Y, right.P1.X - right.P0.X, right.P1.Y - right.P0.Y)
+        var changed3 = self.V().At(next)
+        changed3.InX = right.P2.X - right.P3.X
+        self.V().Set(next, changed3)
+        var changed4 = self.V().At(next)
+        changed4.InY = right.P2.Y - right.P3.Y
+        self.V().Set(next, changed4)
+        var nv = cells.NewList<Vertex>(fn(value Vertex) Vertex { value }, fn(left Vertex, right Vertex) bool { false })
+        for k in range(0, i + 1, 1) {
+            nv.Add(self.V().At(k))
+        }
+        nv.Add(mid)
+        for k in range(i + 1, n, 1) {
+            nv.Add(self.V().At(k))
+        }
+        self.SetV(nv.Copy())
+    }
+
+    fn PointAtLength(self, target f64, &angle f64) shapes.Point {
+        var acc = 0.0
+        angle = 0.0
+        var i = 0
+        while i < self.SegmentCount() {
+            var b = shapes.ZeroBezier()
+            self.Segment(i, &b)
+            const l = b.Length(0.01)
+            if acc + l >= target || i == self.SegmentCount() - 1 {
+                const t = b.TAtLength(numeric.Clamp(target - acc, 0.0, l)) if l > 0.0 else 0.0
+                angle = b.AngleAt(t)
+                return b.At(t)
+            }
+            acc += l
+            i += 1
+        }
+        return shapes.NewPoint(self.V().At(0).X, self.V().At(0).Y) if self.V().Size() > 0 else shapes.NewPoint(0.0, 0.0)
+    }
+
+    fn Reversed(self) BezPath {
+        const r = NewBezPath()
+        r.SetClosed(self.Closed())
+        for i in range(self.V().Size() - 1, 0 - 1, -1) {
+            const o = self.V().At(i)
+            var nv = NewVertex(o.X, o.Y, o.OutX, o.OutY, o.InX, o.InY)
+            nv.Feather = o.Feather
+            r.Push(nv)
+        }
+        return r
+    }
+
+    fn Serialize(self) String {
+        const sb = cells.NewWriter()
+        sb.Append("c" if self.Closed() else "o")
+        for p in self.V().Items() {
+            sb.Append(" " + BezPathFmt(p.X) + "," + BezPathFmt(p.Y) + "," + BezPathFmt(p.InX) + "," + BezPathFmt(p.InY) + "," + BezPathFmt(p.OutX) + "," + BezPathFmt(p.OutY) + "," + BezPathFmt(p.Feather))
+        }
+        return sb.Text()
+    }
+}
+
+fn NoBezPath() BezPath { BezPath { cell = cells.NullCell<bezPathData>() } }
+
+fn bezPathFields() bezPathData {
+
+    bezPathData {
+        v = cells.NewList<Vertex>(fn(value Vertex) Vertex { value }, fn(left Vertex, right Vertex) bool { false })
+        closed = true
+    }
+}
+
+fn freshBezPath() BezPath {
+
+    BezPath { cell = cells.NewCell(bezPathFields()) }
+}
+
+fn NewBezPath() BezPath {
+    const made = freshBezPath()
+    made
+}
+
+fn BezPathRect(x f64, y f64, w f64, h f64) BezPath {
+    const p = NewBezPath()
+    p.Add(x, y, 0.0, 0.0, 0.0, 0.0)
+    p.Add(x + w, y, 0.0, 0.0, 0.0, 0.0)
+    p.Add(x + w, y + h, 0.0, 0.0, 0.0, 0.0)
+    p.Add(x, y + h, 0.0, 0.0, 0.0, 0.0)
+    return p
+}
+
+fn BezPathEllipse(cx f64, cy f64, rx f64, ry f64) BezPath {
+    const p = NewBezPath()
+    const k = shapes.PathDataKappa()
+    p.Add(cx, cy - ry, -rx * k, 0.0, rx * k, 0.0)
+    p.Add(cx + rx, cy, 0.0, -ry * k, 0.0, ry * k)
+    p.Add(cx, cy + ry, rx * k, 0.0, -rx * k, 0.0)
+    p.Add(cx - rx, cy, 0.0, ry * k, 0.0, -ry * k)
+    return p
+}
+
+fn BezPathPolystar(cx f64, cy f64, points i32, outer f64, inner f64, outerRound f64, innerRound f64, rotationDeg f64, star bool) BezPath {
+    const p = NewBezPath()
+    const n = numeric.MaxInt(3, points)
+    const total = n * 2 if star else n
+    const angle = (rotationDeg - 90.0) * numeric.Pi() / 180.0
+    const step = numeric.Pi() * 2.0 / f64.From(total)
+    for i in range(0, total, 1) {
+        const isOuter = !star || i % 2 == 0
+        const r = outer if isOuter else inner
+        const rnd = (outerRound if isOuter else innerRound) / 100.0
+        const a = angle + f64.From(i) * step
+        const x = cx + numeric.Cos(a) * r
+        const y = cy + numeric.Sin(a) * r
+        const tl = r * rnd * (0.47829 / 2.0 if star else 0.25) * (2.0 * numeric.Pi() / f64.From(total)) * 1.5
+        const tx = -numeric.Sin(a) * tl
+        const ty = numeric.Cos(a) * tl
+        p.Add(x, y, -tx, -ty, tx, ty)
+    }
+    return p
+}
+
+fn BezPathIsLine(b shapes.Bezier) bool {
+    return b.P1.X == b.P0.X && b.P1.Y == b.P0.Y && b.P2.X == b.P3.X && b.P2.Y == b.P3.Y
+}
+
+fn BezPathFromPathData(pd shapes.PathData) cells.List<BezPath> {
+    const result = cells.Handles<BezPath>()
+    var cur = NoBezPath()
+    for s in pd.Segs().Items() {
+        const subject = s.Kind()
+        match subject {
+            Move: {
+                if !cur.IsNull() && cur.V().Size() > 0 {
+                    result.Add(cur.Clone())
+                }
+                cur = NewBezPath()
+                cur.SetClosed(false)
+                cur.Add(s.X(), s.Y(), 0.0, 0.0, 0.0, 0.0)
+            }
+            Line: {
+                while true {
+                    if cur.IsNull() {
+                        cur = NewBezPath()
+                        cur.SetClosed(false)
+                        cur.Add(s.X(), s.Y(), 0.0, 0.0, 0.0, 0.0)
+                        break
+                    }
+                    cur.Add(s.X(), s.Y(), 0.0, 0.0, 0.0, 0.0)
+                    break
+                }
+            }
+            Curve: {
+                while true {
+                    if cur.IsNull() {
+                        cur = NewBezPath()
+                        cur.SetClosed(false)
+                        cur.Add(s.X(), s.Y(), 0.0, 0.0, 0.0, 0.0)
+                        break
+                    }
+                    const last = cur.V().Size() - 1
+                    var changed = cur.V().At(last)
+                    changed.OutX = s.X1() - cur.V().At(last).X
+                    cur.V().Set(last, changed)
+                    var changed2 = cur.V().At(last)
+                    changed2.OutY = s.Y1() - cur.V().At(last).Y
+                    cur.V().Set(last, changed2)
+                    cur.Add(s.X(), s.Y(), s.X2() - s.X(), s.Y2() - s.Y(), 0.0, 0.0)
+                    break
+                }
+            }
+            Close: {
+                if !cur.IsNull() {
+                    cur.SetClosed(true)
+                    const n = cur.V().Size()
+                    if n > 1 && numeric.Abs(cur.V().At(n - 1).X - cur.V().At(0).X) < 1e-9 && numeric.Abs(cur.V().At(n - 1).Y - cur.V().At(0).Y) < 1e-9 {
+                        var changed = cur.V().At(0)
+                        changed.InX = cur.V().At(n - 1).InX
+                        cur.V().Set(0, changed)
+                        var changed2 = cur.V().At(0)
+                        changed2.InY = cur.V().At(n - 1).InY
+                        cur.V().Set(0, changed2)
+                        cur.V().Resize(n - 1, ZeroVertex())
+                    }
+                    result.Add(cur.Clone())
+                    cur = NoBezPath()
+                }
+            }
+        }
+    }
+    if !cur.IsNull() && cur.V().Size() > 0 {
+        result.Add(cur.Clone())
+    }
+    return result
+}
+
+fn BezPathCairoPathNumbers(context sit.Canvas) samples.Doubles {
+    var path = context.CopyPath()
+    const count = path.Count()
+    const numbers = samples.NewDoubles(count * 7)
+    for index in range(0, count, 1) {
+        const element = path.At(index)
+        var points = 1
+        numbers.Set(index * 7, match element.Kind {
+            MoveTo: 0.0
+            LineTo: 1.0
+            CurveTo: 2.0
+            ClosePath: 3.0
+        })
+        match element.Kind {
+            CurveTo: { points = 3 }
+            ClosePath: { points = 0 }
+            _: {}
+        }
+        for at in range(0, points * 2, 1) {
+            const place = usize.From(at) else { 0 }
+            numbers.Set(index * 7 + 1 + at, element.Points[place])
+        }
+    }
+    numbers
+}
+
+fn BezPathFromCairo(cr sit.Canvas) cells.List<BezPath> {
+    const nums = BezPathCairoPathNumbers(cr)
+    const pd = shapes.NewPathData()
+    var i = 0
+    while i + 6 < nums.Size() {
+        const subject = values.IntOfF64(nums.At(i))
+        if subject == 0 {
+            pd.MoveTo(nums.At(i + 1), nums.At(i + 2))
+        }
+        if subject == 1 {
+            pd.LineTo(nums.At(i + 1), nums.At(i + 2))
+        }
+        if subject == 2 {
+            pd.CurveTo(nums.At(i + 1), nums.At(i + 2), nums.At(i + 3), nums.At(i + 4), nums.At(i + 5), nums.At(i + 6))
+        }
+        if subject != 0 && subject != 1 && subject != 2 {
+            pd.Close()
+        }
+        i += 7
+    }
+    return BezPathFromPathData(pd)
+}
+
+fn BezPathLerp(a BezPath, b BezPath, t f64) BezPath {
+    const n = numeric.MaxInt(a.V().Size(), b.V().Size())
+    const pa = a.Clone() if a.V().Size() == n else a.Resampled(n)
+    const pb = b.Clone() if b.V().Size() == n else b.Resampled(n)
+    const r = NewBezPath()
+    r.SetClosed(a.Closed() if t < 1.0 else b.Closed())
+    for i in range(0, n, 1) {
+        const va = pa.V().At(i)
+        const vb = pb.V().At(i)
+        var vr = NewVertex(va.X + (vb.X - va.X) * t, va.Y + (vb.Y - va.Y) * t, va.InX + (vb.InX - va.InX) * t, va.InY + (vb.InY - va.InY) * t, va.OutX + (vb.OutX - va.OutX) * t, va.OutY + (vb.OutY - va.OutY) * t)
+        vr.Feather = va.Feather + (vb.Feather - va.Feather) * t
+        r.Push(vr)
+    }
+    return r
+}
+
+fn BezPathParse(s String) BezPath {
+    const r = NewBezPath()
+    const parts = cells.Split(cells.Strip(s), " ", 0)
+    if parts.Size() == 0 return r
+    r.SetClosed(parts.At(0) == "c")
+    for i in range(1, parts.Size(), 1) {
+        const n = cells.Split(parts.At(i), ",", 0)
+        if n.Size() < 6 continue
+        var vx = NewVertex(values.ParseReal(n.At(0)), values.ParseReal(n.At(1)), values.ParseReal(n.At(2)), values.ParseReal(n.At(3)), values.ParseReal(n.At(4)), values.ParseReal(n.At(5)))
+        if n.Size() > 6 {
+            vx.Feather = values.ParseReal(n.At(6))
+        }
+        r.Push(vx)
+    }
+    return r
+}
+
+fn BezPathFmt(d f64) String {
+    if d == numeric.Floor(d) && numeric.Abs(d) < 1e15 return values.Fixed(d, 0)
+    return values.General(d, 6)
+}

@@ -1,0 +1,321 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.values
+import std.format
+import std.text as strings
+
+struct frameCacheEntryData {
+    compId String
+    frame i32
+    settings String
+    time f64
+    image rasters.FloatImage
+    bytes u64
+    stamp u64
+}
+
+struct FrameCacheEntry implements cells.Handle<FrameCacheEntry> {
+    cell cells.Cell<frameCacheEntryData>
+
+    fn Clone(self) FrameCacheEntry { FrameCacheEntry { cell = self.cell.Clone() } }
+
+    fn Same(self, other FrameCacheEntry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn CompId(self) String { cells.Read(self.cell, fn(data frameCacheEntryData) String { strings.Copy(data.compId) }) }
+
+    fn SetCompId(self, value String) void { self.cell.Edit(fn(&data frameCacheEntryData) void capture(value) { data.compId = strings.Copy(value) }) }
+
+    fn Frame(self) i32 { cells.Read(self.cell, fn(data frameCacheEntryData) i32 { data.frame }) }
+
+    fn SetFrame(self, value i32) void { self.cell.Edit(fn(&data frameCacheEntryData) void capture(value) { data.frame = value }) }
+
+    fn Settings(self) String { cells.Read(self.cell, fn(data frameCacheEntryData) String { strings.Copy(data.settings) }) }
+
+    fn SetSettings(self, value String) void { self.cell.Edit(fn(&data frameCacheEntryData) void capture(value) { data.settings = strings.Copy(value) }) }
+
+    fn Time(self) f64 { cells.Read(self.cell, fn(data frameCacheEntryData) f64 { data.time }) }
+
+    fn SetTime(self, value f64) void { self.cell.Edit(fn(&data frameCacheEntryData) void capture(value) { data.time = value }) }
+
+    fn Image(self) rasters.FloatImage { cells.Read(self.cell, fn(data frameCacheEntryData) rasters.FloatImage { data.image.Clone() }) }
+
+    fn SetImage(self, value rasters.FloatImage) void { self.cell.Edit(fn(&data frameCacheEntryData) void capture(value) { data.image = value.Clone() }) }
+
+    fn Bytes(self) u64 { cells.Read(self.cell, fn(data frameCacheEntryData) u64 { data.bytes }) }
+
+    fn SetBytes(self, value u64) void { self.cell.Edit(fn(&data frameCacheEntryData) void capture(value) { data.bytes = value }) }
+
+    fn Stamp(self) u64 { cells.Read(self.cell, fn(data frameCacheEntryData) u64 { data.stamp }) }
+
+    fn SetStamp(self, value u64) void { self.cell.Edit(fn(&data frameCacheEntryData) void capture(value) { data.stamp = value }) }
+}
+
+fn NoFrameCacheEntry() FrameCacheEntry { FrameCacheEntry { cell = cells.NullCell<frameCacheEntryData>() } }
+
+fn frameCacheEntryFields() frameCacheEntryData {
+
+    frameCacheEntryData {
+        compId = ""
+        frame = 0
+        settings = ""
+        time = 0.0
+        image = rasters.NoFloatImage()
+        bytes = 0
+        stamp = 0
+    }
+}
+
+fn freshFrameCacheEntry() FrameCacheEntry {
+
+    FrameCacheEntry { cell = cells.NewCell(frameCacheEntryFields()) }
+}
+
+fn NewFrameCacheEntry() FrameCacheEntry {
+    const made = freshFrameCacheEntry()
+    made
+}
+
+struct frameCacheData {
+    entries cells.Map<String, FrameCacheEntry>
+    total u64
+    clock u64
+    budget u64
+    hits i32
+    misses i32
+    invalidations i32
+    changedEvent cells.Signal<bool>
+}
+
+struct FrameCache implements cells.Handle<FrameCache> {
+    cell cells.Cell<frameCacheData>
+
+    fn Clone(self) FrameCache { FrameCache { cell = self.cell.Clone() } }
+
+    fn Same(self, other FrameCache) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Entries(self) cells.Map<String, FrameCacheEntry> { cells.Read(self.cell, fn(data frameCacheData) cells.Map<String, FrameCacheEntry> { data.entries.Clone() }) }
+
+    fn SetEntries(self, value cells.Map<String, FrameCacheEntry>) void { self.cell.Edit(fn(&data frameCacheData) void capture(value) { data.entries = value.Clone() }) }
+
+    fn Total(self) u64 { cells.Read(self.cell, fn(data frameCacheData) u64 { data.total }) }
+
+    fn SetTotal(self, value u64) void { self.cell.Edit(fn(&data frameCacheData) void capture(value) { data.total = value }) }
+
+    fn Clock(self) u64 { cells.Read(self.cell, fn(data frameCacheData) u64 { data.clock }) }
+
+    fn SetClock(self, value u64) void { self.cell.Edit(fn(&data frameCacheData) void capture(value) { data.clock = value }) }
+
+    fn Budget(self) u64 { cells.Read(self.cell, fn(data frameCacheData) u64 { data.budget }) }
+
+    fn SetBudget(self, value u64) void { self.cell.Edit(fn(&data frameCacheData) void capture(value) { data.budget = value }) }
+
+    fn Hits(self) i32 { cells.Read(self.cell, fn(data frameCacheData) i32 { data.hits }) }
+
+    fn SetHits(self, value i32) void { self.cell.Edit(fn(&data frameCacheData) void capture(value) { data.hits = value }) }
+
+    fn Misses(self) i32 { cells.Read(self.cell, fn(data frameCacheData) i32 { data.misses }) }
+
+    fn SetMisses(self, value i32) void { self.cell.Edit(fn(&data frameCacheData) void capture(value) { data.misses = value }) }
+
+    fn Invalidations(self) i32 { cells.Read(self.cell, fn(data frameCacheData) i32 { data.invalidations }) }
+
+    fn SetInvalidations(self, value i32) void { self.cell.Edit(fn(&data frameCacheData) void capture(value) { data.invalidations = value }) }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data frameCacheData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data frameCacheData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data frameCacheData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data frameCacheData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn SetBudgetMb(self, mb i32) void {
+        self.SetBudget(values.MulU64(values.MulU64(values.UlongOfI32(numeric.MaxInt(16, mb)), 1024), 1024))
+        self.Evict()
+    }
+
+    fn Lookup(self, compId String, frame i32, settings String) rasters.FloatImage {
+        const e = values.ValueOr<FrameCacheEntry>(self.Entries().Get(FrameCacheKey(compId, frame, settings)), NoFrameCacheEntry())
+        var r = rasters.NoFloatImage()
+        if !e.IsNull() {
+            self.SetClock(values.AddU64(self.Clock(), 1))
+            e.SetStamp(self.Clock())
+            r = e.Image()
+            self.SetHits(self.Hits() + 1)
+        } else {
+            self.SetMisses(self.Misses() + 1)
+        }
+        return r
+    }
+
+    fn Contains(self, compId String, frame i32, settings String) bool {
+        const r = self.Entries().Has(FrameCacheKey(compId, frame, settings))
+        return r
+    }
+
+    fn Store(self, compId String, frame i32, settings String, image rasters.FloatImage, time f64) void {
+        const e = NewFrameCacheEntry()
+        e.SetCompId(strings.Copy(compId))
+        e.SetFrame(frame)
+        e.SetSettings(strings.Copy(settings))
+        e.SetTime(time)
+        e.SetImage(image.Clone())
+        e.SetBytes(values.MulU64(image.PixelCount(), 16))
+        self.SetClock(values.AddU64(self.Clock(), 1))
+        e.SetStamp(self.Clock())
+        const k = FrameCacheKey(compId, frame, settings)
+        const old = values.ValueOr<FrameCacheEntry>(self.Entries().Get(k), NoFrameCacheEntry())
+        if !old.IsNull() {
+            self.SetTotal(values.SubU64(self.Total(), old.Bytes()))
+        }
+        self.Entries().Set(strings.Copy(k), e.Clone())
+        self.SetTotal(values.AddU64(self.Total(), e.Bytes()))
+        self.Evict()
+        self.EmitChanged()
+    }
+
+    fn Evict(self) void {
+        while self.Total() > self.Budget() && self.Entries().Size() > 0 {
+            var oldest Option<String> = .None
+            var best u64 = 18446744073709551615
+            const table = self.Entries()
+            for key in table.Keys().Items() {
+                const entry = table.At(key)
+                if entry.Stamp() < best {
+                    best = entry.Stamp()
+                    oldest = .Some(strings.Copy(key))
+                }
+            }
+            if oldest.IsNone() break
+            self.SetTotal(values.SubU64(self.Total(), values.ValueOr<FrameCacheEntry>(self.Entries().Get(cells.OrEmpty(oldest)), NoFrameCacheEntry()).Bytes()))
+            discard self.Entries().Unset(cells.OrEmpty(oldest))
+        }
+    }
+
+    fn Clear(self) void {
+        self.Entries().Clear()
+        self.SetTotal(0)
+        self.EmitChanged()
+    }
+
+    fn InvalidateRange(self, compId String, t0 f64, t1 f64) void {
+        const drop = cells.Texts()
+        const table = self.Entries()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            const e = entry.Clone()
+            if e.CompId() == compId && e.Time() >= t0 - 1e-6 && e.Time() <= t1 + 1e-6 {
+                drop.Add(strings.Copy(key))
+            }
+        }
+        for k in drop.Items() {
+            self.SetTotal(values.SubU64(self.Total(), values.ValueOr<FrameCacheEntry>(self.Entries().Get(k), NoFrameCacheEntry()).Bytes()))
+            discard self.Entries().Unset(k)
+        }
+        self.SetInvalidations(self.Invalidations() + drop.Size())
+    }
+
+    fn Invalidate(self, project Project, comp Composition, layer KeyframeLayer) void {
+        var t0 = 0.0
+        var t1 = comp.Duration()
+        if !layer.IsNull() && layer.Comp().Same(comp) && !self.LayerIsGlobal(layer) {
+            const margin = 1.0 / comp.Fps()
+            t0 = numeric.Min(layer.InPoint(), layer.OutPoint()) - margin
+            t1 = numeric.Max(layer.InPoint(), layer.OutPoint()) + margin
+        }
+        self.InvalidateCompRange(project, comp, t0, t1, 0)
+        self.EmitChanged()
+    }
+
+    fn InvalidateCompRange(self, project Project, comp Composition, t0 f64, t1 f64, depth i32) void {
+        self.InvalidateRange(comp.base.IdValue(), t0, t1)
+        if depth > 12 return
+        for parent in project.Compositions().Items() {
+            for l in parent.Layers().Items() {
+                if l.Kind() != LayerKind.Precomp || l.SourceId() != comp.base.IdValue() continue
+                var a = l.CompTime(t0)
+                var b = l.CompTime(t1)
+                if l.TimeRemap() {
+                    a = 0.0
+                    b = parent.Duration()
+                }
+                self.InvalidateCompRange(project, parent, numeric.Min(a, b), numeric.Max(a, b), depth + 1)
+            }
+        }
+    }
+
+    fn LayerIsGlobal(self, l KeyframeLayer) bool {
+        if l.Comp().IsNull() return true
+        for o in l.Comp().Layers().Items() {
+            if o.Same(l) continue
+            if o.ParentId() == l.IdValue() || o.MatteId() == l.IdValue() return true
+            if o.Kind() == LayerKind.Camera || l.Kind() == LayerKind.Camera || l.Kind() == LayerKind.Light return true
+        }
+        for p in l.AllProps().Items() {
+            if p.HasExpression() return true
+        }
+        return false
+    }
+
+    fn CachedFrames(self, compId String, settings String) cells.Set<i32> {
+        const r = cells.IntSet()
+        for e in self.Entries().Values().Items() {
+            if e.CompId() == compId && e.Settings() == settings {
+                discard r.Add(e.Frame())
+            }
+        }
+        return r
+    }
+
+    fn UsedBytes(self) u64 {
+        return self.Total()
+    }
+
+    fn Count(self) i32 {
+        return self.Entries().Size()
+    }
+}
+
+fn NoFrameCache() FrameCache { FrameCache { cell = cells.NullCell<frameCacheData>() } }
+
+fn frameCacheFields() frameCacheData {
+
+    frameCacheData {
+        entries = cells.TextMap<FrameCacheEntry>(fn(value FrameCacheEntry) FrameCacheEntry { value.Clone() })
+        total = 0
+        clock = 0
+        budget = 0
+        hits = 0
+        misses = 0
+        invalidations = 0
+        changedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshFrameCache() FrameCache {
+
+    FrameCache { cell = cells.NewCell(frameCacheFields()) }
+}
+
+fn NewFrameCache(megabytes i32) FrameCache {
+    const made = freshFrameCache()
+    made.SetBudget(values.MulU64(values.MulU64(values.UlongOfI32(megabytes), 1024), 1024))
+    made
+}
+
+fn FrameCacheKey(compId String, frame i32, settings String) String {
+    return compId + "|" + format.I32(frame) + "|" + settings
+}

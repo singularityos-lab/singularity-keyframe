@@ -1,0 +1,433 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.samples
+import sinty.shapes
+import sinty.values
+
+fn Flatten(p BezPath, tolerance f64) cells.List<shapes.Point> {
+    var pts = cells.NewList<shapes.Point>(fn(value shapes.Point) shapes.Point { value }, fn(left shapes.Point, right shapes.Point) bool { false })
+    if p.Count() == 0 return pts.Copy()
+    pts.Add(shapes.NewPoint(p.V().At(0).X, p.V().At(0).Y))
+    var i = 0
+    while i < p.SegmentCount() {
+        var b = shapes.ZeroBezier()
+        p.Segment(i, &b)
+        const f = b.Flatten(numeric.Max(tolerance, 0.01))
+        for k in range(1, f.Size(), 1) {
+            pts.Add(f.At(k))
+        }
+        i += 1
+    }
+    return pts.Copy()
+}
+
+fn SubPath(p BezPath, a f64, b f64) BezPath {
+    const r = NewBezPath()
+    r.SetClosed(false)
+    const n = p.SegmentCount()
+    if n == 0 return r
+    const lens = samples.NewDoubles(n)
+    var total = 0.0
+    for i in range(0, n, 1) {
+        var bz = shapes.ZeroBezier()
+        p.Segment(i, &bz)
+        lens.Set(i, bz.Length(0.01))
+        total += lens.At(i)
+    }
+    if total <= 0.0 return r
+    const ta = numeric.Clamp(a, 0.0, 1.0) * total
+    const tb = numeric.Clamp(b, 0.0, 1.0) * total
+    if tb <= ta return r
+    var c0 = 0.0
+    for i in range(0, n, 1) {
+        const c1 = c0 + lens.At(i)
+        if c1 < ta - 1e-9 || c0 > tb + 1e-9 || lens.At(i) <= 0.0 {
+            c0 = c1
+            continue
+        }
+        var bz = shapes.ZeroBezier()
+        p.Segment(i, &bz)
+        const l0 = numeric.Max(0.0, ta - c0)
+        const l1 = numeric.Min(lens.At(i), tb - c0)
+        const t0 = 0.0 if l0 <= 0.0 else bz.TAtLength(l0)
+        const t1 = 1.0 if l1 >= lens.At(i) else bz.TAtLength(l1)
+        if t1 <= t0 {
+            c0 = c1
+            continue
+        }
+        const piece = bz.Sub(t0, t1)
+        if r.Count() == 0 {
+            r.Add(piece.P0.X, piece.P0.Y, 0.0, 0.0, piece.P1.X - piece.P0.X, piece.P1.Y - piece.P0.Y)
+        } else {
+            const last = r.Count() - 1
+            var changed = r.V().At(last)
+            changed.OutX = piece.P1.X - piece.P0.X
+            r.V().Set(last, changed)
+            var changed2 = r.V().At(last)
+            changed2.OutY = piece.P1.Y - piece.P0.Y
+            r.V().Set(last, changed2)
+        }
+        r.Add(piece.P3.X, piece.P3.Y, piece.P2.X - piece.P3.X, piece.P2.Y - piece.P3.Y, 0.0, 0.0)
+        c0 = c1
+    }
+    return r
+}
+
+fn Window(start f64, end f64, off f64, &s1 f64, &e1 f64, &s2 f64, &e2 f64) void {
+    const s = numeric.Min(start, end) + off
+    const e = numeric.Max(start, end) + off
+    e2 = -1.0
+    s2 = (e2 * 1.0)
+    if e - s >= 1.0 - 1e-9 {
+        s1 = 0.0
+        e1 = 1.0
+        return
+    }
+    const fs = s - numeric.Floor(s)
+    const fe = fs + (e - s)
+    if fe <= 1.0 + 1e-12 {
+        s1 = fs
+        e1 = numeric.Min(fe, 1.0)
+    } else {
+        s1 = fs
+        e1 = 1.0
+        s2 = 0.0
+        e2 = fe - 1.0
+    }
+}
+
+fn PathOpsTrim(p BezPath, start f64, end f64, off f64) cells.List<BezPath> {
+    const r = cells.Handles<BezPath>()
+    if numeric.Abs(end - start) < 1e-9 return r
+    var s1 = 0.0
+    var e1 = 0.0
+    var s2 = 0.0
+    var e2 = 0.0
+    Window(start, end, off, &s1, &e1, &s2, &e2)
+    if s1 <= 0.0 && e1 >= 1.0 && s2 < 0.0 {
+        r.Add(p.Copy())
+        return r
+    }
+    const first = SubPath(p, s1, e1)
+    if s2 >= 0.0 {
+        const second = SubPath(p, s2, e2)
+        if p.Closed() && first.Count() > 0 && second.Count() > 0 {
+            const last = first.Count() - 1
+            var changed = first.V().At(last)
+            changed.OutX = second.V().At(0).OutX
+            first.V().Set(last, changed)
+            var changed2 = first.V().At(last)
+            changed2.OutY = second.V().At(0).OutY
+            first.V().Set(last, changed2)
+            var i = 1
+            while i < second.Count() {
+                first.Push(second.V().At(i))
+                i += 1
+            }
+        } else {
+            if second.Count() > 0 {
+                r.Add(second.Clone())
+            }
+        }
+    }
+    if first.Count() > 0 {
+        r.Add(first.Clone())
+    }
+    return r
+}
+
+fn TrimWindow(p BezPath, s0 f64, s1 f64, gs f64, ge f64) cells.List<BezPath> {
+    const r = cells.Handles<BezPath>()
+    var a1 = 0.0
+    var b1 = 0.0
+    var a2 = 0.0
+    var b2 = 0.0
+    Window(gs, ge, 0.0, &a1, &b1, &a2, &b2)
+    const span = s1 - s0
+    if span <= 0.0 return r
+    const wins = samples.DoublesOf([a1, b1, a2, b2])
+    for k in range(0, 2, 1) {
+        const wa = wins.At(k * 2)
+        const wb = wins.At(k * 2 + 1)
+        if wa < 0.0 continue
+        const ia = numeric.Max(wa, s0)
+        const ib = numeric.Min(wb, s1)
+        if ib <= ia continue
+        if ia <= s0 + 1e-12 && ib >= s1 - 1e-12 {
+            r.Add(p.Copy())
+            continue
+        }
+        const piece = SubPath(p, (ia - s0) / span, (ib - s0) / span)
+        if piece.Count() > 0 {
+            r.Add(piece.Clone())
+        }
+    }
+    return r
+}
+
+fn IsCorner(v Vertex) bool {
+    return v.InX == 0.0 && v.InY == 0.0 && v.OutX == 0.0 && v.OutY == 0.0
+}
+
+fn PathOpsRoundCorners(p BezPath, radius f64) BezPath {
+    if radius <= 0.0 || p.Count() < 3 return p.Clone()
+    const r = NewBezPath()
+    r.SetClosed(p.Closed())
+    const n = p.Count()
+    for i in range(0, n, 1) {
+        const v = p.V().At(i)
+        const endpoint = !p.Closed() && (i == 0 || i == n - 1)
+        if endpoint || !IsCorner(v) {
+            r.Push(v)
+            continue
+        }
+        const prev = p.V().At((i - 1 + n) % n)
+        const next = p.V().At((i + 1) % n)
+        var px = prev.X + prev.OutX - v.X
+        var py = prev.Y + prev.OutY - v.Y
+        if prev.OutX == 0.0 && prev.OutY == 0.0 {
+            px = prev.X - v.X
+            py = prev.Y - v.Y
+        }
+        var nx = next.X + next.InX - v.X
+        var ny = next.Y + next.InY - v.Y
+        if next.InX == 0.0 && next.InY == 0.0 {
+            nx = next.X - v.X
+            ny = next.Y - v.Y
+        }
+        const lp = numeric.Hypot(prev.X - v.X, prev.Y - v.Y)
+        const ln = numeric.Hypot(next.X - v.X, next.Y - v.Y)
+        const dp = numeric.Hypot(px, py)
+        const dn = numeric.Hypot(nx, ny)
+        if dp < 1e-9 || dn < 1e-9 {
+            r.Push(v)
+            continue
+        }
+        const d = numeric.Min(radius, numeric.Min(lp, ln) / 2.0)
+        const ax = v.X + px / dp * d
+        const ay = v.Y + py / dp * d
+        const bx = v.X + nx / dn * d
+        const by = v.Y + ny / dn * d
+        const k = 1.0 - shapes.PathDataKappa()
+        const va = NewVertex(ax, ay, 0.0, 0.0, (v.X - ax) * (1.0 - k), (v.Y - ay) * (1.0 - k))
+        const vb = NewVertex(bx, by, (v.X - bx) * (1.0 - k), (v.Y - by) * (1.0 - k), 0.0, 0.0)
+        r.Push(va)
+        r.Push(vb)
+    }
+    return r
+}
+
+fn PathOpsWiggle(p BezPath, size f64, detail f64, smooth bool, wiggles f64, correlation f64, tphase f64, sphase f64, seed i32, time f64) BezPath {
+    if size <= 0.0 || p.Count() < 2 return p.Clone()
+    const r = NewBezPath()
+    r.SetClosed(p.Closed())
+    const pts = cells.NewList<shapes.Point>(fn(value shapes.Point) shapes.Point { value }, fn(left shapes.Point, right shapes.Point) bool { false })
+    var i = 0
+    while i < p.SegmentCount() {
+        var b = shapes.ZeroBezier()
+        p.Segment(i, &b)
+        const k = numeric.MaxInt(1, values.IntOfF64(numeric.Round(b.Length(0.01) * detail / 100.0)))
+        for s in range(0, k, 1) {
+            pts.Add(b.At(f64.From(s) / f64.From(k)))
+        }
+        i += 1
+    }
+    if !p.Closed() {
+        pts.Add(shapes.NewPoint(p.V().At(p.Count() - 1).X, p.V().At(p.Count() - 1).Y))
+    }
+    const tt = time * wiggles + tphase / 360.0
+    const spatial = 1.0 - numeric.Clamp(correlation, 0.0, 0.99)
+    const n = pts.Size()
+    for i2 in range(0, n, 1) {
+        const sp = f64.From(i2) * spatial + sphase / 360.0
+        const dx = Perlin2(tt, sp, seed) * size
+        const dy = Perlin2(tt + 57.3, sp + 11.1, seed + 7) * size
+        r.Add(pts.At(i2).X + dx, pts.At(i2).Y + dy, 0.0, 0.0, 0.0, 0.0)
+    }
+    if smooth {
+        const m = r.Count()
+        for i2 in range(0, m, 1) {
+            if !r.Closed() && (i2 == 0 || i2 == m - 1) continue
+            const a = r.V().At((i2 - 1 + m) % m)
+            const c = r.V().At((i2 + 1) % m)
+            const tx = (c.X - a.X) / 6.0
+            const ty = (c.Y - a.Y) / 6.0
+            var changed = r.V().At(i2)
+            changed.InX = -tx
+            r.V().Set(i2, changed)
+            var changed2 = r.V().At(i2)
+            changed2.InY = -ty
+            r.V().Set(i2, changed2)
+            var changed3 = r.V().At(i2)
+            changed3.OutX = tx
+            r.V().Set(i2, changed3)
+            var changed4 = r.V().At(i2)
+            changed4.OutY = ty
+            r.V().Set(i2, changed4)
+        }
+    }
+    return r
+}
+
+fn PathOpsZigzag(p BezPath, size f64, ridges i32, smooth bool) BezPath {
+    if ridges <= 0 || size == 0.0 || p.Count() < 2 return p.Clone()
+    const r = NewBezPath()
+    r.SetClosed(p.Closed())
+    var sign = 1
+    var i = 0
+    while i < p.SegmentCount() {
+        var b = shapes.ZeroBezier()
+        p.Segment(i, &b)
+        const k = ridges * 2
+        for s in range(0, k, 1) {
+            const t = f64.From(s) / f64.From(k)
+            const pt = b.At(t)
+            const off = 0.0 if s == 0 else size * f64.From(sign)
+            if s > 0 {
+                sign = -sign
+            }
+            const ang = b.AngleAt(t)
+            const nx = -numeric.Sin(ang)
+            const ny = numeric.Cos(ang)
+            const hx = numeric.Cos(ang) * b.Length(0.01) / f64.From(k) / 2.5 if smooth else 0.0
+            const hy = numeric.Sin(ang) * b.Length(0.01) / f64.From(k) / 2.5 if smooth else 0.0
+            r.Add(pt.X + nx * off, pt.Y + ny * off, -hx, -hy, hx, hy)
+        }
+        i += 1
+    }
+    if !p.Closed() {
+        r.Add(p.V().At(p.Count() - 1).X, p.V().At(p.Count() - 1).Y, 0.0, 0.0, 0.0, 0.0)
+    }
+    return r
+}
+
+fn Offset(p BezPath, amount f64, join String) BezPath {
+    if numeric.Abs(amount) < 1e-9 || p.Count() < 2 return p.Clone()
+    const pts = Flatten(p, 0.3)
+    if pts.Size() < 2 return p.Clone()
+    var result = cells.NullList<shapes.Point>()
+    if p.Closed() {
+        if pts.Size() > 2 && pts.At(0).Distance(pts.At(pts.Size() - 1)) < 1e-6 {
+            pts.Resize(pts.Size() - 1, shapes.ZeroPoint())
+        }
+        const edges = cells.Handles<shapes.OffsetEdge>()
+        const style = shapes.CornerStyle.Round if join == "round" else (shapes.CornerStyle.Bevel if join == "bevel" else shapes.CornerStyle.Intersect)
+        for i in range(0, pts.Size(), 1) {
+            const items = cells.NewList<shapes.Point>(fn(value shapes.Point) shapes.Point { value }, fn(left shapes.Point, right shapes.Point) bool { false })
+            items.Add(pts.At(i))
+            items.Add(pts.At((i + 1) % pts.Size()))
+            const e = shapes.NewOffsetEdge(items, -amount)
+            e.SetEndCorner(style)
+            edges.Add(e.Clone())
+        }
+        result = shapes.OffsetClosed(edges)
+    } else {
+        result = shapes.OffsetPolyline(pts, amount)
+    }
+    const r = NewBezPath()
+    r.SetClosed(p.Closed())
+    for q in result.Items() {
+        r.Add(q.X, q.Y, 0.0, 0.0, 0.0, 0.0)
+    }
+    return r
+}
+
+fn PathOpsPuckerBloat(p BezPath, amount f64) BezPath {
+    if amount == 0.0 || p.Count() == 0 return p.Clone()
+    var cx = 0.0
+    var cy = 0.0
+    for v in p.V().Items() {
+        cx += v.X
+        cy += v.Y
+    }
+    cx = cx / f64.From(p.Count())
+    cy = cy / f64.From(p.Count())
+    const r = p.Copy()
+    var i = 0
+    while i < r.Count() {
+        const v2 = p.V().At(i)
+        const nx = v2.X + (cx - v2.X) * amount
+        const ny = v2.Y + (cy - v2.Y) * amount
+        var ix = v2.X + v2.InX
+        var iy = v2.Y + v2.InY
+        var ox = v2.X + v2.OutX
+        var oy = v2.Y + v2.OutY
+        ix = ix + (cx - ix) * -amount
+        iy = iy + (cy - iy) * -amount
+        ox = ox + (cx - ox) * -amount
+        oy = oy + (cy - oy) * -amount
+        var changed = r.V().At(i)
+        changed.X = nx
+        r.V().Set(i, changed)
+        var changed2 = r.V().At(i)
+        changed2.Y = ny
+        r.V().Set(i, changed2)
+        var changed3 = r.V().At(i)
+        changed3.InX = ix - nx
+        r.V().Set(i, changed3)
+        var changed4 = r.V().At(i)
+        changed4.InY = iy - ny
+        r.V().Set(i, changed4)
+        var changed5 = r.V().At(i)
+        changed5.OutX = ox - nx
+        r.V().Set(i, changed5)
+        var changed6 = r.V().At(i)
+        changed6.OutY = oy - ny
+        r.V().Set(i, changed6)
+        i += 1
+    }
+    return r
+}
+
+fn PathOpsTwist(p BezPath, angle f64, cx f64, cy f64) BezPath {
+    if angle == 0.0 || p.Count() == 0 return p.Clone()
+    var maxd = 1e-9
+    for v in p.V().Items() {
+        maxd = numeric.Max(maxd, numeric.Hypot(v.X - cx, v.Y - cy))
+    }
+    const r = p.Copy()
+    var i = 0
+    while i < r.Count() {
+        const v2 = p.V().At(i)
+        var vx = 0.0
+        var vy = 0.0
+        var ix = 0.0
+        var iy = 0.0
+        var ox = 0.0
+        var oy = 0.0
+        Rot(v2.X, v2.Y, cx, cy, angle, maxd, &vx, &vy)
+        Rot(v2.X + v2.InX, v2.Y + v2.InY, cx, cy, angle, maxd, &ix, &iy)
+        Rot(v2.X + v2.OutX, v2.Y + v2.OutY, cx, cy, angle, maxd, &ox, &oy)
+        var changed = r.V().At(i)
+        changed.X = vx
+        r.V().Set(i, changed)
+        var changed2 = r.V().At(i)
+        changed2.Y = vy
+        r.V().Set(i, changed2)
+        var changed3 = r.V().At(i)
+        changed3.InX = ix - vx
+        r.V().Set(i, changed3)
+        var changed4 = r.V().At(i)
+        changed4.InY = iy - vy
+        r.V().Set(i, changed4)
+        var changed5 = r.V().At(i)
+        changed5.OutX = ox - vx
+        r.V().Set(i, changed5)
+        var changed6 = r.V().At(i)
+        changed6.OutY = oy - vy
+        r.V().Set(i, changed6)
+        i += 1
+    }
+    return r
+}
+
+fn Rot(x f64, y f64, cx f64, cy f64, angle f64, maxd f64, &ox f64, &oy f64) void {
+    const d = numeric.Hypot(x - cx, y - cy)
+    const a = angle * (d / maxd) * numeric.Pi() / 180.0
+    const c = numeric.Cos(a)
+    const s = numeric.Sin(a)
+    ox = cx + (x - cx) * c - (y - cy) * s
+    oy = cy + (x - cx) * s + (y - cy) * c
+}

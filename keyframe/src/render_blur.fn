@@ -1,0 +1,277 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+
+fn BoxSizes(sigma f64, n i32) cells.List<i32> {
+    const ideal = numeric.Sqrt(12.0 * sigma * sigma / f64.From(n) + 1.0)
+    var wl = values.IntOfF64(numeric.Floor(ideal))
+    if wl % 2 == 0 {
+        wl -= 1
+    }
+    const wu = wl + 2
+    const mIdeal = (12.0 * sigma * sigma - f64.From(n * wl * wl) - f64.From(4 * n * wl) - f64.From(3 * n)) / f64.From(-4 * wl - 4)
+    const m = values.IntOfF64(numeric.Round(mIdeal))
+    const sizes = values.IntsFilled(n, 0)
+    for i in range(0, n, 1) {
+        sizes.Set(i, wl if i < m else wu)
+    }
+    return sizes.Copy()
+}
+
+fn BoxH(src samples.Singles, dst samples.Singles, w i32, h i32, r i32, stride i32, channels i32) void {
+    if r <= 0 {
+        dst.Write(0, src, 0, src.Size())
+        return
+    }
+    const inv = values.Single(1.0 / f64.From(r + r + 1))
+    const src2 = src.Clone()
+    const dst2 = dst.Clone()
+    rasters.Range(h, rasters.NewRangeFunc(fn(s i32, e i32) void capture(channels, w, stride, r, $src2, $dst2, inv) {
+        for y in range(s, e, 1) {
+            for c in range(0, channels, 1) {
+                const row = values.AddU64(values.MulU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(w)), values.UlongOfI32(stride)), values.UlongOfI32(c))
+                var acc = 0.0
+                var x = 0
+                while x <= r && x < w {
+                    acc = values.Single(acc + src2.At(values.IntOfU64(values.AddU64(row, values.MulU64(values.UlongOfI32(x), values.UlongOfI32(stride))))))
+                    x += 1
+                }
+                for x2 in range(0, w, 1) {
+                    dst2.Set(values.IntOfU64(values.AddU64(row, values.MulU64(values.UlongOfI32(x2), values.UlongOfI32(stride)))), values.Single(acc * inv))
+                    const add = x2 + r + 1
+                    const sub = x2 - r
+                    if add < w {
+                        acc = values.Single(acc + src2.At(values.IntOfU64(values.AddU64(row, values.MulU64(values.UlongOfI32(add), values.UlongOfI32(stride))))))
+                    }
+                    if sub >= 0 {
+                        acc = values.Single(acc - src2.At(values.IntOfU64(values.AddU64(row, values.MulU64(values.UlongOfI32(sub), values.UlongOfI32(stride))))))
+                    }
+                }
+            }
+        }
+    }), 8)
+}
+
+fn BoxV(src samples.Singles, dst samples.Singles, w i32, h i32, r i32, stride i32, channels i32) void {
+    if r <= 0 {
+        dst.Write(0, src, 0, src.Size())
+        return
+    }
+    const inv = values.Single(1.0 / f64.From(r + r + 1))
+    const src2 = src.Clone()
+    const dst2 = dst.Clone()
+    rasters.Range(w, rasters.NewRangeFunc(fn(s i32, e i32) void capture(channels, stride, w, r, h, $src2, $dst2, inv) {
+        for x in range(s, e, 1) {
+            for c in range(0, channels, 1) {
+                const colValue = values.AddU64(values.MulU64(values.UlongOfI32(x), values.UlongOfI32(stride)), values.UlongOfI32(c))
+                const rowStride = values.MulU64(values.UlongOfI32(w), values.UlongOfI32(stride))
+                var acc = 0.0
+                var y = 0
+                while y <= r && y < h {
+                    acc = values.Single(acc + src2.At(values.IntOfU64(values.AddU64(colValue, values.MulU64(values.UlongOfI32(y), rowStride)))))
+                    y += 1
+                }
+                for y2 in range(0, h, 1) {
+                    dst2.Set(values.IntOfU64(values.AddU64(colValue, values.MulU64(values.UlongOfI32(y2), rowStride))), values.Single(acc * inv))
+                    const add = y2 + r + 1
+                    const sub = y2 - r
+                    if add < h {
+                        acc = values.Single(acc + src2.At(values.IntOfU64(values.AddU64(colValue, values.MulU64(values.UlongOfI32(add), rowStride)))))
+                    }
+                    if sub >= 0 {
+                        acc = values.Single(acc - src2.At(values.IntOfU64(values.AddU64(colValue, values.MulU64(values.UlongOfI32(sub), rowStride)))))
+                    }
+                }
+            }
+        }
+    }), 8)
+}
+
+fn GaussianBuffer(data samples.Singles, w i32, h i32, stride i32, sx f64, sy f64) void {
+    const tmp = samples.NewSingles(data.Size())
+    if sx > 0.3 {
+        for bs in BoxSizes(sx, 3).Items() {
+            BoxH(data, tmp, w, h, (bs - 1) / 2, stride, stride)
+            data.Write(0, tmp, 0, data.Size())
+        }
+    }
+    if sy > 0.3 {
+        for bs in BoxSizes(sy, 3).Items() {
+            BoxV(data, tmp, w, h, (bs - 1) / 2, stride, stride)
+            data.Write(0, tmp, 0, data.Size())
+        }
+    }
+}
+
+fn Gaussian(img rasters.FloatImage, sx f64, sy f64) void {
+    GaussianBuffer(img.Data(), img.Width(), img.Height(), 4, sx, sy)
+}
+
+fn GaussianPlane(plane samples.Singles, w i32, h i32, sx f64, sy f64) void {
+    GaussianBuffer(plane, w, h, 1, sx, sy)
+}
+
+fn Directional(img rasters.FloatImage, angleDeg f64, length f64) void {
+    if length < 0.5 return
+    const src = img.Copy()
+    const a = angleDeg * numeric.Pi() / 180.0
+    const dx = numeric.Sin(a)
+    const dy = -numeric.Cos(a)
+    const steps = numeric.MaxInt(2, values.IntOfF64(numeric.Ceil(length)))
+    const img2 = img.Clone()
+    const src2 = src.Clone()
+    rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, steps, length, $src2, dx, dy) {
+        for y in range(s, e, 1) {
+            var x = 0
+            while x < img2.Width() {
+                var r = 0.0
+                var g = 0.0
+                var b = 0.0
+                var al = 0.0
+                for k in range(0, steps, 1) {
+                    const f = (f64.From(k) / f64.From(steps - 1) - 0.5) * length
+                    var pr = 0.0
+                    var pg = 0.0
+                    var pb = 0.0
+                    var pa = 0.0
+                    SamplePremul(src2, f64.From(x) + 0.5 + dx * f, f64.From(y) + 0.5 + dy * f, &pr, &pg, &pb, &pa)
+                    r = values.Single(r + pr)
+                    g = values.Single(g + pg)
+                    b = values.Single(b + pb)
+                    al = values.Single(al + pa)
+                }
+                const o = img2.Offset(x, y)
+                img2.Data().Set(values.IntOfU64(o), values.Single(r / f64.From(steps)))
+                img2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g / f64.From(steps)))
+                img2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b / f64.From(steps)))
+                img2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(al / f64.From(steps)))
+                x += 1
+            }
+        }
+    }), 8)
+}
+
+fn Radial(img rasters.FloatImage, cx f64, cy f64, amount f64, zoom bool) void {
+    if amount <= 0.0 return
+    const src = img.Copy()
+    const steps = numeric.MaxInt(4, values.IntOfF64(amount * 0.6))
+    const img2 = img.Clone()
+    const src2 = src.Clone()
+    rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, cx, cy, steps, zoom, amount, $src2) {
+        for y in range(s, e, 1) {
+            var x = 0
+            while x < img2.Width() {
+                var r = 0.0
+                var g = 0.0
+                var b = 0.0
+                var al = 0.0
+                const px = f64.From(x) + 0.5 - cx
+                const py = f64.From(y) + 0.5 - cy
+                for k in range(0, steps, 1) {
+                    const f = f64.From(k) / f64.From(steps - 1) - 0.5
+                    var sx = 0.0
+                    var sy = 0.0
+                    if zoom {
+                        const sc = 1.0 + f * amount / 100.0
+                        sx = cx + px * sc
+                        sy = cy + py * sc
+                    } else {
+                        const ang = f * amount * numeric.Pi() / 180.0
+                        sx = cx + px * numeric.Cos(ang) - py * numeric.Sin(ang)
+                        sy = cy + px * numeric.Sin(ang) + py * numeric.Cos(ang)
+                    }
+                    var pr = 0.0
+                    var pg = 0.0
+                    var pb = 0.0
+                    var pa = 0.0
+                    SamplePremul(src2, sx, sy, &pr, &pg, &pb, &pa)
+                    r = values.Single(r + pr)
+                    g = values.Single(g + pg)
+                    b = values.Single(b + pb)
+                    al = values.Single(al + pa)
+                }
+                const o = img2.Offset(x, y)
+                img2.Data().Set(values.IntOfU64(o), values.Single(r / f64.From(steps)))
+                img2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g / f64.From(steps)))
+                img2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b / f64.From(steps)))
+                img2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(al / f64.From(steps)))
+                x += 1
+            }
+        }
+    }), 8)
+}
+
+fn SignedDistance(mask samples.Singles, w i32, h i32) samples.Singles {
+    const inside = Edt(mask, w, h, true)
+    const outside = Edt(mask, w, h, false)
+    const r = samples.NewSingles(values.IntOfU64(values.MulU64(values.UlongOfI32(w), values.UlongOfI32(h))))
+    var i u64 = 0
+    while i < values.UlongOfI32(r.Size()) {
+        r.Set(values.IntOfU64(i), values.Single(values.Single(numeric.Sqrt(inside.At(values.IntOfU64(i)))) - 0.5) if mask.At(values.IntOfU64(i)) >= 0.5 else -values.Single(values.Single(numeric.Sqrt(outside.At(values.IntOfU64(i)))) - 0.5))
+        i = values.AddU64(i, 1)
+    }
+    return r.Copy()
+}
+
+fn Edt(mask samples.Singles, w i32, h i32, inside bool) samples.Singles {
+    const inf = 1.0000000200408773e+20
+    const f = samples.NewSingles(values.IntOfU64(values.MulU64(values.UlongOfI32(w), values.UlongOfI32(h))))
+    var i u64 = 0
+    while i < values.UlongOfI32(f.Size()) {
+        const inSet = mask.At(values.IntOfU64(i)) >= 0.5
+        f.Set(values.IntOfU64(i), inf if inSet == inside else 0.0)
+        i = values.AddU64(i, 1)
+    }
+    const tmp = samples.NewSingles(numeric.MaxInt(w, h))
+    const d = samples.NewSingles(numeric.MaxInt(w, h))
+    const v = values.IntsFilled(numeric.MaxInt(w, h), 0)
+    const z = samples.NewSingles(numeric.MaxInt(w, h) + 1)
+    for x in range(0, w, 1) {
+        for y in range(0, h, 1) {
+            tmp.Set(y, f.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(w)), values.UlongOfI32(x)))))
+        }
+        Edt1(tmp, h, d, v, z)
+        for y in range(0, h, 1) {
+            f.Set(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(w)), values.UlongOfI32(x))), d.At(y))
+        }
+    }
+    for y in range(0, h, 1) {
+        for x in range(0, w, 1) {
+            tmp.Set(x, f.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(w)), values.UlongOfI32(x)))))
+        }
+        Edt1(tmp, w, d, v, z)
+        for x in range(0, w, 1) {
+            f.Set(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(w)), values.UlongOfI32(x))), d.At(x))
+        }
+    }
+    return f.Copy()
+}
+
+fn Edt1(f samples.Singles, n i32, d samples.Singles, v cells.List<i32>, z samples.Singles) void {
+    var k = 0
+    v.Set(0, 0)
+    z.Set(0, -1.0000000200408773e+20)
+    z.Set(1, 1.0000000200408773e+20)
+    for q in range(1, n, 1) {
+        var s = values.Single(values.Single(values.Single(f.At(q) + f64.From(q * q)) - values.Single(f.At(v.At(k)) + f64.From(v.At(k) * v.At(k)))) / f64.From(2 * q - 2 * v.At(k)))
+        while s <= z.At(k) {
+            k -= 1
+            s = values.Single(values.Single(values.Single(f.At(q) + f64.From(q * q)) - values.Single(f.At(v.At(k)) + f64.From(v.At(k) * v.At(k)))) / f64.From(2 * q - 2 * v.At(k)))
+        }
+        k += 1
+        v.Set(k, q)
+        z.Set(k, s)
+        z.Set(k + 1, 1.0000000200408773e+20)
+    }
+    k = 0
+    for q in range(0, n, 1) {
+        while z.At(k + 1) < f64.From(q) {
+            k += 1
+        }
+        d.Set(q, values.Single(f64.From((q - v.At(k)) * (q - v.At(k))) + f.At(v.At(k))))
+    }
+}

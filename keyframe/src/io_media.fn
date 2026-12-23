@@ -1,0 +1,638 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.format
+import std.text as strings
+
+struct audioClipData {
+    samples samples.Singles
+    rate i32
+    channels i32
+}
+
+struct AudioClip implements cells.Handle<AudioClip> {
+    cell cells.Cell<audioClipData>
+
+    fn Clone(self) AudioClip { AudioClip { cell = self.cell.Clone() } }
+
+    fn Same(self, other AudioClip) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Samples(self) samples.Singles { cells.Read(self.cell, fn(data audioClipData) samples.Singles { data.samples.Clone() }) }
+
+    fn SetSamples(self, value samples.Singles) void { self.cell.Edit(fn(&data audioClipData) void capture(value) { data.samples = value.Clone() }) }
+
+    fn Rate(self) i32 { cells.Read(self.cell, fn(data audioClipData) i32 { data.rate }) }
+
+    fn SetRate(self, value i32) void { self.cell.Edit(fn(&data audioClipData) void capture(value) { data.rate = value }) }
+
+    fn Channels(self) i32 { cells.Read(self.cell, fn(data audioClipData) i32 { data.channels }) }
+
+    fn SetChannels(self, value i32) void { self.cell.Edit(fn(&data audioClipData) void capture(value) { data.channels = value }) }
+
+    fn Duration(self) f64 {
+        return f64.From(self.Samples().Size()) / f64.From(self.Rate() * self.Channels())
+    }
+
+    fn Peaks(self, buckets i32) samples.Singles {
+        const r = samples.NewSingles(buckets * 2)
+        const frames = self.Samples().Size() / self.Channels()
+        if frames == 0 || buckets == 0 return r.Copy()
+        for b in range(0, buckets, 1) {
+            const s0 = values.IntOfI64(i64.From(b) * i64.From(frames) / i64.From(buckets))
+            const s1 = values.IntOfI64(i64.From(b + 1) * i64.From(frames) / i64.From(buckets))
+            var mn = 0.0
+            var mx = 0.0
+            for i in range(s0, s1, 1) {
+                var v = self.Samples().At(i * self.Channels())
+                if self.Channels() > 1 {
+                    v = values.Single(values.Single(v + self.Samples().At(i * self.Channels() + 1)) / 2.0)
+                }
+                mn = values.Single(numeric.Min(mn, v))
+                mx = values.Single(numeric.Max(mx, v))
+            }
+            r.Set(b * 2, mn)
+            r.Set(b * 2 + 1, mx)
+        }
+        return r.Copy()
+    }
+}
+
+fn NoAudioClip() AudioClip { AudioClip { cell = cells.NullCell<audioClipData>() } }
+
+fn audioClipFields() audioClipData {
+
+    audioClipData {
+        samples = samples.NewSingles(0)
+        rate = 48000
+        channels = 2
+    }
+}
+
+fn freshAudioClip() AudioClip {
+
+    AudioClip { cell = cells.NewCell(audioClipFields()) }
+}
+
+fn NewAudioClip() AudioClip {
+    const made = freshAudioClip()
+    made
+}
+
+struct videoDecoderData {
+    path String
+    graph MediaGraph
+    width i32
+    height i32
+    fps f64
+    duration f64
+    frames cells.Map<i32, rasters.FloatImage>
+    order cells.List<i32>
+    capacity i32
+    inputSpace String
+    workingSpace String
+}
+
+struct VideoDecoder implements cells.Handle<VideoDecoder> {
+    cell cells.Cell<videoDecoderData>
+
+    fn Clone(self) VideoDecoder { VideoDecoder { cell = self.cell.Clone() } }
+
+    fn Same(self, other VideoDecoder) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data videoDecoderData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data videoDecoderData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Pipeline(self) MediaGraph { cells.Read(self.cell, fn(data videoDecoderData) MediaGraph { data.graph.Clone() }) }
+
+    fn SetPipeline(self, value MediaGraph) void { self.cell.Edit(fn(&data videoDecoderData) void capture(value) { data.graph = value.Clone() }) }
+
+    fn Width(self) i32 { cells.Read(self.cell, fn(data videoDecoderData) i32 { data.width }) }
+
+    fn SetWidth(self, value i32) void { self.cell.Edit(fn(&data videoDecoderData) void capture(value) { data.width = value }) }
+
+    fn Height(self) i32 { cells.Read(self.cell, fn(data videoDecoderData) i32 { data.height }) }
+
+    fn SetHeight(self, value i32) void { self.cell.Edit(fn(&data videoDecoderData) void capture(value) { data.height = value }) }
+
+    fn Fps(self) f64 { cells.Read(self.cell, fn(data videoDecoderData) f64 { data.fps }) }
+
+    fn SetFps(self, value f64) void { self.cell.Edit(fn(&data videoDecoderData) void capture(value) { data.fps = value }) }
+
+    fn Duration(self) f64 { cells.Read(self.cell, fn(data videoDecoderData) f64 { data.duration }) }
+
+    fn SetDuration(self, value f64) void { self.cell.Edit(fn(&data videoDecoderData) void capture(value) { data.duration = value }) }
+
+    fn Frames(self) cells.Map<i32, rasters.FloatImage> { cells.Read(self.cell, fn(data videoDecoderData) cells.Map<i32, rasters.FloatImage> { data.frames.Clone() }) }
+
+    fn SetFrames(self, value cells.Map<i32, rasters.FloatImage>) void { self.cell.Edit(fn(&data videoDecoderData) void capture(value) { data.frames = value.Clone() }) }
+
+    fn Order(self) cells.List<i32> { cells.Read(self.cell, fn(data videoDecoderData) cells.List<i32> { data.order.Clone() }) }
+
+    fn SetOrder(self, value cells.List<i32>) void { self.cell.Edit(fn(&data videoDecoderData) void capture(value) { data.order = value.Clone() }) }
+
+    fn Capacity(self) i32 { cells.Read(self.cell, fn(data videoDecoderData) i32 { data.capacity }) }
+
+    fn SetCapacity(self, value i32) void { self.cell.Edit(fn(&data videoDecoderData) void capture(value) { data.capacity = value }) }
+
+    fn InputSpace(self) String { cells.Read(self.cell, fn(data videoDecoderData) String { strings.Copy(data.inputSpace) }) }
+
+    fn SetInputSpace(self, value String) void { self.cell.Edit(fn(&data videoDecoderData) void capture(value) { data.inputSpace = strings.Copy(value) }) }
+
+    fn WorkingSpace(self) String { cells.Read(self.cell, fn(data videoDecoderData) String { strings.Copy(data.workingSpace) }) }
+
+    fn SetWorkingSpace(self, value String) void { self.cell.Edit(fn(&data videoDecoderData) void capture(value) { data.workingSpace = strings.Copy(value) }) }
+
+    fn ReadPicture(self, picture MediaPicture) void {
+        self.SetWidth(picture.Width())
+        self.SetHeight(picture.Height())
+        if picture.RateDen() > 0 && picture.RateNum() > 0 {
+            self.SetFps(f64.From(picture.RateNum()) / f64.From(picture.RateDen()))
+        }
+    }
+
+    fn FrameAt(self, t f64) rasters.FloatImage {
+        var idx = values.IntOfF64(numeric.Floor(t * self.Fps() + 1e-6))
+        if self.Duration() > 0.0 {
+            idx = numeric.ClampInt(idx, 0, numeric.MaxInt(0, values.IntOfF64(numeric.Ceil(self.Duration() * self.Fps())) - 1))
+        }
+        var r = values.ValueOr<rasters.FloatImage>(self.Frames().Get(idx), rasters.NoFloatImage())
+        if r.IsNull() {
+            r = self.Decode(idx)
+            if !r.IsNull() {
+                self.Frames().Set(idx, r.Clone())
+                self.Order().Add(idx)
+                while self.Order().Size() > self.Capacity() {
+                    discard self.Frames().Unset(self.Order().At(0))
+                    discard self.Order().RemoveAt(0)
+                }
+            }
+        }
+        return r
+    }
+
+    fn Decode(self, idx i32) rasters.FloatImage {
+        if self.Pipeline().IsNull() return rasters.NoFloatImage()
+        const t = (f64.From(idx) + 0.01) / self.Fps()
+        self.Pipeline().Seek(values.LongOfF64(t * 1000000000.0))
+        discard self.Pipeline().Settle(10)
+        const picture = self.Pipeline().Preroll("sink")
+        if picture.IsNull() return rasters.NoFloatImage()
+        self.ReadPicture(picture)
+        const plain = self.InputSpace() == "srgb" || self.InputSpace() == ""
+        const img = rasters.FloatImageFromRgba8(picture.Data(), self.Width(), self.Height(), picture.Stride(), true, plain)
+        if !plain {
+            Convert(img, self.InputSpace(), "linear-srgb")
+        }
+        if self.WorkingSpace() != "linear-srgb" && self.WorkingSpace() != "" {
+            Convert(img, "linear-srgb", self.WorkingSpace())
+        }
+        Premultiply(img)
+        return img
+    }
+
+    fn Close(self) void {
+        if !self.Pipeline().IsNull() {
+            self.Pipeline().Stop()
+        }
+        self.SetPipeline(NoMediaGraph())
+    }
+}
+
+fn NoVideoDecoder() VideoDecoder { VideoDecoder { cell = cells.NullCell<videoDecoderData>() } }
+
+fn videoDecoderFields() videoDecoderData {
+
+    videoDecoderData {
+        path = ""
+        graph = NoMediaGraph()
+        width = 0
+        height = 0
+        fps = 30.0
+        duration = 0.0
+        frames = cells.IntMap<rasters.FloatImage>(fn(value rasters.FloatImage) rasters.FloatImage { value.Clone() })
+        order = cells.Ints()
+        capacity = 48
+        inputSpace = "srgb"
+        workingSpace = "linear-srgb"
+    }
+}
+
+fn freshVideoDecoder() VideoDecoder {
+
+    VideoDecoder { cell = cells.NewCell(videoDecoderFields()) }
+}
+
+fn NewVideoDecoder(path String) Result<VideoDecoder, values.Fault> {
+    const made = freshVideoDecoder()
+    made.SetPath(strings.Copy(path))
+    made.SetPipeline(MediaGraphDecodeVideo(path, "videoconvert name=conv ! videoscale ! video/x-raw,format=RGBA ! appsink name=sink sync=false max-buffers=2"))
+    if made.Pipeline().IsNull() {
+        return .Err(values.NewFault("GLib.IOError.FAILED", "Video decoding is not available"))
+    }
+    if !made.Pipeline().Settle(10) {
+        return .Err(values.NewFault("GLib.IOError.FAILED", "Cannot decode " + path))
+    }
+    made.SetDuration(made.Pipeline().Duration())
+    const picture = made.Pipeline().Preroll("sink")
+    if !picture.IsNull() {
+        made.ReadPicture(picture)
+    }
+    .Ok(made)
+}
+
+struct mediaPoolData {
+    project weakProject
+    images cells.Map<String, rasters.FloatImage>
+    videos cells.Map<String, VideoDecoder>
+    audio cells.Map<String, AudioClip>
+    imageOrder cells.List<String>
+    imageCapacity i32
+    lastError String
+}
+
+struct MediaPool implements cells.Handle<MediaPool> {
+    cell cells.Cell<mediaPoolData>
+
+    fn Clone(self) MediaPool { MediaPool { cell = self.cell.Clone() } }
+
+    fn Same(self, other MediaPool) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Project(self) Project { cells.Read(self.cell, fn(data mediaPoolData) Project { data.project.Get() }) }
+
+    fn SetProject(self, value Project) void { self.cell.Edit(fn(&data mediaPoolData) void capture(value) { data.project = value.Weak() }) }
+
+    fn Images(self) cells.Map<String, rasters.FloatImage> { cells.Read(self.cell, fn(data mediaPoolData) cells.Map<String, rasters.FloatImage> { data.images.Clone() }) }
+
+    fn SetImages(self, value cells.Map<String, rasters.FloatImage>) void { self.cell.Edit(fn(&data mediaPoolData) void capture(value) { data.images = value.Clone() }) }
+
+    fn Videos(self) cells.Map<String, VideoDecoder> { cells.Read(self.cell, fn(data mediaPoolData) cells.Map<String, VideoDecoder> { data.videos.Clone() }) }
+
+    fn SetVideos(self, value cells.Map<String, VideoDecoder>) void { self.cell.Edit(fn(&data mediaPoolData) void capture(value) { data.videos = value.Clone() }) }
+
+    fn Audio(self) cells.Map<String, AudioClip> { cells.Read(self.cell, fn(data mediaPoolData) cells.Map<String, AudioClip> { data.audio.Clone() }) }
+
+    fn SetAudio(self, value cells.Map<String, AudioClip>) void { self.cell.Edit(fn(&data mediaPoolData) void capture(value) { data.audio = value.Clone() }) }
+
+    fn ImageOrder(self) cells.List<String> { cells.Read(self.cell, fn(data mediaPoolData) cells.List<String> { data.imageOrder.Clone() }) }
+
+    fn SetImageOrder(self, value cells.List<String>) void { self.cell.Edit(fn(&data mediaPoolData) void capture(value) { data.imageOrder = value.Clone() }) }
+
+    fn ImageCapacity(self) i32 { cells.Read(self.cell, fn(data mediaPoolData) i32 { data.imageCapacity }) }
+
+    fn SetImageCapacity(self, value i32) void { self.cell.Edit(fn(&data mediaPoolData) void capture(value) { data.imageCapacity = value }) }
+
+    fn LastError(self) String { cells.Read(self.cell, fn(data mediaPoolData) String { strings.Copy(data.lastError) }) }
+
+    fn SetLastError(self, value String) void { self.cell.Edit(fn(&data mediaPoolData) void capture(value) { data.lastError = strings.Copy(value) }) }
+
+    fn ApplyProject(self, p Project) void {
+        self.SetProject(p.Clone())
+    }
+
+    fn Frame(self, f Footage, t f64) rasters.FloatImage {
+        const subject = f.Kind()
+        match subject {
+            Image: {
+                return self.Image(f.EffectivePath(), f)
+            }
+            Sequence: {
+                var n = values.IntOfF64(numeric.Floor(t * f.FrameRate() + 1e-6))
+                const count = f.SeqLast() - f.SeqFirst() + 1
+                if count > 0 && f.Loop() > 1 {
+                    n = n % count
+                }
+                return self.Image(f.SequenceFramePath(n), f)
+            }
+            Video: {
+                const dec = self.Video(f)
+                if dec.IsNull() return rasters.NoFloatImage()
+                var tt = t
+                if f.Loop() > 1 && dec.Duration() > 0.0 {
+                    tt = numeric.Mod(tt, dec.Duration())
+                }
+                if f.FpsOverride() > 0.0 && dec.Fps() > 0.0 {
+                    tt = tt * f.FpsOverride() / dec.Fps()
+                }
+                return dec.FrameAt(tt)
+            }
+            _: {
+                return rasters.NoFloatImage()
+            }
+        }
+    }
+
+    fn BlendedFrame(self, f Footage, t f64, compFps f64) rasters.FloatImage {
+        const dec = self.Video(f)
+        if dec.IsNull() return self.Frame(f, t)
+        const pos = t * dec.Fps()
+        const i0 = values.IntOfF64(numeric.Floor(pos))
+        const frac = pos - f64.From(i0)
+        const a = dec.FrameAt(f64.From(i0) / dec.Fps())
+        if frac < 0.01 || a.IsNull() return a
+        const b = dec.FrameAt(f64.From(i0 + 1) / dec.Fps())
+        if b.IsNull() || b.Width() != a.Width() || b.Height() != a.Height() return a
+        const r = a.Copy()
+        MixInto(r, b, values.Single(frac))
+        return r
+    }
+
+    fn Working(self) String {
+        return self.Project().WorkingSpace() if !self.Project().IsNull() else "linear-srgb"
+    }
+
+    fn Video(self, f Footage) VideoDecoder {
+        const path = f.EffectivePath()
+        const key = path + "|" + f.ColorSpace() + "|" + self.Working()
+        var dec = values.ValueOr<VideoDecoder>(self.Videos().Get(key), NoVideoDecoder())
+        if dec.IsNull() {
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = NewVideoDecoder(path) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                dec = got.Clone()
+                dec.SetInputSpace(f.ColorSpace())
+                dec.SetWorkingSpace(self.Working())
+                self.Videos().Set(strings.Copy(key), dec.Clone())
+                break
+            }
+            match failure {
+                Some(e): {
+                    self.SetLastError(strings.Copy(e.Message))
+                }
+                None: {}
+            }
+        }
+        return dec
+    }
+
+    fn Image(self, path String, f Footage) rasters.FloatImage {
+        const space = f.ColorSpace() if !f.IsNull() else "srgb"
+        const key = path + "|" + space + "|" + self.Working()
+        var img = values.ValueOr<rasters.FloatImage>(self.Images().Get(key), rasters.NoFloatImage())
+        if !img.IsNull() return img
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = ImageIOLoad(path, space) else fault {
+                failure = .Some(fault)
+                break
+            }
+            img = got.Clone()
+            if self.Working() != "linear-srgb" && self.Working() != "" {
+                Convert(img, "linear-srgb", self.Working())
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                self.SetLastError(strings.Copy(e.Message))
+                return rasters.NoFloatImage()
+            }
+            None: {}
+        }
+        if !f.IsNull() && f.Premultiplied() {
+            const straight = img.Clone()
+            Unpremultiply(straight)
+            img = straight.Clone()
+        }
+        Premultiply(img)
+        self.Images().Set(strings.Copy(key), img.Clone())
+        self.ImageOrder().Add(strings.Copy(key))
+        while self.ImageOrder().Size() > self.ImageCapacity() {
+            discard self.Images().Unset(self.ImageOrder().At(0))
+            discard self.ImageOrder().RemoveAt(0)
+        }
+        return img
+    }
+
+    fn AudioOf(self, f Footage) AudioClip {
+        const path = f.EffectivePath()
+        var clip = values.ValueOr<AudioClip>(self.Audio().Get(path), NoAudioClip())
+        if !clip.IsNull() return clip
+        clip = MediaPoolDecodeAudio(path, 48000)
+        if clip.IsNull() return NoAudioClip()
+        self.Audio().Set(strings.Copy(path), clip.Clone())
+        return clip
+    }
+
+    fn Forget(self, path String) void {
+        const dead = cells.Texts()
+        for k in self.Images().Keys().Items() {
+            if strings.StartsWith(k, path + "|") {
+                dead.Add(strings.Copy(k))
+            }
+        }
+        for k2 in dead.Items() {
+            discard self.Images().Unset(k2)
+        }
+        dead.Clear()
+        for k3 in self.Videos().Keys().Items() {
+            if strings.StartsWith(k3, path + "|") {
+                dead.Add(strings.Copy(k3))
+            }
+        }
+        for k4 in dead.Items() {
+            values.ValueOr<VideoDecoder>(self.Videos().Get(k4), NoVideoDecoder()).Close()
+            discard self.Videos().Unset(k4)
+        }
+        discard self.Audio().Unset(path)
+    }
+
+    fn Close(self) void {
+        for d in self.Videos().Values().Items() {
+            d.Close()
+        }
+        self.Videos().Clear()
+        self.Images().Clear()
+    }
+}
+
+fn NoMediaPool() MediaPool { MediaPool { cell = cells.NullCell<mediaPoolData>() } }
+
+fn mediaPoolFields() mediaPoolData {
+
+    mediaPoolData {
+        project = NoProject().Weak()
+        images = cells.TextMap<rasters.FloatImage>(fn(value rasters.FloatImage) rasters.FloatImage { value.Clone() })
+        videos = cells.TextMap<VideoDecoder>(fn(value VideoDecoder) VideoDecoder { value.Clone() })
+        audio = cells.TextMap<AudioClip>(fn(value AudioClip) AudioClip { value.Clone() })
+        imageOrder = cells.Texts()
+        imageCapacity = 64
+        lastError = ""
+    }
+}
+
+fn freshMediaPool() MediaPool {
+
+    MediaPool { cell = cells.NewCell(mediaPoolFields()) }
+}
+
+fn NewMediaPool(project Project) MediaPool {
+    const made = freshMediaPool()
+    made.SetProject(project.Clone())
+    made
+}
+
+fn MediaPoolDecodeAudio(path String, rate i32) AudioClip {
+    const graph = MediaGraphParse("filesrc name=src ! decodebin ! audioconvert ! audioresample ! audio/x-raw,format=F32LE,channels=2,rate=" + format.I32(rate) + ",layout=interleaved ! appsink name=sink sync=false")
+    if graph.IsNull() return NoAudioClip()
+    graph.SetLocation("src", path)
+    discard graph.Play()
+    const clip = NewAudioClip()
+    clip.SetRate(rate)
+    clip.SetSamples(graph.PullFloats("sink"))
+    graph.Stop()
+    return clip.Clone() if clip.Samples().Size() > 0 else NoAudioClip()
+}
+
+fn MediaPoolImageExtensions() cells.List<String> {
+    return cells.TextsOf(["png", "jpg", "jpeg", "tif", "tiff", "webp", "exr", "bmp", "gif", "tga"])
+}
+
+fn MediaPoolVideoExtensions() cells.List<String> {
+    return cells.TextsOf(["mp4", "mov", "mkv", "webm", "avi", "m4v", "mxf", "ogv", "mts", "m2ts"])
+}
+
+fn MediaPoolAudioExtensions() cells.List<String> {
+    return cells.TextsOf(["wav", "flac", "mp3", "ogg", "opus", "m4a", "aac", "aif", "aiff"])
+}
+
+fn MediaPoolHasExt(path String, exts cells.List<String>) bool {
+    const lower = values.Down(path)
+    for e in exts.Items() {
+        if strings.EndsWith(lower, "." + e) return true
+    }
+    return false
+}
+
+fn MediaPoolProbe(path String) Result<Footage, values.Fault> {
+    if MediaPoolHasExt(path, cells.TextsOf(["gltf", "glb"])) {
+        const f = NewFootage(path, FootageKind.Model)
+        f.SetDuration(0.0)
+        return .Ok(f)
+    }
+    if MediaPoolHasExt(path, cells.TextsOf(["svg"])) return .Ok(NewFootage(path, FootageKind.Vector))
+    if MediaPoolHasExt(path, MediaPoolImageExtensions()) {
+        const seq = MediaPoolDetectSequence(path)
+        if !seq.IsNull() return .Ok(seq)
+        const got = ImageIOLoad(path, "srgb") else fault { return .Err(fault) }
+        const img = got.Clone()
+        const f = NewFootage(path, FootageKind.Image)
+        f.SetWidth(img.Width())
+        f.SetHeight(img.Height())
+        f.SetHasAlpha(!img.IsOpaque())
+        return .Ok(f)
+    }
+    const got = MediaFactsDiscover(path) else fault { return .Err(fault) }
+    const info = got.Clone()
+    const f = NewFootage(path, FootageKind.Video)
+    f.SetDuration(info.Duration())
+    f.SetHasAudio(info.AudioStreams() > 0)
+    f.SetHasVideo(info.VideoStreams() > 0)
+    if info.VideoStreams() > 0 {
+        f.SetWidth(info.Width())
+        f.SetHeight(info.Height())
+        if info.FpsDen() > 0 {
+            f.SetFps(f64.From(info.FpsNum()) / f64.From(info.FpsDen()))
+        }
+        f.SetHasAlpha(false)
+    } else {
+        f.SetKind(FootageKind.Audio)
+    }
+    return .Ok(f)
+}
+
+fn MediaPoolDetectSequence(path String) Footage {
+    const name = values.BaseName(path)
+    const dir = values.DirectoryName(path)
+    const dot = values.LastIndexOf(name, ".", 0)
+    if dot < 0 return NoFootage()
+    const stem = cells.Substring(name, 0, dot)
+    const ext = cells.Substring(name, dot, -1)
+    const end = cells.Length(stem)
+    var start = end
+    while start > 0 && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(stem, start - 1)))) {
+        start -= 1
+    }
+    if start == end return NoFootage()
+    const prefix = cells.Substring(stem, 0, start)
+    const digits = end - start
+    var first = 2147483647
+    var last = -1
+    var count = 0
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.OpenFolder(dir) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        var entry Option<String> = .None
+        while true {
+            entry = d.ReadName()
+            if !(!entry.IsNone()) break
+            if !strings.StartsWith(cells.OrEmpty(entry), prefix) || !strings.EndsWith(cells.OrEmpty(entry), ext) continue
+            const mid = cells.Substring(cells.OrEmpty(entry), cells.Length(prefix), cells.Length(cells.OrEmpty(entry)) - cells.Length(prefix) - cells.Length(ext))
+            if cells.Length(mid) != digits continue
+            var numericValue = true
+            for i in range(0, cells.Length(mid), 1) {
+                if !cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(mid, i)))) {
+                    numericValue = false
+                }
+            }
+            if !numericValue continue
+            const n = numeric.ParseInt(mid)
+            first = numeric.MinInt(first, n)
+            last = numeric.MaxInt(last, n)
+            count += 1
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            return NoFootage()
+        }
+        None: {}
+    }
+    if count < 2 return NoFootage()
+    const f = NewFootage(path, FootageKind.Sequence)
+    f.SetSeqPrefix(values.JoinPath([strings.Copy(dir), strings.Copy(prefix)]))
+    f.SetSeqSuffix(strings.Copy(ext))
+    f.SetSeqDigits(digits)
+    f.SetSeqFirst(first)
+    f.SetSeqLast(last)
+    f.SetFps(30.0)
+    f.SetDuration(f64.From(count) / 30.0)
+    f.base.SetName(prefix + "[" + values.RepeatText(35, digits) + "]" + ext)
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = ImageIOLoad(f.SequenceFramePath(0), "srgb") else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const img = got.Clone()
+        f.SetWidth(img.Width())
+        f.SetHeight(img.Height())
+        f.SetHasAlpha(!img.IsOpaque())
+        break
+    }
+    return f
+}

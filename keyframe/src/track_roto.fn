@@ -1,0 +1,351 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+
+@threadlocal
+var usesLocalModelKept bool = false
+
+fn UsesLocalModel() bool { usesLocalModelKept.With(fn(value bool) bool { value }) }
+
+fn SetUsesLocalModel(fresh bool) void {
+    usesLocalModelKept.Edit(fn(&value bool) void capture(fresh) { value = fresh })
+}
+
+fn Ssd(a rasters.Plane, b rasters.Plane, samplesValue samples.Doubles, dx f64, dy f64, div f64) f64 {
+    var e = 0.0
+    const n = samplesValue.Size() / 2
+    for i in range(0, n, 1) {
+        const x = samplesValue.At(i * 2) / div
+        const y = samplesValue.At(i * 2 + 1) / div
+        const d = values.Single(a.Sample(x, y) - b.Sample(x + dx, y + dy))
+        e += d * d
+    }
+    return e / f64.From(n) if n > 0 else numeric.MaxReal()
+}
+
+fn FlatMinimum(grid samples.Doubles, side i32, best f64, &mx f64, &my f64) void {
+    const tol = best * 0.02 + 1e-7
+    var sx = 0.0
+    var sy = 0.0
+    var n = 0
+    for j in range(0, side, 1) {
+        for i in range(0, side, 1) {
+            if grid.At(j * side + i) <= best + tol {
+                sx = sx + f64.From(i)
+                sy = sy + f64.From(j)
+                n += 1
+            }
+        }
+    }
+    mx = sx / f64.From(n) if n > 0 else f64.From(side / 2)
+    my = sy / f64.From(n) if n > 0 else f64.From(side / 2)
+}
+
+fn InsideSamples(path BezPath, reference LayerBuffer, maxSamples i32) samples.Doubles {
+    if path.Count() < 3 return samples.NewDoubles(0)
+    const toPx = Mat4Scaling(reference.Scale(), reference.Scale(), 1.0).Multiply(Mat4Translation(-reference.X0(), -reference.Y0(), 0.0))
+    const closed = path.Copy()
+    closed.SetClosed(true)
+    const list = cells.Handles<BezPath>()
+    list.Add(closed.Clone())
+    const w = reference.Img().Width()
+    const h = reference.Img().Height()
+    const cov = Coverage(list, toPx, w, h, false)
+    var count = 0
+    var i u64 = 0
+    while i < values.UlongOfI32(cov.Size()) {
+        if cov.At(values.IntOfU64(i)) > 0.949999988079071 {
+            count += 1
+        }
+        i = values.AddU64(i, 1)
+    }
+    var stride = 1
+    while count / (stride * stride) > maxSamples {
+        stride += 1
+    }
+    var r = samples.NewDoubles(0)
+    var y = 0
+    while y < h {
+        var x = 0
+        while x < w {
+            if cov.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(w)), values.UlongOfI32(x)))) > 0.949999988079071 {
+                r.Add(f64.From(x) + 0.5)
+                r.Add(f64.From(y) + 0.5)
+            }
+            x += stride
+        }
+        y += stride
+    }
+    return r.Copy()
+}
+
+fn Step(prev rasters.Pyramid, next rasters.Pyramid, path BezPath, reference LayerBuffer, snapRadius f64, snapStrength f64, &vx f64, &vy f64) BezPath {
+    const r = path.Copy()
+    const n = path.Count()
+    if n == 0 return r
+    const samplesValue = InsideSamples(path, reference, 3000)
+    var interior = -1.0
+    if samplesValue.Size() >= 2 {
+        interior = 0.0
+        for i in range(0, samplesValue.Size(), 2) {
+            interior += prev.Levels().At(0).Sample(samplesValue.At(i), samplesValue.At(i + 1))
+        }
+        interior = interior / f64.From(samplesValue.Size() / 2)
+    }
+    var dx = vx * reference.Scale()
+    var dy = vy * reference.Scale()
+    if samplesValue.Size() >= 16 && prev.Levels().Size() > 1 && next.Levels().Size() > 1 {
+        const a1 = prev.Levels().At(1)
+        const b1 = next.Levels().At(1)
+        const rangeValue = values.IntOfF64(numeric.Ceil(numeric.Hypot(dx, dy) / 2.0)) + 8
+        const cx = numeric.Round(dx / 2.0)
+        const cy = numeric.Round(dy / 2.0)
+        const side = rangeValue * 2 + 1
+        const grid = samples.NewDoubles(side * side)
+        var best = numeric.MaxReal()
+        for j in range(-rangeValue, rangeValue + 1, 1) {
+            for i in range(-rangeValue, rangeValue + 1, 1) {
+                const e = Ssd(a1, b1, samplesValue, cx + f64.From(i), cy + f64.From(j), 2.0)
+                grid.Set((j + rangeValue) * side + i + rangeValue, e)
+                best = numeric.Min(best, e)
+            }
+        }
+        var bx = 0.0
+        var by = 0.0
+        FlatMinimum(grid, side, best, &bx, &by)
+        bx += cx - f64.From(rangeValue)
+        by += cy - f64.From(rangeValue)
+        const a0 = prev.Levels().At(0)
+        const b0 = next.Levels().At(0)
+        var fx = bx * 2.0
+        var fy = by * 2.0
+        for pass in range(0, 2, 1) {
+            const stepSize = 1.0 if pass == 0 else 0.25
+            const g0 = samples.NewDoubles(49)
+            var best0 = numeric.MaxReal()
+            for j in range(-3, 3 + 1, 1) {
+                for i in range(-3, 3 + 1, 1) {
+                    const e = Ssd(a0, b0, samplesValue, fx + f64.From(i) * stepSize, fy + f64.From(j) * stepSize, 1.0)
+                    g0.Set((j + 3) * 7 + i + 3, e)
+                    best0 = numeric.Min(best0, e)
+                }
+            }
+            var ox = 0.0
+            var oy = 0.0
+            FlatMinimum(g0, 7, best0, &ox, &oy)
+            fx += (ox - 3.0) * stepSize
+            fy += (oy - 3.0) * stepSize
+        }
+        dx = fx
+        dy = fy
+    } else {
+        var sx = 0.0
+        var sy = 0.0
+        var good = 0
+        for i in range(0, n, 1) {
+            var px = 0.0
+            var py = 0.0
+            var nx = 0.0
+            var ny = 0.0
+            var err = 0.0
+            reference.ToPixel(path.V().At(i).X, path.V().At(i).Y, &px, &py)
+            if rasters.LucasKanade(prev, next, px, py, px + dx, py + dy, 21, &nx, &ny, &err) && err < 0.3 {
+                sx += nx - px
+                sy += ny - py
+                good += 1
+            }
+        }
+        if good > 0 {
+            dx = sx / f64.From(good)
+            dy = sy / f64.From(good)
+        }
+    }
+    vx = dx / reference.Scale()
+    vy = dy / reference.Scale()
+    for i in range(0, n, 1) {
+        var changed = r.V().At(i)
+        changed.X = r.V().At(i).X + vx
+        r.V().Set(i, changed)
+        var changed2 = r.V().At(i)
+        changed2.Y = r.V().At(i).Y + vy
+        r.V().Set(i, changed2)
+    }
+    if snapRadius > 0.0 && snapStrength > 0.0 {
+        const snapped = r.Copy()
+        Snap(snapped, next.Levels().At(0), reference, snapRadius, 1.0, interior)
+        var sp = samples.NewDoubles(0)
+        var dp = samples.NewDoubles(0)
+        for i in range(0, n, 1) {
+            sp.Add(r.V().At(i).X)
+            sp.Add(r.V().At(i).Y)
+            dp.Add(snapped.V().At(i).X)
+            dp.Add(snapped.V().At(i).Y)
+        }
+        var inl = cells.Flags()
+        const sim = rasters.Ransac(rasters.MotionModel.Similarity, sp, dp, 3.0, 100, &inl, 7) if n >= 3 else samples.NoDoubles()
+        if !sim.IsNull() {
+            for i in range(0, n, 1) {
+                const v = r.V().At(i)
+                var nx = 0.0
+                var ny = 0.0
+                var ix = 0.0
+                var iy = 0.0
+                var ox = 0.0
+                var oy = 0.0
+                rasters.TrackingApply(sim, v.X, v.Y, &nx, &ny)
+                rasters.TrackingApply(sim, v.X + v.InX, v.Y + v.InY, &ix, &iy)
+                rasters.TrackingApply(sim, v.X + v.OutX, v.Y + v.OutY, &ox, &oy)
+                var changed = r.V().At(i)
+                changed.X = nx
+                r.V().Set(i, changed)
+                var changed2 = r.V().At(i)
+                changed2.Y = ny
+                r.V().Set(i, changed2)
+                var changed3 = r.V().At(i)
+                changed3.InX = ix - nx
+                r.V().Set(i, changed3)
+                var changed4 = r.V().At(i)
+                changed4.InY = iy - ny
+                r.V().Set(i, changed4)
+                var changed5 = r.V().At(i)
+                changed5.OutX = ox - nx
+                r.V().Set(i, changed5)
+                var changed6 = r.V().At(i)
+                changed6.OutY = oy - ny
+                r.V().Set(i, changed6)
+            }
+        }
+        Snap(r, next.Levels().At(0), reference, snapRadius * 0.5, snapStrength, interior)
+        var ax = 0.0
+        var ay = 0.0
+        var bx = 0.0
+        var by = 0.0
+        for i in range(0, n, 1) {
+            ax += path.V().At(i).X / f64.From(n)
+            ay += path.V().At(i).Y / f64.From(n)
+            bx += r.V().At(i).X / f64.From(n)
+            by += r.V().At(i).Y / f64.From(n)
+        }
+        vx = bx - ax
+        vy = by - ay
+    }
+    return r
+}
+
+fn Snap(p BezPath, plane rasters.Plane, reference LayerBuffer, radius f64, strength f64, interior f64) void {
+    const n = p.Count()
+    const moved = samples.NewDoubles(n * 2)
+    for i in range(0, n, 1) {
+        const a = p.V().At((i - 1 + n) % n)
+        const b = p.V().At((i + 1) % n)
+        const tx = b.X - a.X
+        const ty = b.Y - a.Y
+        const tl = numeric.Hypot(tx, ty)
+        moved.Set(i * 2, p.V().At(i).X)
+        moved.Set(i * 2 + 1, p.V().At(i).Y)
+        if tl < 1e-9 continue
+        const nx = -ty / tl
+        const ny = tx / tl
+        var best = 0.0
+        var bestOff = 0.0
+        var baseG = 0.0
+        const steps = values.IntOfF64(numeric.Ceil(radius * reference.Scale() * 8.0))
+        for s in range(0, steps + 1, 1) {
+            const off = -radius + 2.0 * radius * f64.From(s) / numeric.Max(1.0, f64.From(steps))
+            var px = 0.0
+            var py = 0.0
+            reference.ToPixel(p.V().At(i).X + nx * off, p.V().At(i).Y + ny * off, &px, &py)
+            const gxs = values.Single(plane.Sample(px + nx, py + ny) - plane.Sample(px - nx, py - ny)) * 0.5
+            const g = values.Single(numeric.Abs(gxs))
+            if numeric.Abs(off) < radius / numeric.Max(1.0, f64.From(steps)) + 1e-9 {
+                baseG = numeric.Max(baseG, g)
+            }
+            var weighted = g * (1.0 - 0.05 * numeric.Abs(off) / radius)
+            if interior >= 0.0 {
+                const s1 = plane.Sample(px - nx * 2.0 * reference.Scale(), py - ny * 2.0 * reference.Scale())
+                const s2 = plane.Sample(px + nx * 2.0 * reference.Scale(), py + ny * 2.0 * reference.Scale())
+                const matchValue = numeric.Clamp(1.0 - numeric.Min(numeric.Abs(s1 - interior), numeric.Abs(s2 - interior)) * 5.0, 0.0, 1.0)
+                weighted *= matchValue
+            }
+            if weighted > best {
+                best = weighted
+                bestOff = off
+            }
+        }
+        if best > 0.04 && best > baseG * 1.1 {
+            moved.Set(i * 2, p.V().At(i).X + nx * bestOff * strength)
+            moved.Set(i * 2 + 1, p.V().At(i).Y + ny * bestOff * strength)
+        }
+    }
+    for i in range(0, n, 1) {
+        var changed = p.V().At(i)
+        changed.X = moved.At(i * 2)
+        p.V().Set(i, changed)
+        var changed2 = p.V().At(i)
+        changed2.Y = moved.At(i * 2 + 1)
+        p.V().Set(i, changed2)
+    }
+}
+
+fn RotoBrushRefine(p BezPath, plane rasters.Plane, reference LayerBuffer, radius f64) BezPath {
+    const r = p.Copy()
+    Snap(r, plane, reference, radius, 1.0, -1.0)
+    const n = r.Count()
+    const dx = samples.NewDoubles(n)
+    const dy = samples.NewDoubles(n)
+    for i in range(0, n, 1) {
+        dx.Set(i, r.V().At(i).X - p.V().At(i).X)
+        dy.Set(i, r.V().At(i).Y - p.V().At(i).Y)
+    }
+    for i in range(0, n, 1) {
+        const a = (i - 1 + n) % n
+        const b = (i + 1) % n
+        var changed = r.V().At(i)
+        changed.X = p.V().At(i).X + (dx.At(a) + 2.0 * dx.At(i) + dx.At(b)) / 4.0
+        r.V().Set(i, changed)
+        var changed2 = r.V().At(i)
+        changed2.Y = p.V().At(i).Y + (dy.At(a) + 2.0 * dy.At(i) + dy.At(b)) / 4.0
+        r.V().Set(i, changed2)
+    }
+    return r
+}
+
+fn Propagate(renderer KeyframeRenderer, layer KeyframeLayer, mask PropGroup, fromT f64, toT f64, snapRadius f64, snapStrength f64, progress TrackProgress) i32 {
+    const pp = mask.Prop("path")
+    if pp.IsNull() return 0
+    const src = NewTrackSource(renderer, layer)
+    const f0 = src.FrameOf(fromT)
+    const f1 = src.FrameOf(toT)
+    if f0 == f1 return 0
+    const dir = 1 if f1 > f0 else -1
+    var path = pp.PathAt(layer.LayerTime(fromT))
+    if pp.Keys().Size() == 0 {
+        discard pp.SetPathKey(layer.LayerTime(fromT), path)
+    }
+    var prev = src.Pyramid(f0)
+    const settings = NewRenderSettings()
+    settings.SetMotionBlur(false)
+    const reference = renderer.LayerBufferUntil(layer, fromT, settings, 0, 0, 1.0, true)
+    if prev.IsNull() || reference.IsNull() return 0
+    var written = 0
+    var vx = 0.0
+    var vy = 0.0
+    const total = values.AbsI32(f1 - f0)
+    var f = f0 + dir
+    while f <= f1 if dir > 0 else f >= f1 {
+        const next = src.Pyramid(f)
+        if next.IsNull() break
+        path = Step(prev, next, path, reference, snapRadius, snapStrength, &vx, &vy)
+        discard pp.SetPathKey(layer.LayerTime(src.TimeOf(f)), path)
+        written += 1
+        prev = next.Clone()
+        if !progress.IsNull() && !progress.Call(f64.From(written) / f64.From(total)) break
+        f += dir
+    }
+    layer.MarkChanged()
+    return written
+}

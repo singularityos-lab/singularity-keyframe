@@ -1,0 +1,373 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.format
+import std.text as strings
+
+struct stabilizerSeriesData {
+    v samples.Doubles
+}
+
+struct StabilizerSeries implements cells.Handle<StabilizerSeries> {
+    cell cells.Cell<stabilizerSeriesData>
+
+    fn Clone(self) StabilizerSeries { StabilizerSeries { cell = self.cell.Clone() } }
+
+    fn Same(self, other StabilizerSeries) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn V(self) samples.Doubles { cells.Read(self.cell, fn(data stabilizerSeriesData) samples.Doubles { data.v.Clone() }) }
+
+    fn SetV(self, value samples.Doubles) void { self.cell.Edit(fn(&data stabilizerSeriesData) void capture(value) { data.v = value.Clone() }) }
+}
+
+fn NoStabilizerSeries() StabilizerSeries { StabilizerSeries { cell = cells.NullCell<stabilizerSeriesData>() } }
+
+fn stabilizerSeriesFields() stabilizerSeriesData {
+
+    stabilizerSeriesData {
+        v = samples.NoDoubles()
+    }
+}
+
+fn freshStabilizerSeries() StabilizerSeries {
+
+    StabilizerSeries { cell = cells.NewCell(stabilizerSeriesFields()) }
+}
+
+fn NewStabilizerSeries(v samples.Doubles) StabilizerSeries {
+    const made = freshStabilizerSeries()
+    made.SetV(v.Copy())
+    made
+}
+
+@threadlocal
+var warpCacheKept cells.Map<String, StabilizerSeries> = cells.NullMap<String, StabilizerSeries>()
+
+fn WarpCache() cells.Map<String, StabilizerSeries> { warpCacheKept.With(fn(value cells.Map<String, StabilizerSeries>) cells.Map<String, StabilizerSeries> { value.Clone() }) }
+
+fn SetWarpCache(fresh cells.Map<String, StabilizerSeries>) void {
+    warpCacheKept.Edit(fn(&value cells.Map<String, StabilizerSeries>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn StabilizerEncode(valuesValue samples.Doubles) String {
+    const sb = cells.NewWriter()
+    for v in valuesValue.Items() {
+        if sb.Len() > 0 {
+            sb.AppendChar(32)
+        }
+        sb.Append(BezPathFmt(v))
+    }
+    return sb.Text()
+}
+
+fn StabilizerDecode(s String) samples.Doubles {
+    var r = samples.NewDoubles(0)
+    for p in cells.Split(cells.Strip(s), " ", 0).Items() {
+        if p != "" {
+            r.Add(values.ParseReal(p))
+        }
+    }
+    return r.Copy()
+}
+
+fn StabilizerRegister() void {
+    const def = NewEffectDef("warp-stabilizer", i18n.Tr("Warp Stabilizer"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        g.Attrs().Set("start", "0")
+        g.Attrs().Set("fps", "30")
+        g.Attrs().Set("width", "0")
+        g.Attrs().Set("height", "0")
+        g.Attrs().Set("motion-translation", "")
+        g.Attrs().Set("motion-similarity", "")
+        g.Attrs().Set("motion-perspective", "")
+        discard g.AddProp(Choice("result", i18n.Tr("Result"), cells.TextsOf([i18n.Tr("Smooth Motion"), i18n.Tr("No Motion")]), 0))
+        discard g.AddProp(Percent("smoothness", i18n.Tr("Smoothness"), 50.0).Range(0.0, 1000.0))
+        discard g.AddProp(Choice("method", i18n.Tr("Method"), cells.TextsOf([i18n.Tr("Position"), i18n.Tr("Position, Scale, Rotation"), i18n.Tr("Perspective")]), 1))
+        discard g.AddProp(Choice("framing", i18n.Tr("Framing"), cells.TextsOf([i18n.Tr("Stabilize Only"), i18n.Tr("Stabilize, Crop"), i18n.Tr("Stabilize, Crop, Auto-scale")]), 2))
+        discard g.AddProp(Percent("max-scale", i18n.Tr("Maximum Scale"), 150.0).Range(100.0, 1000.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        ApplyEffect(ctx, fx, t)
+    }), NoEffectMargin())
+    EffectRegistryAdd(def)
+}
+
+fn MotionKey(method i32) String {
+    return "motion-translation" if method == 0 else ("motion-similarity" if method == 1 else "motion-perspective")
+}
+
+fn Warps(fx PropGroup, t f64) samples.Doubles {
+    const method = fx.Choice("method", t)
+    const locked = fx.Choice("result", t) == 1
+    const smoothPct = fx.Num("smoothness", t)
+    const fps = values.ParseReal(fx.Attr("fps", "30"))
+    const raw = fx.Attr(MotionKey(method), "")
+    const key = fx.Attr("start", "0") + "|" + format.I32(method) + "|" + format.I32(1 if locked else 0) + "|" + values.Fixed(smoothPct, 3) + "|" + format.U32(values.Hash(raw))
+    if WarpCache().IsNull() {
+        SetWarpCache(cells.TextMap<StabilizerSeries>(fn(value StabilizerSeries) StabilizerSeries { value.Clone() }))
+    }
+    if WarpCache().Has(key) return values.ValueOr<StabilizerSeries>(WarpCache().Get(key), NoStabilizerSeries()).V().Copy()
+    const m = StabilizerDecode(raw)
+    const n = m.Size() / 9
+    const result = samples.NewDoubles(n * 9)
+    if n == 0 return result.Copy()
+    const sigma = smoothPct / 100.0 * fps
+    if method == 2 {
+        const comps = samples.NewDoubles(8 * n)
+        for c in range(0, 8, 1) {
+            const series = samples.NewDoubles(n)
+            for k in range(0, n, 1) {
+                series.Set(k, m.At(k * 9 + c) / m.At(k * 9 + 8))
+            }
+            const sm = Constant(series) if locked else rasters.Smooth(series, sigma)
+            for k in range(0, n, 1) {
+                comps.Set(c * n + k, sm.At(k))
+            }
+        }
+        for k in range(0, n, 1) {
+            const s = samples.DoublesOf([comps.At(k), comps.At(n + k), comps.At(2 * n + k), comps.At(3 * n + k), comps.At(4 * n + k), comps.At(5 * n + k), comps.At(6 * n + k), comps.At(7 * n + k), 1.0])
+            const found = rasters.TrackingInvert(m.Slice(k * 9, k * 9 + 9))
+            const inv = found.Clone() if !found.IsNull() else rasters.TrackingIdentity()
+            const w = rasters.TrackingMultiply(s, inv)
+            for c in range(0, 9, 1) {
+                result.Set(k * 9 + c, w.At(c))
+            }
+        }
+    } else {
+        const tx = samples.NewDoubles(n)
+        const ty = samples.NewDoubles(n)
+        const ls = samples.NewDoubles(n)
+        const an = samples.NewDoubles(n)
+        var prev = 0.0
+        for k in range(0, n, 1) {
+            var sc = 0.0
+            var a = 0.0
+            var result2 f64 = 0.0
+            var result3 f64 = 0.0
+            rasters.DecomposeSimilarity(m.Slice(k * 9, k * 9 + 9), &result2, &result3, &sc, &a)
+            tx.Set(k, result2)
+            ty.Set(k, result3)
+            while a - prev > numeric.Pi() {
+                a -= 2.0 * numeric.Pi()
+            }
+            while a - prev < -numeric.Pi() {
+                a += 2.0 * numeric.Pi()
+            }
+            prev = a
+            ls.Set(k, numeric.Log(numeric.Max(1e-6, sc)))
+            an.Set(k, a)
+        }
+        const stx = Constant(tx) if locked else rasters.Smooth(tx, sigma)
+        const sty = Constant(ty) if locked else rasters.Smooth(ty, sigma)
+        const sls = Constant(ls) if locked else rasters.Smooth(ls, sigma)
+        const san = Constant(an) if locked else rasters.Smooth(an, sigma)
+        for k in range(0, n, 1) {
+            const s = rasters.ComposeSimilarity(stx.At(k), sty.At(k), numeric.Exp(sls.At(k)), san.At(k))
+            const found = rasters.TrackingInvert(m.Slice(k * 9, k * 9 + 9))
+            const inv = found.Clone() if !found.IsNull() else rasters.TrackingIdentity()
+            const w = rasters.TrackingMultiply(s, inv)
+            for c in range(0, 9, 1) {
+                result.Set(k * 9 + c, w.At(c))
+            }
+        }
+    }
+    WarpCache().Set(strings.Copy(key), NewStabilizerSeries(result))
+    return result.Copy()
+}
+
+fn Constant(series samples.Doubles) samples.Doubles {
+    const r = samples.NewDoubles(series.Size())
+    for i in range(0, r.Size(), 1) {
+        r.Set(i, series.At(0) if series.Size() > 0 else 0.0)
+    }
+    return r.Copy()
+}
+
+fn AutoScale(w samples.Doubles, width f64, height f64, maxScale f64) f64 {
+    const n = w.Size() / 9
+    const cx = width / 2.0
+    const cy = height / 2.0
+    var best = 1.0
+    for k in range(0, n, 1) {
+        const inv = rasters.TrackingInvert(w.Slice(k * 9, k * 9 + 9))
+        if inv.IsNull() continue
+        var lo = 1.0
+        var hi = maxScale
+        if !Covers(inv, 1.0, cx, cy, width, height) {
+            for it in range(0, 30, 1) {
+                const mid = (lo + hi) / 2.0
+                if Covers(inv, mid, cx, cy, width, height) {
+                    hi = mid
+                } else {
+                    lo = mid
+                }
+            }
+            best = numeric.Max(best, hi)
+        }
+    }
+    return numeric.Min(best, maxScale)
+}
+
+fn Covers(inv samples.Doubles, s f64, cx f64, cy f64, w f64, h f64) bool {
+    const xs = samples.DoublesOf([0.0, w, w, 0.0, w / 2.0, w, w / 2.0, 0.0])
+    const ys = samples.DoublesOf([0.0, 0.0, h, h, 0.0, h / 2.0, h, h / 2.0])
+    for i in range(0, xs.Size(), 1) {
+        const qx = cx + (xs.At(i) - cx) / s
+        const qy = cy + (ys.At(i) - cy) / s
+        var sx = 0.0
+        var sy = 0.0
+        rasters.TrackingApply(inv, qx, qy, &sx, &sy)
+        if sx < -0.01 || sy < -0.01 || sx > w + 0.01 || sy > h + 0.01 return false
+    }
+    return true
+}
+
+fn ApplyEffect(ctx EffectContext, fx PropGroup, t f64) void {
+    const w = Warps(fx, t)
+    const n = w.Size() / 9
+    if n == 0 return
+    const fps = values.ParseReal(fx.Attr("fps", "30"))
+    const start = values.ParseReal(fx.Attr("start", "0"))
+    const k = numeric.ClampInt(values.IntOfF64(numeric.Round((t - start) * fps)), 0, n - 1)
+    const inv = rasters.TrackingInvert(w.Slice(k * 9, k * 9 + 9))
+    if inv.IsNull() return
+    const width = values.NewRealVar(values.ParseReal(fx.Attr("width", "0")))
+    const height = values.NewRealVar(values.ParseReal(fx.Attr("height", "0")))
+    if width.Get() <= 0.0 {
+        width.Set(ctx.Buf().WidthUnits())
+    }
+    if height.Get() <= 0.0 {
+        height.Set(ctx.Buf().HeightUnits())
+    }
+    const framing = fx.Choice("framing", t)
+    const maxScale = fx.Num("max-scale", t) / 100.0
+    const s = AutoScale(w, width.Get(), height.Get(), maxScale) if framing > 0 else 1.0
+    const cx = width.Get() / 2.0
+    const cy = height.Get() / 2.0
+    const src = ctx.Buf().Img()
+    const buf = ctx.Buf()
+    const dst = rasters.NewFloatImage(src.Width(), src.Height())
+    const dst2 = dst.Clone()
+    const buf2 = buf.Clone()
+    const width2 = width.Clone()
+    const height2 = height.Clone()
+    const inv2 = inv.Clone()
+    const src2 = src.Clone()
+    rasters.Range(dst.Height(), rasters.NewRangeFunc(fn(st i32, en i32) void capture($dst2, $buf2, framing, $width2, s, $height2, cx, cy, $inv2, $src2) {
+        for y in range(st, en, 1) {
+            var x = 0
+            while x < dst2.Width() {
+                var lx = 0.0
+                var ly = 0.0
+                buf2.ToLayer(f64.From(x) + 0.5, f64.From(y) + 0.5, &lx, &ly)
+                if framing == 1 {
+                    const hw = width2.Get() / s / 2.0
+                    const hh = height2.Get() / s / 2.0
+                    if numeric.Abs(lx - cx) > hw || numeric.Abs(ly - cy) > hh {
+                        x += 1
+                        continue
+                    }
+                } else {
+                    if framing == 2 {
+                        lx = cx + (lx - cx) / s
+                        ly = cy + (ly - cy) / s
+                    }
+                }
+                var sx = 0.0
+                var sy = 0.0
+                rasters.TrackingApply(inv2, lx, ly, &sx, &sy)
+                var px = 0.0
+                var py = 0.0
+                buf2.ToPixel(sx, sy, &px, &py)
+                var r = 0.0
+                var g = 0.0
+                var b = 0.0
+                var a = 0.0
+                SamplePremul(src2, px, py, &r, &g, &b, &a)
+                const o = dst2.Offset(x, y)
+                dst2.Data().Set(values.IntOfU64(o), r)
+                dst2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                dst2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                dst2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                x += 1
+            }
+        }
+    }), 8)
+    ctx.Buf().SetImg(dst.Clone())
+}
+
+fn Analyze(renderer KeyframeRenderer, layer KeyframeLayer, start f64, end f64, progress TrackProgress) PropGroup {
+    const src = NewTrackSource(renderer, layer)
+    const f0 = src.FrameOf(start)
+    const f1 = src.FrameOf(end)
+    if f1 <= f0 return NoPropGroup()
+    const items = cells.NewList<rasters.MotionModel>(fn(value rasters.MotionModel) rasters.MotionModel { value }, fn(left rasters.MotionModel, right rasters.MotionModel) bool { left == right })
+    items.Add(rasters.MotionModel.Translation)
+    items.Add(rasters.MotionModel.Similarity)
+    items.Add(rasters.MotionModel.Homography)
+    const kinds = items.Clone()
+    const items2 = cells.Handles<StabilizerSeries>()
+    items2.Resize(3, NoStabilizerSeries())
+    const cumul = items2.Clone()
+    const items3 = cells.Handles<StabilizerSeries>()
+    items3.Resize(3, NoStabilizerSeries())
+    const acc = items3.Clone()
+    for m in range(0, 3, 1) {
+        acc.Set(m, NewStabilizerSeries(rasters.TrackingIdentity()))
+        cumul.Set(m, NewStabilizerSeries(rasters.TrackingIdentity()))
+    }
+    var prev = src.Pyramid(f0)
+    if prev.IsNull() return NoPropGroup()
+    const width = prev.Levels().At(0).Width()
+    const height = prev.Levels().At(0).Height()
+    for f in range(f0 + 1, f1 + 1, 1) {
+        const pyr = src.Pyramid(f)
+        if pyr.IsNull() break
+        const feats = rasters.GoodFeatures(prev.Levels().At(0), 300, 8.0, 0.01, samples.NoDoubles())
+        var ok = cells.NullList<bool>()
+        const moved = rasters.TrackFeatures(prev, pyr, feats, 21, 0.25, &ok)
+        var s = samples.NewDoubles(0)
+        var d = samples.NewDoubles(0)
+        for i in range(0, ok.Size(), 1) {
+            if !ok.At(i) continue
+            s.Add(feats.At(i * 2))
+            s.Add(feats.At(i * 2 + 1))
+            d.Add(moved.At(i * 2))
+            d.Add(moved.At(i * 2 + 1))
+        }
+        for m in range(0, 3, 1) {
+            var inl = cells.NullList<bool>()
+            const found = rasters.Ransac(kinds.At(m), s, d, 1.5, 300, &inl, 7)
+            const step = found.Clone() if !found.IsNull() else rasters.TrackingIdentity()
+            acc.At(m).SetV(rasters.TrackingMultiply(step, acc.At(m).V()))
+            var grown = samples.NewDoubles(0)
+            for v in cumul.At(m).V().Items() {
+                grown.Add(v)
+            }
+            for v2 in acc.At(m).V().Items() {
+                grown.Add(v2)
+            }
+            cumul.At(m).SetV(grown.Copy())
+        }
+        prev = pyr.Clone()
+        if !progress.IsNull() && !progress.Call(f64.From(f - f0) / f64.From(f1 - f0)) break
+    }
+    const fx = EffectRegistryAddToLayer(layer, "warp-stabilizer")
+    if fx.IsNull() return NoPropGroup()
+    fx.Attrs().Set("start", BezPathFmt(layer.LayerTime(f64.From(f0) / src.Fps())))
+    fx.Attrs().Set("fps", BezPathFmt(src.Fps() / numeric.Abs(layer.Stretch())))
+    fx.Attrs().Set("width", format.I32(width))
+    fx.Attrs().Set("height", format.I32(height))
+    fx.Attrs().Set("motion-translation", StabilizerEncode(cumul.At(0).V()))
+    fx.Attrs().Set("motion-similarity", StabilizerEncode(cumul.At(1).V()))
+    fx.Attrs().Set("motion-perspective", StabilizerEncode(cumul.At(2).V()))
+    layer.MarkChanged()
+    return fx
+}

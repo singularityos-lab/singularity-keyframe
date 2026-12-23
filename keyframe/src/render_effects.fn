@@ -1,0 +1,574 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.format
+import std.text as strings
+
+struct effectBuildData {
+    run fn(PropGroup) void
+}
+
+struct EffectBuild implements cells.Handle<EffectBuild> {
+    cell cells.Cell<effectBuildData>
+
+    fn Clone(self) EffectBuild { EffectBuild { cell = self.cell.Clone() } }
+
+    fn Same(self, other EffectBuild) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, params PropGroup) void { self.cell.With(fn(data effectBuildData) void capture(params) { runEffectBuild(data.run, params) }) }
+}
+
+fn NoEffectBuild() EffectBuild { EffectBuild { cell = cells.NullCell<effectBuildData>() } }
+
+fn NewEffectBuild($run fn(PropGroup) void) EffectBuild { EffectBuild { cell = cells.NewCell<effectBuildData>(effectBuildData { run = run }) } }
+
+fn runEffectBuild(call fn(PropGroup) void, params PropGroup) void { call(params) }
+
+struct effectApplyData {
+    run fn(EffectContext, PropGroup, f64) void
+}
+
+struct EffectApply implements cells.Handle<EffectApply> {
+    cell cells.Cell<effectApplyData>
+
+    fn Clone(self) EffectApply { EffectApply { cell = self.cell.Clone() } }
+
+    fn Same(self, other EffectApply) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, ctx EffectContext, fx PropGroup, t f64) void { self.cell.With(fn(data effectApplyData) void capture(ctx, fx, t) { runEffectApply(data.run, ctx, fx, t) }) }
+}
+
+fn NoEffectApply() EffectApply { EffectApply { cell = cells.NullCell<effectApplyData>() } }
+
+fn NewEffectApply($run fn(EffectContext, PropGroup, f64) void) EffectApply { EffectApply { cell = cells.NewCell<effectApplyData>(effectApplyData { run = run }) } }
+
+fn runEffectApply(call fn(EffectContext, PropGroup, f64) void, ctx EffectContext, fx PropGroup, t f64) void { call(ctx, fx, t) }
+
+struct effectMarginData {
+    run fn(PropGroup, f64) f64
+}
+
+struct EffectMargin implements cells.Handle<EffectMargin> {
+    cell cells.Cell<effectMarginData>
+
+    fn Clone(self) EffectMargin { EffectMargin { cell = self.cell.Clone() } }
+
+    fn Same(self, other EffectMargin) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, fx PropGroup, t f64) f64 { cells.Read(self.cell, fn(data effectMarginData) f64 capture(fx, t) { runEffectMargin(data.run, fx, t) }) }
+}
+
+fn NoEffectMargin() EffectMargin { EffectMargin { cell = cells.NullCell<effectMarginData>() } }
+
+fn NewEffectMargin($run fn(PropGroup, f64) f64) EffectMargin { EffectMargin { cell = cells.NewCell<effectMarginData>(effectMarginData { run = run }) } }
+
+fn runEffectMargin(call fn(PropGroup, f64) f64, fx PropGroup, t f64) f64 { call(fx, t) }
+
+struct effectDefData {
+    id String
+    label String
+    category String
+    build EffectBuild
+    apply EffectApply
+    margin EffectMargin
+    control bool
+    temporal bool
+    fromPlugin bool
+}
+
+struct EffectDef implements cells.Handle<EffectDef> {
+    cell cells.Cell<effectDefData>
+
+    fn Clone(self) EffectDef { EffectDef { cell = self.cell.Clone() } }
+
+    fn Same(self, other EffectDef) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data effectDefData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data effectDefData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Label(self) String { cells.Read(self.cell, fn(data effectDefData) String { strings.Copy(data.label) }) }
+
+    fn SetLabel(self, value String) void { self.cell.Edit(fn(&data effectDefData) void capture(value) { data.label = strings.Copy(value) }) }
+
+    fn Category(self) String { cells.Read(self.cell, fn(data effectDefData) String { strings.Copy(data.category) }) }
+
+    fn SetCategory(self, value String) void { self.cell.Edit(fn(&data effectDefData) void capture(value) { data.category = strings.Copy(value) }) }
+
+    fn Build(self) EffectBuild { cells.Read(self.cell, fn(data effectDefData) EffectBuild { data.build.Clone() }) }
+
+    fn SetBuild(self, value EffectBuild) void { self.cell.Edit(fn(&data effectDefData) void capture(value) { data.build = value.Clone() }) }
+
+    fn Apply(self) EffectApply { cells.Read(self.cell, fn(data effectDefData) EffectApply { data.apply.Clone() }) }
+
+    fn SetApply(self, value EffectApply) void { self.cell.Edit(fn(&data effectDefData) void capture(value) { data.apply = value.Clone() }) }
+
+    fn Margin(self) EffectMargin { cells.Read(self.cell, fn(data effectDefData) EffectMargin { data.margin.Clone() }) }
+
+    fn SetMargin(self, value EffectMargin) void { self.cell.Edit(fn(&data effectDefData) void capture(value) { data.margin = value.Clone() }) }
+
+    fn Control(self) bool { cells.Read(self.cell, fn(data effectDefData) bool { data.control }) }
+
+    fn SetControl(self, value bool) void { self.cell.Edit(fn(&data effectDefData) void capture(value) { data.control = value }) }
+
+    fn Temporal(self) bool { cells.Read(self.cell, fn(data effectDefData) bool { data.temporal }) }
+
+    fn SetTemporal(self, value bool) void { self.cell.Edit(fn(&data effectDefData) void capture(value) { data.temporal = value }) }
+
+    fn FromPlugin(self) bool { cells.Read(self.cell, fn(data effectDefData) bool { data.fromPlugin }) }
+
+    fn SetFromPlugin(self, value bool) void { self.cell.Edit(fn(&data effectDefData) void capture(value) { data.fromPlugin = value }) }
+}
+
+fn NoEffectDef() EffectDef { EffectDef { cell = cells.NullCell<effectDefData>() } }
+
+fn effectDefFields() effectDefData {
+
+    effectDefData {
+        id = ""
+        label = ""
+        category = ""
+        build = NoEffectBuild()
+        apply = NoEffectApply()
+        margin = NoEffectMargin()
+        control = false
+        temporal = false
+        fromPlugin = false
+    }
+}
+
+fn freshEffectDef() EffectDef {
+
+    EffectDef { cell = cells.NewCell(effectDefFields()) }
+}
+
+fn NewEffectDef(id String, label String, category String, build EffectBuild, apply EffectApply, margin EffectMargin) EffectDef {
+    const made = freshEffectDef()
+    made.SetIdValue(strings.Copy(id))
+    made.SetLabel(strings.Copy(label))
+    made.SetCategory(strings.Copy(category))
+    made.SetBuild(build.Clone())
+    made.SetApply(apply.Clone())
+    made.SetMargin(margin.Clone())
+    made
+}
+
+struct effectContextData {
+    renderer KeyframeRenderer
+    comp Composition
+    layer KeyframeLayer
+    compTime f64
+    buf LayerBuffer
+    settings RenderSettings
+    depth i32
+    effectIndex i32
+    adjustment bool
+}
+
+struct EffectContext implements cells.Handle<EffectContext> {
+    cell cells.Cell<effectContextData>
+
+    fn Clone(self) EffectContext { EffectContext { cell = self.cell.Clone() } }
+
+    fn Same(self, other EffectContext) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Renderer(self) KeyframeRenderer { cells.Read(self.cell, fn(data effectContextData) KeyframeRenderer { data.renderer.Clone() }) }
+
+    fn SetRenderer(self, value KeyframeRenderer) void { self.cell.Edit(fn(&data effectContextData) void capture(value) { data.renderer = value.Clone() }) }
+
+    fn Comp(self) Composition { cells.Read(self.cell, fn(data effectContextData) Composition { data.comp.Clone() }) }
+
+    fn SetComp(self, value Composition) void { self.cell.Edit(fn(&data effectContextData) void capture(value) { data.comp = value.Clone() }) }
+
+    fn Layer(self) KeyframeLayer { cells.Read(self.cell, fn(data effectContextData) KeyframeLayer { data.layer.Clone() }) }
+
+    fn SetLayer(self, value KeyframeLayer) void { self.cell.Edit(fn(&data effectContextData) void capture(value) { data.layer = value.Clone() }) }
+
+    fn CompTime(self) f64 { cells.Read(self.cell, fn(data effectContextData) f64 { data.compTime }) }
+
+    fn SetCompTime(self, value f64) void { self.cell.Edit(fn(&data effectContextData) void capture(value) { data.compTime = value }) }
+
+    fn Buf(self) LayerBuffer { cells.Read(self.cell, fn(data effectContextData) LayerBuffer { data.buf.Clone() }) }
+
+    fn SetBuf(self, value LayerBuffer) void { self.cell.Edit(fn(&data effectContextData) void capture(value) { data.buf = value.Clone() }) }
+
+    fn Settings(self) RenderSettings { cells.Read(self.cell, fn(data effectContextData) RenderSettings { data.settings.Clone() }) }
+
+    fn SetSettings(self, value RenderSettings) void { self.cell.Edit(fn(&data effectContextData) void capture(value) { data.settings = value.Clone() }) }
+
+    fn Depth(self) i32 { cells.Read(self.cell, fn(data effectContextData) i32 { data.depth }) }
+
+    fn SetDepth(self, value i32) void { self.cell.Edit(fn(&data effectContextData) void capture(value) { data.depth = value }) }
+
+    fn EffectIndex(self) i32 { cells.Read(self.cell, fn(data effectContextData) i32 { data.effectIndex }) }
+
+    fn SetEffectIndex(self, value i32) void { self.cell.Edit(fn(&data effectContextData) void capture(value) { data.effectIndex = value }) }
+
+    fn Adjustment(self) bool { cells.Read(self.cell, fn(data effectContextData) bool { data.adjustment }) }
+
+    fn SetAdjustment(self, value bool) void { self.cell.Edit(fn(&data effectContextData) void capture(value) { data.adjustment = value }) }
+
+    fn LayerTime(self) f64 {
+        return self.Layer().LayerTime(self.CompTime())
+    }
+
+    fn Px(self, units f64) f64 {
+        return units * self.Buf().Scale()
+    }
+
+    fn ToPixel(self, p samples.Doubles, &x f64, &y f64) void {
+        self.Buf().ToPixel(p.At(0), p.At(1), &x, &y)
+    }
+
+    fn UpstreamAt(self, compT f64) LayerBuffer {
+        return self.Renderer().LayerBufferUntil(self.Layer(), compT, self.Settings(), self.Depth(), self.EffectIndex(), self.Buf().Scale(), false)
+    }
+
+    fn OtherLayerInBuffer(self, other KeyframeLayer, effectsAndMasks bool) rasters.FloatImage {
+        if other.IsNull() return rasters.NoFloatImage()
+        const compImg = self.Renderer().LayerCompImage(other, self.CompTime(), self.Settings(), self.Depth() + 1, !effectsAndMasks, NoCameraInfo(), cells.NullList<LightInfo>())
+        if compImg.IsNull() return rasters.NewFloatImage(self.Buf().Img().Width(), self.Buf().Img().Height())
+        const outImg = rasters.NewFloatImage(self.Buf().Img().Width(), self.Buf().Img().Height())
+        const world = self.Layer().WorldMatrix(self.CompTime(), 0)
+        const canvas = self.Renderer().CanvasMatrix(self.Settings())
+        const m = canvas.Multiply(world).Multiply(self.Buf().PixelToLayer())
+        const outImg2 = outImg.Clone()
+        const m2 = m.Clone()
+        const compImg2 = compImg.Clone()
+        rasters.Range(outImg.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($outImg2, $m2, $compImg2) {
+            for y in range(s, e, 1) {
+                var x = 0
+                while x < outImg2.Width() {
+                    const c = m2.TransformPoint(NewVec3(f64.From(x) + 0.5, f64.From(y) + 0.5, 0.0))
+                    var r = 0.0
+                    var g = 0.0
+                    var b = 0.0
+                    var a = 0.0
+                    SamplePremul(compImg2.Img(), c.X - f64.From(compImg2.X()), c.Y - f64.From(compImg2.Y()), &r, &g, &b, &a)
+                    const o = outImg2.Offset(x, y)
+                    outImg2.Data().Set(values.IntOfU64(o), r)
+                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                    x += 1
+                }
+            }
+        }), 8)
+        return outImg
+    }
+
+    fn LayerParam(self, fx PropGroup, key String) KeyframeLayer {
+        const p = fx.Prop(key)
+        if p.IsNull() return NoKeyframeLayer()
+        const idx = values.IntOfF64(numeric.Round(p.ScalarAt(self.LayerTime())))
+        if idx < 0 || idx >= self.Comp().Layers().Size() return NoKeyframeLayer()
+        const l = self.Comp().Layers().At(idx)
+        return NoKeyframeLayer() if l.Same(self.Layer()) else l.Clone()
+    }
+}
+
+fn NoEffectContext() EffectContext { EffectContext { cell = cells.NullCell<effectContextData>() } }
+
+fn effectContextFields() effectContextData {
+
+    effectContextData {
+        renderer = NoKeyframeRenderer()
+        comp = NoComposition()
+        layer = NoKeyframeLayer()
+        compTime = 0.0
+        buf = NoLayerBuffer()
+        settings = NoRenderSettings()
+        depth = 0
+        effectIndex = 0
+        adjustment = false
+    }
+}
+
+fn freshEffectContext() EffectContext {
+
+    EffectContext { cell = cells.NewCell(effectContextFields()) }
+}
+
+fn NewEffectContext() EffectContext {
+    const made = freshEffectContext()
+    made
+}
+
+struct effectRegistryData {
+    made bool
+}
+
+struct EffectRegistry implements cells.Handle<EffectRegistry> {
+    cell cells.Cell<effectRegistryData>
+
+    fn Clone(self) EffectRegistry { EffectRegistry { cell = self.cell.Clone() } }
+
+    fn Same(self, other EffectRegistry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoEffectRegistry() EffectRegistry { EffectRegistry { cell = cells.NullCell<effectRegistryData>() } }
+
+fn effectRegistryFields() effectRegistryData {
+
+    effectRegistryData {
+        made = true
+    }
+}
+
+fn freshEffectRegistry() EffectRegistry {
+
+    EffectRegistry { cell = cells.NewCell(effectRegistryFields()) }
+}
+
+fn NewEffectRegistry() EffectRegistry {
+    const made = freshEffectRegistry()
+    made
+}
+
+@threadlocal
+var effectRegistryDefsKept cells.List<EffectDef> = cells.NullList<EffectDef>()
+
+fn EffectRegistryDefs() cells.List<EffectDef> { effectRegistryDefsKept.With(fn(value cells.List<EffectDef>) cells.List<EffectDef> { value.Clone() }) }
+
+fn SetEffectRegistryDefs(fresh cells.List<EffectDef>) void {
+    effectRegistryDefsKept.Edit(fn(&value cells.List<EffectDef>) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var effectRegistryByIdKept cells.Map<String, EffectDef> = cells.NullMap<String, EffectDef>()
+
+fn EffectRegistryById() cells.Map<String, EffectDef> { effectRegistryByIdKept.With(fn(value cells.Map<String, EffectDef>) cells.Map<String, EffectDef> { value.Clone() }) }
+
+fn SetEffectRegistryById(fresh cells.Map<String, EffectDef>) void {
+    effectRegistryByIdKept.Edit(fn(&value cells.Map<String, EffectDef>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn EffectRegistryEnsure() void {
+    if !EffectRegistryDefs().IsNull() return
+    SetEffectRegistryDefs(cells.Handles<EffectDef>())
+    SetEffectRegistryById(cells.TextMap<EffectDef>(fn(value EffectDef) EffectDef { value.Clone() }))
+    EffectsBasicRegister()
+    EffectsColorRegister()
+    EffectsDistortRegister()
+    EffectsGenerateRegister()
+    EffectsKeyingRegister()
+    EffectsTimeRegister()
+    EffectsControlsRegister()
+    EffectsAdvancedRegister()
+    StabilizerRegister()
+}
+
+fn EffectRegistryAdd(def EffectDef) void {
+    if EffectRegistryDefs().IsNull() {
+        SetEffectRegistryDefs(cells.Handles<EffectDef>())
+        SetEffectRegistryById(cells.TextMap<EffectDef>(fn(value EffectDef) EffectDef { value.Clone() }))
+    }
+    if EffectRegistryById().Has(def.IdValue()) {
+        discard EffectRegistryDefs().Remove(values.ValueOr<EffectDef>(EffectRegistryById().Get(def.IdValue()), NoEffectDef()))
+    }
+    EffectRegistryDefs().Add(def.Clone())
+    EffectRegistryById().Set(def.IdValue(), def.Clone())
+}
+
+fn EffectRegistryGet(id String) EffectDef {
+    EffectRegistryEnsure()
+    return values.ValueOr<EffectDef>(EffectRegistryById().Get(id), NoEffectDef()) if EffectRegistryById().Has(id) else NoEffectDef()
+}
+
+fn EffectRegistryAll() cells.List<EffectDef> {
+    EffectRegistryEnsure()
+    return EffectRegistryDefs()
+}
+
+fn EffectRegistryCategories() cells.List<String> {
+    EffectRegistryEnsure()
+    const r = cells.Texts()
+    for d in EffectRegistryDefs().Items() {
+        if !r.Contains(d.Category()) {
+            r.Add(d.Category())
+        }
+    }
+    return r
+}
+
+fn EffectRegistryCreate(id String) PropGroup {
+    const d = EffectRegistryGet(id)
+    if d.IsNull() return NoPropGroup()
+    const g = NewPropGroup("effect." + id, id, d.Label())
+    d.Build().Call(g)
+    return g
+}
+
+fn EffectRegistryAddToLayer(l KeyframeLayer, id String) PropGroup {
+    const g = EffectRegistryCreate(id)
+    if g.IsNull() return NoPropGroup()
+    var fx = l.Effects()
+    if fx.IsNull() {
+        fx = NewPropGroup("effects", "effects", i18n.Tr("Effects"))
+        discard l.Root().AddGroup(fx)
+    }
+    g.base.SetKey(fx.UniqueKey(id))
+    var n = 1
+    for c in fx.Children().Items() {
+        if c.AsPropGroup().Type() == g.Type() {
+            n += 1
+        }
+    }
+    if n > 1 {
+        g.base.SetName(g.base.Name() + " " + format.I32(n))
+    }
+    discard fx.AddGroup(g)
+    l.MarkChanged()
+    return g
+}
+
+fn EffectRegistryIdOf(fx PropGroup) String {
+    return cells.Substring(fx.Type(), 7, -1) if strings.StartsWith(fx.Type(), "effect.") else fx.Type()
+}
+
+struct pixelFuncData {
+    run fn(&f64, &f64, &f64, &f64) void
+}
+
+struct PixelFunc implements cells.Handle<PixelFunc> {
+    cell cells.Cell<pixelFuncData>
+
+    fn Clone(self) PixelFunc { PixelFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other PixelFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, &r f64, &g f64, &b f64, &a f64) void { self.cell.With(fn(data pixelFuncData) void capture(&r, &g, &b, &a) { runPixelFunc(data.run, &r, &g, &b, &a) }) }
+}
+
+fn NoPixelFunc() PixelFunc { PixelFunc { cell = cells.NullCell<pixelFuncData>() } }
+
+fn NewPixelFunc($run fn(&f64, &f64, &f64, &f64) void) PixelFunc { PixelFunc { cell = cells.NewCell<pixelFuncData>(pixelFuncData { run = run }) } }
+
+fn runPixelFunc(call fn(&f64, &f64, &f64, &f64) void, &r f64, &g f64, &b f64, &a f64) void { call(&r, &g, &b, &a) }
+
+fn PerPixel(img rasters.FloatImage, f PixelFunc) void {
+    const img2 = img.Clone()
+    const f2 = f.Clone()
+    rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, $f2) {
+        var i = values.MulU64(values.UlongOfI32(s), values.UlongOfI32(img2.Width()))
+        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2.Width())) {
+            var a = img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+            if a <= 0.0 {
+                i = values.AddU64(i, 1)
+                continue
+            }
+            var r = values.Single(img2.Data().At(values.IntOfU64(values.MulU64(i, 4))) / a)
+            var g = values.Single(img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) / a)
+            var b = values.Single(img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) / a)
+            f2.Call(&r, &g, &b, &a)
+            img2.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r * a))
+            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g * a))
+            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b * a))
+            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), a)
+            i = values.AddU64(i, 1)
+        }
+    }), 8)
+}
+
+fn MixOriginal(img rasters.FloatImage, orig rasters.FloatImage, amount f64) void {
+    if amount >= 0.9999 return
+    const k = values.Single(numeric.Clamp(amount, 0.0, 1.0))
+    const n = values.MulU64(img.PixelCount(), 4)
+    var i u64 = 0
+    while i < n {
+        img.Data().Set(values.IntOfU64(i), values.Single(orig.Data().At(values.IntOfU64(i)) + values.Single(values.Single(img.Data().At(values.IntOfU64(i)) - orig.Data().At(values.IntOfU64(i))) * k)))
+        i = values.AddU64(i, 1)
+    }
+}
+
+fn RgbToHsl(r f64, g f64, b f64, &h f64, &s f64, &l f64) void {
+    const mx = values.Single(numeric.Max(r, numeric.Max(g, b)))
+    const mn = values.Single(numeric.Min(r, numeric.Min(g, b)))
+    l = values.Single(values.Single(mx + mn) / 2.0)
+    if values.Single(mx - mn) < 9.999999974752427e-07 {
+        s = 0.0
+        h = (s * 1.0)
+        return
+    }
+    const d = values.Single(mx - mn)
+    s = values.Single(d / values.Single(values.Single(2.0 - mx) - mn)) if l > 0.5 else values.Single(d / values.Single(mx + mn))
+    if mx == r {
+        h = values.Single(values.Single(values.Single(g - b) / d) + f64.From(6 if g < b else 0))
+    } else {
+        if mx == g {
+            h = values.Single(values.Single(values.Single(b - r) / d) + 2.0)
+        } else {
+            h = values.Single(values.Single(values.Single(r - g) / d) + 4.0)
+        }
+    }
+    h = values.Single(h / 6.0)
+}
+
+fn Hue2rgb(p f64, q f64, t f64) f64 {
+    var t2 = t
+    if t2 < 0.0 {
+        t2 = values.Single(t2 + 1.0)
+    }
+    if t2 > 1.0 {
+        t2 = values.Single(t2 - 1.0)
+    }
+    if t2 < values.Single(1.0 / 6.0) return values.Single(p + values.Single(values.Single(values.Single(q - p) * 6.0) * t2))
+    if t2 < 0.5 return q
+    if t2 < values.Single(2.0 / 3.0) return values.Single(p + values.Single(values.Single(values.Single(q - p) * values.Single(values.Single(2.0 / 3.0) - t2)) * 6.0))
+    return p
+}
+
+fn HslToRgb(h f64, s f64, l f64, &r f64, &g f64, &b f64) void {
+    if s <= 0.0 {
+        b = l
+        g = (b * 1.0)
+        r = (g * 1.0)
+        return
+    }
+    const q = values.Single(l * values.Single(1.0 + s)) if l < 0.5 else values.Single(values.Single(l + s) - values.Single(l * s))
+    const p = values.Single(values.Single(2.0 * l) - q)
+    r = Hue2rgb(p, q, values.Single(h + values.Single(1.0 / 3.0)))
+    g = Hue2rgb(p, q, h)
+    b = Hue2rgb(p, q, values.Single(h - values.Single(1.0 / 3.0)))
+}
+
+fn PointInPixels(ctx EffectContext, fx PropGroup, key String) samples.Doubles {
+    const v = fx.Vec(key, ctx.LayerTime())
+    var x = 0.0
+    var y = 0.0
+    ctx.Buf().ToPixel(v.At(0), v.At(1), &x, &y)
+    return samples.DoublesOf([x, y])
+}

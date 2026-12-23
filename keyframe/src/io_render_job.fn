@@ -1,0 +1,215 @@
+package keyframe
+
+import sit.gio as gio
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.samples
+import sinty.streams
+import sinty.values
+import std.text as strings
+
+struct renderProgressData {
+    run fn(f64, i32) void
+}
+
+struct RenderProgress implements cells.Handle<RenderProgress> {
+    cell cells.Cell<renderProgressData>
+
+    fn Clone(self) RenderProgress { RenderProgress { cell = self.cell.Clone() } }
+
+    fn Same(self, other RenderProgress) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, fraction f64, frame i32) void { self.cell.With(fn(data renderProgressData) void capture(fraction, frame) { runRenderProgress(data.run, fraction, frame) }) }
+}
+
+fn NoRenderProgress() RenderProgress { RenderProgress { cell = cells.NullCell<renderProgressData>() } }
+
+fn NewRenderProgress($run fn(f64, i32) void) RenderProgress { RenderProgress { cell = cells.NewCell<renderProgressData>(renderProgressData { run = run }) } }
+
+fn runRenderProgress(call fn(f64, i32) void, fraction f64, frame i32) void { call(fraction, frame) }
+
+fn TimeSpan(comp Composition, item RenderItem, &start f64, &end f64) void {
+    if item.End() > item.Start() {
+        start = numeric.Clamp(item.Start(), 0.0, comp.Duration())
+        end = numeric.Clamp(item.End(), start, comp.Duration())
+    } else {
+        start = numeric.Clamp(comp.WorkStart(), 0.0, comp.Duration())
+        end = comp.WorkAreaEnd()
+    }
+    if end <= start {
+        start = 0.0
+        end = comp.Duration()
+    }
+}
+
+fn RenderJobsRun(p Project, item RenderItem, cancel streams.Cancellable, progress RenderProgress) Result<cells.List<String>, values.Fault> {
+    const comp = p.CompById(item.CompId())
+    if comp.IsNull() {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The render item's composition was deleted")))
+    }
+    if item.Outputs().Size() == 0 {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The render item has no output module")))
+    }
+    var start = 0.0
+    var end = 0.0
+    TimeSpan(comp, item, &start, &end)
+    item.SetStatus(RenderStatus.Rendering)
+    item.SetError("")
+    item.SetProgress(0.0)
+    var failure Option<values.Fault> = .None
+    while true {
+        const item2 = item.Clone()
+        const progress2 = progress.Clone()
+        const got = RenderJobsRender(p, comp, item.Outputs(), start, end, item.Resolution(), item.MotionBlur(), cancel, NewRenderProgress(fn(f f64, n i32) void capture($item2, $progress2) {
+            item2.SetProgress(f)
+            if !progress2.IsNull() {
+                progress2.Call(f, n)
+            }
+        })) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const r = got.Clone()
+        item.SetStatus(RenderStatus.Done)
+        item.SetProgress(1.0)
+        return .Ok(r)
+    }
+    match failure {
+        Some(e): {
+            item.SetStatus(RenderStatus.Stopped if e.Matches("Singularity.Apps.Keyframe.EncodeError.CANCELLED") else RenderStatus.Failed)
+            item.SetError(strings.Copy(e.Message))
+            return .Err(e.Clone())
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn RenderJobsRender(p Project, comp Composition, outputs cells.List<OutputModule>, start f64, end f64, resolution i32, motionBlur bool, cancel streams.Cancellable, progress RenderProgress) Result<cells.List<String>, values.Fault> {
+    const renderer = NewKeyframeRenderer(p)
+    const settings = NewRenderSettings()
+    settings.SetDownsample(numeric.MaxInt(1, resolution))
+    settings.SetMotionBlur(motionBlur)
+    settings.SetUseCache(false)
+    settings.SetIncludeGuides(false)
+    const w = renderer.CanvasWidth(comp, settings)
+    const h = renderer.CanvasHeight(comp, settings)
+    const frames = numeric.MaxInt(1, values.IntOfF64(numeric.Round((end - start) * comp.Fps())))
+    const sinks = cells.Handles<FrameSink>()
+    var audio = NoAudioClip()
+    var needsAudio = false
+    for om in outputs.Items() {
+        const f = EncodersFind(om.Format())
+        if !f.IsNull() && (f.AudioOnly() || f.Video() && om.IncludeAudio()) {
+            needsAudio = true
+        }
+    }
+    if needsAudio && CompHasAudio(p, comp, 0) {
+        audio = AudioMixMix(p, renderer.Media(), comp, start, start + f64.From(frames) / comp.Fps(), 0)
+    }
+    var failure Option<values.Fault> = .None
+    while true {
+        for om2 in outputs.Items() {
+            const got = Create(om2) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const sink = got.Clone()
+            sink.SetAudio(audio.Clone())
+            if sink.IsAudioSink() && sink.Audio().IsNull() {
+                const silence = NewAudioClip()
+                silence.SetSamples(samples.NewSingles(values.IntOfF64(f64.From(frames) / comp.Fps() * f64.From(Rate())) * 2))
+                sink.SetAudio(silence.Clone())
+            }
+            const ow = om2.Width() if om2.Width() > 0 else w
+            const oh = om2.Height() if om2.Height() > 0 else h
+            const done = sink.Begin(ow, oh, comp.Fps()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            sinks.Add(sink.Clone())
+        }
+        if !failure.IsNone() break
+        var anyVideo = false
+        for s in sinks.Items() {
+            if !s.IsAudioSink() {
+                anyVideo = true
+            }
+        }
+        if anyVideo {
+            for i in range(0, frames, 1) {
+                if !cancel.IsNull() && cancel.IsCancelled() {
+                    failure = .Some(values.NewFault("Singularity.Apps.Keyframe.EncodeError.CANCELLED", i18n.Tr("Rendering was stopped")))
+                    break
+                }
+                const t = start + f64.From(i) / comp.Fps()
+                const img = renderer.Render(comp, t, settings)
+                for s2 in sinks.Items() {
+                    if s2.IsAudioSink() continue
+                    const om3 = s2.Module()
+                    var frame = Resize(img, om3.Width(), om3.Height())
+                    const target = om3.ColorSpace() if om3.ColorSpace() != "" else "linear-srgb"
+                    if p.WorkingSpace() != target && p.WorkingSpace() != "" {
+                        frame = ConvertSpace(frame, p.WorkingSpace(), target)
+                    }
+                    const done = s2.Write(frame, i) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    discard done
+                }
+                if !failure.IsNone() break
+                if !progress.IsNull() {
+                    progress.Call(f64.From(i + 1) / f64.From(frames) * 0.98, i)
+                }
+            }
+            if !failure.IsNone() break
+        }
+        const result = cells.Texts()
+        for s2 in sinks.Items() {
+            const done = s2.Finish() else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            if s2.Written().Size() > 0 {
+                result.Add(s2.Written().At(0) if strings.EndsWith(s2.Module().Format(), "-sequence") else s2.Path())
+            }
+        }
+        if !failure.IsNone() break
+        renderer.Media().Close()
+        if !progress.IsNull() {
+            progress.Call(1.0, frames)
+        }
+        return .Ok(result)
+    }
+    match failure {
+        Some(e): {
+            for s in sinks.Items() {
+                s.Abort()
+            }
+            renderer.Media().Close()
+            return .Err(e.Clone())
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn HelperArgv(projectPath String, itemId String) cells.List<String> {
+    const selfDir = values.EnvironmentText("SINGULARITY_KEYFRAME_RENDER")
+    const exe = cells.CopyOption(selfDir) if !selfDir.IsNone() && !cells.IsText(selfDir, "") else .Some(cells.Or(gio.FindProgramInPath("singularity-keyframe-render"), "singularity-keyframe-render"))
+    return cells.TextsOf([cells.OrEmpty(exe), "--project", strings.Copy(projectPath), "--item", strings.Copy(itemId)])
+}
+
+fn ParseLine(line String, &kind String, &valueValue String) void {
+    const sp = cells.IndexOf(line, " ", 0)
+    kind = cells.Substring(line, 0, sp) if sp > 0 else strings.Copy(line)
+    valueValue = cells.Substring(line, sp + 1, -1) if sp > 0 else ""
+}

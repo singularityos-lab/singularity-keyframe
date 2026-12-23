@@ -1,0 +1,530 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.text as strings
+
+@threadlocal
+var outdirKept String = ""
+
+fn Outdir() String { outdirKept.With(fn(value String) String { strings.Copy(value) }) }
+
+fn SetOutdir(fresh String) void {
+    outdirKept.Edit(fn(&value String) void capture(fresh) { value = strings.Copy(fresh) })
+}
+
+fn Save(img rasters.FloatImage, name String) void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = SavePng(img, values.JoinPath([Outdir(), name + ".png"]), 8, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "save " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn Px(img rasters.FloatImage, x i32, y i32, &r f64, &g f64, &b f64, &a f64) void {
+    img.GetPixel(x, y, &r, &g, &b, &a)
+}
+
+fn TestSolidAndTransform() void {
+    const p = NewProject()
+    const comp = NewComposition("Main", 200, 100, 30.0, 2.0)
+    p.AddItem(comp.base)
+    const s = Solid(comp, "Red", samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 50, 50)
+    s.Transform().Prop("position").SetValue(samples.DoublesOf([100.0, 50.0, 0.0]))
+    comp.AddLayer(s, 0)
+    const r = NewKeyframeRenderer(p)
+    var img = r.Render(comp, 0.0, NewRenderSettings())
+    var cr = 0.0
+    var cg = 0.0
+    var cb = 0.0
+    var ca = 0.0
+    Px(img, 100, 50, &cr, &cg, &cb, &ca)
+    Check(Near(cr, 1.0, 1e-3) && Near(ca, 1.0, 1e-3), "solid centre red")
+    Px(img, 10, 10, &cr, &cg, &cb, &ca)
+    Check(Near(ca, 0.0, 1e-3), "outside transparent")
+    s.Transform().Prop("rotation").ApplyValue(samples.DoublesOf([45.0]))
+    img = r.Render(comp, 0.0, NewRenderSettings())
+    Px(img, 100, 50 - 33, &cr, &cg, &cb, &ca)
+    Check(ca > 0.9, "rotated solid reaches diagonal")
+    s.Transform().Prop("opacity").ApplyValue(samples.DoublesOf([50.0]))
+    img = r.Render(comp, 0.0, NewRenderSettings())
+    Px(img, 100, 50, &cr, &cg, &cb, &ca)
+    Check(Near(ca, 0.5, 0.01), "opacity halves alpha")
+    const half = NewRenderSettings()
+    half.SetDownsample(2)
+    img = r.Render(comp, 0.0, half)
+    Check(img.Width() == 100 && img.Height() == 50, "half resolution preview size")
+    const roi = NewRenderSettings()
+    roi.SetRoi(true)
+    roi.SetRoiX(80.0)
+    roi.SetRoiY(30.0)
+    roi.SetRoiW(40.0)
+    roi.SetRoiH(40.0)
+    img = r.Render(comp, 0.0, roi)
+    Check(img.Width() == 40 && img.Height() == 40, "roi size")
+    Px(img, 20, 20, &cr, &cg, &cb, &ca)
+    Check(Near(cr, ca, 1e-3) && ca > 0.4, "roi samples centre")
+}
+
+fn BuildDemo(p Project) Composition {
+    const comp = NewComposition("Demo", 480, 270, 30.0, 3.0)
+    comp.SetBackground(samples.DoublesOf([0.05, 0.05, 0.08, 1.0]))
+    p.AddItem(comp.base)
+    const bg = Solid(comp, "Background", samples.DoublesOf([0.08, 0.1, 0.2, 1.0]), 0, 0)
+    bg.SetBlend(rasters.BlendMode.Normal)
+    const ramp = EffectRegistryAddToLayer(bg, "gradient-ramp")
+    ramp.Prop("start").SetValue(samples.DoublesOf([0.0, 0.0, 0.0]))
+    ramp.Prop("end").SetValue(samples.DoublesOf([480.0, 270.0, 0.0]))
+    ramp.Prop("start-color").SetValue(samples.DoublesOf([0.02, 0.03, 0.1, 1.0]))
+    ramp.Prop("end-color").SetValue(samples.DoublesOf([0.25, 0.05, 0.2, 1.0]))
+    comp.AddLayer(bg, comp.Layers().Size())
+    const shape = ShapeLayer(comp, "Stars")
+    const grp = ShapeGroup("Star")
+    const c = grp.Group("contents")
+    discard c.AddGroup(Star(false, 5, 40.0, 18.0))
+    const fill = Fill(samples.DoublesOf([1.0, 0.55, 0.1, 1.0]))
+    discard c.AddGroup(fill)
+    const stroke = Stroke(samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 3.0)
+    discard c.AddGroup(stroke)
+    discard shape.Contents().AddGroup(grp)
+    const rep = Repeater(4)
+    rep.Group("transform").Prop("position").SetValue(samples.DoublesOf([100.0, 0.0]))
+    rep.Group("transform").Prop("rotation").SetValue(samples.DoublesOf([20.0]))
+    rep.Group("transform").Prop("end-opacity").SetValue(samples.DoublesOf([30.0]))
+    discard shape.Contents().AddGroup(rep)
+    shape.Transform().Prop("position").SetValue(samples.DoublesOf([90.0, 135.0, 0.0]))
+    discard shape.Transform().Prop("rotation").SetKey(0.0, samples.DoublesOf([0.0]))
+    discard shape.Transform().Prop("rotation").SetKey(3.0, samples.DoublesOf([180.0]))
+    shape.SetMotionBlur(true)
+    comp.AddLayer(shape, 0)
+    const line = ShapeLayer(comp, "Line")
+    const lg = ShapeGroup("Wave")
+    const path = NewBezPath()
+    path.SetClosed(false)
+    path.Add(-200.0, 0.0, 0.0, 0.0, 60.0, -80.0)
+    path.Add(0.0, 0.0, -60.0, 80.0, 60.0, -80.0)
+    path.Add(200.0, 0.0, -60.0, 80.0, 0.0, 0.0)
+    discard lg.Group("contents").AddGroup(PathShape(path))
+    const ls = Stroke(samples.DoublesOf([0.3, 0.9, 1.0, 1.0]), 6.0)
+    ls.Attrs().Set("cap", "round")
+    discard lg.Group("contents").AddGroup(ls)
+    const trim = FactoryTrim()
+    discard trim.Prop("end").SetKey(0.0, samples.DoublesOf([0.0]))
+    discard trim.Prop("end").SetKey(2.0, samples.DoublesOf([100.0]))
+    discard lg.Group("contents").AddGroup(trim)
+    discard line.Contents().AddGroup(lg)
+    line.Transform().Prop("position").SetValue(samples.DoublesOf([240.0, 220.0, 0.0]))
+    comp.AddLayer(line, 0)
+    const text = TextLayer(comp, "Keyframe")
+    const doc = text.TextGroup().Prop("source-text").Text()
+    doc.SetSize(48.0)
+    doc.SetWeight(700)
+    doc.SetFill(samples.DoublesOf([1.0, 1.0, 1.0, 1.0]))
+    text.Transform().Prop("position").SetValue(samples.DoublesOf([240.0, 70.0, 0.0]))
+    const an = TextAnimator("Animator 1")
+    discard an.Group("selectors").AddGroup(RangeSelector())
+    const op = AnimatorProperty("opacity")
+    op.SetValue(samples.DoublesOf([0.0]))
+    discard an.Group("properties").AddProp(op)
+    const ap = AnimatorProperty("position")
+    ap.SetValue(samples.DoublesOf([0.0, 40.0]))
+    discard an.Group("properties").AddProp(ap)
+    const sel = an.Group("selectors").Child("range-selector").AsPropGroup()
+    discard sel.Prop("start").SetKey(0.0, samples.DoublesOf([0.0]))
+    discard sel.Prop("start").SetKey(1.5, samples.DoublesOf([100.0]))
+    discard text.TextGroup().Group("animators").AddGroup(an)
+    const glow = EffectRegistryAddToLayer(text, "drop-shadow")
+    glow.Prop("distance").SetValue(samples.DoublesOf([4.0]))
+    glow.Prop("softness").SetValue(samples.DoublesOf([6.0]))
+    comp.AddLayer(text, 0)
+    return comp
+}
+
+fn TestDemo() void {
+    const p = NewProject()
+    const comp = BuildDemo(p)
+    const r = NewKeyframeRenderer(p)
+    const s = NewRenderSettings()
+    s.SetUseCache(false)
+    const f0 = r.Render(comp, 0.0, s)
+    const f1 = r.Render(comp, 1.0, s)
+    const f2 = r.Render(comp, 2.0, s)
+    Save(f0, "demo-0")
+    Save(f1, "demo-1")
+    Save(f2, "demo-2")
+    var cr = 0.0
+    var cg = 0.0
+    var cb = 0.0
+    var ca = 0.0
+    Px(f2, 90, 135, &cr, &cg, &cb, &ca)
+    Check(cr > 0.5 && ca > 0.99, "star rendered at its position")
+    Px(f0, 240, 60, &cr, &cg, &cb, &ca)
+    const before = cr
+    Px(f2, 240, 60, &cr, &cg, &cb, &ca)
+    Check(cr >= before, "text animates in")
+    var diff = 0.0
+    var i u64 = 0
+    while i < values.UlongOfI32(f0.Data().Size()) {
+        diff += numeric.Abs(values.Single(f0.Data().At(values.IntOfU64(i)) - f2.Data().At(values.IntOfU64(i))))
+        i = values.AddU64(i, 1)
+    }
+    Check(diff > 100.0, "frames differ over time")
+}
+
+fn TestMasksAndMattes() void {
+    const p = NewProject()
+    const comp = NewComposition("M", 100, 100, 30.0, 1.0)
+    p.AddItem(comp.base)
+    const s = Solid(comp, "White", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 0, 0)
+    const mask = Mask(BezPathRect(25.0, 25.0, 50.0, 50.0), "add")
+    discard s.Masks().AddGroup(mask)
+    comp.AddLayer(s, 0)
+    const r = NewKeyframeRenderer(p)
+    const rs = NewRenderSettings()
+    rs.SetUseCache(false)
+    var img = r.Render(comp, 0.0, rs)
+    var cr = 0.0
+    var cg = 0.0
+    var cb = 0.0
+    var ca = 0.0
+    Px(img, 50, 50, &cr, &cg, &cb, &ca)
+    Check(Near(ca, 1.0, 1e-3), "inside mask")
+    Px(img, 10, 10, &cr, &cg, &cb, &ca)
+    Check(Near(ca, 0.0, 1e-3), "outside mask")
+    mask.Attrs().Set("inverted", "true")
+    img = r.Render(comp, 0.0, rs)
+    Px(img, 10, 10, &cr, &cg, &cb, &ca)
+    Check(Near(ca, 1.0, 1e-3), "inverted mask")
+    mask.Attrs().Set("inverted", "false")
+    mask.Prop("feather").SetValue(samples.DoublesOf([20.0, 20.0]))
+    img = r.Render(comp, 0.0, rs)
+    Px(img, 25, 50, &cr, &cg, &cb, &ca)
+    Check(ca > 0.3 && ca < 0.7, "feathered edge is soft")
+    mask.Prop("feather").SetValue(samples.DoublesOf([0.0, 0.0]))
+    mask.Prop("expansion").SetValue(samples.DoublesOf([10.0]))
+    img = r.Render(comp, 0.0, rs)
+    Px(img, 20, 50, &cr, &cg, &cb, &ca)
+    Check(ca > 0.9, "expansion grows the mask")
+    mask.Prop("expansion").SetValue(samples.DoublesOf([0.0]))
+    const sub = Mask(BezPathRect(40.0, 40.0, 20.0, 20.0), "subtract")
+    discard s.Masks().AddGroup(sub)
+    img = r.Render(comp, 0.0, rs)
+    Px(img, 50, 50, &cr, &cg, &cb, &ca)
+    Check(Near(ca, 0.0, 1e-3), "subtract mask")
+    s.Masks().Remove(sub.base)
+    const vf = Mask(BezPathRect(20.0, 20.0, 60.0, 60.0), "add")
+    vf.Prop("feather").SetValue(samples.DoublesOf([10.0, 10.0]))
+    vf.Prop("variable-feather").SetValue(samples.DoublesOf([1.0]))
+    const vp = vf.Prop("path").Path()
+    var changed = vp.V().At(0)
+    changed.Feather = 0.0
+    vp.V().Set(0, changed)
+    var changed2 = vp.V().At(1)
+    changed2.Feather = 0.0
+    vp.V().Set(1, changed2)
+    var changed3 = vp.V().At(2)
+    changed3.Feather = 3.0
+    vp.V().Set(2, changed3)
+    var changed4 = vp.V().At(3)
+    changed4.Feather = 3.0
+    vp.V().Set(3, changed4)
+    s.Masks().Children().Clear()
+    discard s.Masks().AddGroup(vf)
+    img = r.Render(comp, 0.0, rs)
+    var topA = 0.0
+    var bottomA = 0.0
+    Px(img, 50, 21, &cr, &cg, &cb, &topA)
+    Px(img, 50, 79, &cr, &cg, &cb, &bottomA)
+    Check(topA > bottomA + 0.1, "variable feather softer where vertices request it")
+    Save(img, "variable-feather")
+    const comp2 = NewComposition("Matte", 100, 100, 30.0, 1.0)
+    p.AddItem(comp2.base)
+    const fillr = Solid(comp2, "Fill", samples.DoublesOf([0.0, 1.0, 0.0, 1.0]), 0, 0)
+    const matte = ShapeLayer(comp2, "Matte")
+    const g = ShapeGroup("C")
+    discard g.Group("contents").AddGroup(Ellipse(40.0, 40.0))
+    discard g.Group("contents").AddGroup(Fill(samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+    discard matte.Contents().AddGroup(g)
+    matte.Transform().Prop("position").SetValue(samples.DoublesOf([50.0, 50.0, 0.0]))
+    comp2.AddLayer(fillr, 0)
+    comp2.AddLayer(matte, 0)
+    fillr.SetMatteMode(MatteMode.Alpha)
+    img = r.Render(comp2, 0.0, rs)
+    Px(img, 50, 50, &cr, &cg, &cb, &ca)
+    Check(Near(cg, 1.0, 0.01) && Near(ca, 1.0, 1e-3), "alpha matte keeps centre")
+    Px(img, 5, 5, &cr, &cg, &cb, &ca)
+    Check(Near(ca, 0.0, 1e-3), "alpha matte cuts outside and hides matte")
+    fillr.SetMatteMode(MatteMode.LumaInverted)
+    img = r.Render(comp2, 0.0, rs)
+    Px(img, 50, 50, &cr, &cg, &cb, &ca)
+    if ca >= 0.05 {
+        values.PrintError("luma inv " + values.Fixed(cr, 6) + " " + values.Fixed(cg, 6) + " " + values.Fixed(cb, 6) + " " + values.Fixed(ca, 6) + "\n")
+    }
+    Check(ca < 0.05, "inverted luma matte")
+}
+
+fn TestPrecompAdjustmentBlend() void {
+    const p = NewProject()
+    const inner = NewComposition("Inner", 50, 50, 30.0, 2.0)
+    p.AddItem(inner.base)
+    const blue = Solid(inner, "Blue", samples.DoublesOf([0.0, 0.0, 1.0, 1.0]), 20, 20)
+    discard blue.Transform().Prop("position").SetKey(0.0, samples.DoublesOf([10.0, 25.0, 0.0]))
+    discard blue.Transform().Prop("position").SetKey(1.0, samples.DoublesOf([40.0, 25.0, 0.0]))
+    inner.AddLayer(blue, 0)
+    const outer = NewComposition("Outer", 100, 100, 30.0, 2.0)
+    p.AddItem(outer.base)
+    const pre = PrecompLayer(outer, inner)
+    pre.Transform().Prop("position").SetValue(samples.DoublesOf([50.0, 50.0, 0.0]))
+    pre.SetStartTime(0.5)
+    outer.AddLayer(pre, 0)
+    const r = NewKeyframeRenderer(p)
+    var img = r.Render(outer, 0.5, NewRenderSettings())
+    var cr = 0.0
+    var cg = 0.0
+    var cb = 0.0
+    var ca = 0.0
+    Px(img, 35, 50, &cr, &cg, &cb, &ca)
+    Check(Near(cb, 1.0, 1e-3) && Near(ca, 1.0, 1e-3), "precomp time offset shows first frame")
+    Check(r.Cache().Contains(inner.base.IdValue(), 0, "1|1|0"), "nested comp cached per frame")
+    discard blue.Transform().Prop("position").SetKey(0.0, samples.DoublesOf([12.0, 25.0, 0.0]))
+    Check(!r.Cache().Contains(outer.base.IdValue(), 15, "1|1|0"), "parent cache invalidated by nested change")
+    const adj = Adjustment(outer)
+    discard EffectRegistryAddToLayer(adj, "invert")
+    outer.AddLayer(adj, 0)
+    img = r.Render(outer, 0.5, NewRenderSettings())
+    Px(img, 37, 50, &cr, &cg, &cb, &ca)
+    Check(cr > 0.9 && cg > 0.9 && cb < 0.1, "adjustment layer inverts below")
+    outer.RemoveLayer(adj)
+    const top = Solid(outer, "Grey", samples.DoublesOf([0.5, 0.5, 0.5, 1.0]), 0, 0)
+    top.SetBlend(rasters.BlendMode.Multiply)
+    outer.AddLayer(top, 0)
+    img = r.Render(outer, 0.5, NewRenderSettings())
+    Px(img, 37, 50, &cr, &cg, &cb, &ca)
+    Check(cb < 0.9 && cb > 0.1, "multiply blend darkens")
+}
+
+fn Test3dAndMotionBlur() void {
+    const p = NewProject()
+    const comp = NewComposition("3D", 320, 180, 30.0, 2.0)
+    p.AddItem(comp.base)
+    const floor = Solid(comp, "Card", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 200, 200)
+    floor.SetThreeD(true)
+    floor.Transform().Prop("rotation-y").SetValue(samples.DoublesOf([60.0]))
+    comp.AddLayer(floor, 0)
+    const r = NewKeyframeRenderer(p)
+    const rs = NewRenderSettings()
+    rs.SetUseCache(false)
+    const flat = r.Render(comp, 0.0, rs)
+    var cr = 0.0
+    var cg = 0.0
+    var cb = 0.0
+    var ca = 0.0
+    Px(flat, 160, 90, &cr, &cg, &cb, &ca)
+    Check(ca > 0.99, "3d card visible")
+    Px(flat, 160 - 95, 90, &cr, &cg, &cb, &ca)
+    Check(ca < 0.01, "y rotation foreshortens the card")
+    const cam = Camera(comp, 35.0)
+    comp.AddLayer(cam, 0)
+    const light = Light(comp, LightType.Point)
+    comp.AddLayer(light, 0)
+    const lit = r.Render(comp, 0.0, rs)
+    Save(lit, "3d-lit")
+    Px(lit, 160, 90, &cr, &cg, &cb, &ca)
+    Check(cr < 0.99 && cr > 0.0, "point light shades the card")
+    const comp2 = NewComposition("Blur", 200, 50, 30.0, 1.0)
+    p.AddItem(comp2.base)
+    const box = Solid(comp2, "Box", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 20, 20)
+    discard box.Transform().Prop("position").SetKey(0.0, samples.DoublesOf([0.0, 25.0, 0.0]))
+    discard box.Transform().Prop("position").SetKey(0.1, samples.DoublesOf([300.0, 25.0, 0.0]))
+    box.SetMotionBlur(true)
+    comp2.AddLayer(box, 0)
+    const blurred = r.Render(comp2, 0.05, rs)
+    Save(blurred, "motion-blur")
+    Px(blurred, 168, 25, &cr, &cg, &cb, &ca)
+    Check(ca > 0.2 && ca < 0.9, "motion blur smears alpha")
+    box.SetMotionBlur(false)
+    const sharp = r.Render(comp2, 0.05, rs)
+    Px(sharp, 155, 25, &cr, &cg, &cb, &ca)
+    Check(ca > 0.99, "no blur when switch is off")
+}
+
+fn TestPathTextAndOrient() void {
+    const p = NewProject()
+    const comp = NewComposition("P", 400, 200, 30.0, 2.0)
+    p.AddItem(comp.base)
+    const t = TextLayer(comp, "ARC")
+    t.TextGroup().Prop("source-text").Text().SetSize(30.0)
+    t.TextGroup().Prop("source-text").Text().SetJustify(0)
+    t.Transform().Prop("position").SetValue(samples.DoublesOf([0.0, 0.0, 0.0]))
+    const arc = NewBezPath()
+    arc.SetClosed(false)
+    arc.Add(50.0, 150.0, 0.0, 0.0, 0.0, -120.0)
+    arc.Add(350.0, 150.0, 0.0, -120.0, 0.0, 0.0)
+    const m = Mask(arc, "add")
+    m.Attrs().Set("mode", "none")
+    discard t.Masks().AddGroup(m)
+    t.TextGroup().Group("path-options").Attrs().Set("mask", "mask")
+    comp.AddLayer(t, 0)
+    const r = NewKeyframeRenderer(p)
+    const rs = NewRenderSettings()
+    rs.SetUseCache(false)
+    const img = r.Render(comp, 0.0, rs)
+    Save(img, "path-text")
+    var sy = 0.0
+    var sw = 0.0
+    var sx = 0.0
+    var y = 0
+    while y < img.Height() {
+        var x = 0
+        while x < img.Width() {
+            var cr = 0.0
+            var cg = 0.0
+            var cb = 0.0
+            var ca = 0.0
+            img.GetPixel(x, y, &cr, &cg, &cb, &ca)
+            sy += values.Single(f64.From(y) * ca)
+            sx += values.Single(f64.From(x) * ca)
+            sw += ca
+            x += 1
+        }
+        y += 1
+    }
+    Check(sw > 50.0 && sy / sw < 140.0 && sx / sw < 120.0, "text follows the arc start instead of the layer origin")
+    const n = NullLayer(comp)
+    const pos = n.Transform().Prop("position")
+    discard pos.SetKey(0.0, samples.DoublesOf([0.0, 0.0, 0.0]))
+    discard pos.SetKey(1.0, samples.DoublesOf([100.0, 100.0, 0.0]))
+    for k in pos.Keys().Items() {
+        k.SetSpatialAuto(false)
+    }
+    n.SetAutoOrient(AutoOrient.AlongPath)
+    comp.AddLayer(n, 0)
+    const mtx = n.LocalMatrix(0.5)
+    const ang = numeric.Atan2(mtx.M().At(4), mtx.M().At(0)) * 180.0 / numeric.Pi()
+    Check(Near(ang, 45.0, 0.5), "auto-orient follows the motion path")
+}
+
+fn TestFootageWithAudio() void {
+    const path = values.JoinPath([TmpDir(), "av.webm"])
+    var failure Option<values.Fault> = .None
+    while true {
+        if !RunGraph("videotestsrc num-buffers=15 pattern=red ! video/x-raw,width=64,height=48,framerate=15/1 ! vp8enc ! queue ! webmmux name=m ! filesink location=" + path + " audiotestsrc num-buffers=20 ! vorbisenc ! queue ! m.") { failure = .Some(values.NewFault("GLib.SpawnError.FAILED", "the clip was not written")) }
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "gst-launch " + e.Message)
+            return
+        }
+        None: {}
+    }
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = MediaPoolProbe(path) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const f = got.Clone()
+        Check(f.HasAudio() && f.Width() == 64, "probe sees video and audio")
+        const p = NewProject()
+        const comp = NewComposition("AV", 64, 48, 15.0, 1.0)
+        p.AddItem(comp.base)
+        p.AddItem(f.base)
+        comp.AddLayer(FootageLayer(comp, f), 0)
+        const r = NewKeyframeRenderer(p)
+        const rs = NewRenderSettings()
+        rs.SetUseCache(false)
+        const img = r.Render(comp, 0.5, rs)
+        var cr = 0.0
+        var cg = 0.0
+        var cb = 0.0
+        var ca = 0.0
+        img.GetPixel(32, 24, &cr, &cg, &cb, &ca)
+        if !(cr > 0.8 && ca > 0.99) {
+            values.PrintError("decode " + values.Fixed(cr, 6) + " " + values.Fixed(ca, 6) + " " + r.Media().LastError() + "\n")
+        }
+        Check(cr > 0.8 && ca > 0.99, "video frame decoded from a file that also has audio")
+        const late = NewComposition("Late", 64, 48, 15.0, 2.0)
+        p.AddItem(late.base)
+        const ll = FootageLayer(late, f)
+        ll.SetStartTime(1.0)
+        ll.SetInPoint(1.0)
+        ll.SetOutPoint(2.0)
+        late.AddLayer(ll, 0)
+        for at in samples.DoublesOf([1.0, 1.0 + 1.0 / 15.0]).Items() {
+            const li = r.Render(late, at, rs)
+            li.GetPixel(32, 24, &cr, &cg, &cb, &ca)
+            Check(cr > 0.8 && ca > 0.99, "late footage visible at " + values.Fixed(at, 3) + " s (alpha " + values.Fixed(ca, 2) + ")")
+        }
+        r.Media().Close()
+        break
+    }
+    match failure2 {
+        Some(e): {
+            Check(false, "probe " + e.Message)
+        }
+        None: {}
+    }
+}
+
+test "render solid and transform" {
+    SetFailures(0)
+    SetOutdir(OutDir())
+    TestSolidAndTransform()
+    expect(Failures() == 0)
+}
+
+test "render demo" {
+    SetFailures(0)
+    SetOutdir(OutDir())
+    TestDemo()
+    expect(Failures() == 0)
+}
+
+test "render masks and mattes" {
+    SetFailures(0)
+    SetOutdir(OutDir())
+    TestMasksAndMattes()
+    expect(Failures() == 0)
+}
+
+test "render precomp adjustment blend" {
+    SetFailures(0)
+    SetOutdir(OutDir())
+    TestPrecompAdjustmentBlend()
+    expect(Failures() == 0)
+}
+
+test "render 3d and motion blur" {
+    SetFailures(0)
+    SetOutdir(OutDir())
+    Test3dAndMotionBlur()
+    expect(Failures() == 0)
+}
+
+test "render path text and orient" {
+    SetFailures(0)
+    SetOutdir(OutDir())
+    TestPathTextAndOrient()
+    expect(Failures() == 0)
+}
+
+test "render footage with audio" {
+    SetFailures(0)
+    SetOutdir(OutDir())
+    TestFootageWithAudio()
+    expect(Failures() == 0)
+}

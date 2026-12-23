@@ -1,0 +1,465 @@
+package keyframe
+
+import sinty
+import sinty.cells
+import sinty.numeric
+import sinty.samples
+import sinty.values
+import std.text as strings
+
+@threadlocal
+var interpKept Interpreter = NoInterpreter()
+
+fn ExprInterp() Interpreter { interpKept.With(fn(value Interpreter) Interpreter { value.Clone() }) }
+
+fn SetInterp(fresh Interpreter) void {
+    interpKept.Edit(fn(&value Interpreter) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn Js(code String) JsValue {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = ExprInterp().Run(code, NoEnv()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        return got.Clone()
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("Singularity.Apps.Keyframe.ExprError") {
+                const e = raised.Clone()
+                values.PrintError("error in " + code + ": " + e.Message + "\n")
+                return NoJsValue()
+            } else {
+            }
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn Jsn(code String) f64 {
+    const v = Js(code)
+    return ExprInterp().ToNumber(v) if !v.IsNull() else values.Gap()
+}
+
+fn Jss(code String) String {
+    const v = Js(code)
+    return ExprInterp().ToString(v) if !v.IsNull() else "<error>"
+}
+
+fn TestLanguage() void {
+    SetInterp(NewInterpreter())
+    Check(Near(Jsn("1 + 2 * 3 - 4 / 2"), 5.0, 1e-3), "precedence")
+    Check(Near(Jsn("2 ** 3 ** 2"), 512.0, 1e-3), "power is right associative")
+    Check(Near(Jsn("var a = 5; a += 3; a *= 2; a"), 16.0, 1e-3), "compound assignment")
+    Check(Jss("'a' + 1 + 2") == "a12", "string concatenation")
+    Check(Jss("[1, 2] + [3, 4]") == "4,6", "array addition")
+    Check(Jss("[2, 4] * 2") == "4,8", "array times number")
+    Check(Jss("3 * [1, 2]") == "3,6", "number times array")
+    Check(Jss("[10, 20] / 10") == "1,2", "array division")
+    Check(Jss("-[1, 2]") == "-1,-2", "array negation")
+    Check(Near(Jsn("function fib(n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); } fib(15)"), 610.0, 1e-3), "recursion")
+    Check(Near(Jsn("var mk = function (k) { return x => x * k; }; mk(3)(7)"), 21.0, 1e-3), "closures and arrows")
+    Check(Near(Jsn("var s = 0; for (var i = 0; i < 10; i++) { if (i == 5) continue; if (i == 8) break; s += i; } s"), 23.0, 1e-3), "for with break and continue")
+    Check(Near(Jsn("var n = 0; while (n < 5) n++; n"), 5.0, 1e-3), "while")
+    Check(Near(Jsn("var n = 0; do { n += 2; } while (n < 7); n"), 8.0, 1e-3), "do while")
+    Check(Near(Jsn("var t = 0; for (const v of [1, 2, 3]) t += v; t"), 6.0, 1e-3), "for of")
+    Check(Jss("var o = {a: 1, b: 2}; var k = ''; for (var x in o) k += x; k") == "ab", "for in")
+    Check(Jss("switch (2) { case 1: 'one'; break; case 2: 'two'; break; default: 'other'; }") == "two", "switch")
+    Check(Jss("try { throw 'boom'; } catch (e) { 'caught ' + e }") == "caught boom", "try catch")
+    Check(Jss("var w = 'x'; `a${w}b${1 + 1}`") == "axb2", "template literal")
+    Check(Jss("typeof 1 + typeof 'a' + typeof undefinedThing") == "numberstringundefined", "typeof")
+    Check(Jss("[3, 1, 2].sort().join('-')") == "1-2-3", "array sort and join")
+    Check(Jss("[1, 2, 3].map(x => x * 2).filter(x => x > 2).join()") == "4,6", "map and filter")
+    Check(Near(Jsn("[1, 2, 3, 4].reduce((a, b) => a + b, 0)"), 10.0, 1e-3), "reduce")
+    Check(Jss("'Hello World'.toUpperCase().split(' ')[1]") == "WORLD", "string methods")
+    Check(Jss("'abc'.substring(1)") == "bc" && Jss("'abcdef'.slice(-2)") == "ef", "substring and slice")
+    Check(Jss("(3.14159).toFixed(2)") == "3.14", "toFixed")
+    Check(Near(Jsn("Math.max(1, 5, 3) + Math.floor(2.7) + Math.abs(-1)"), 8.0, 1e-3), "Math")
+    Check(Near(Jsn("parseInt('42px') + parseFloat('0.5')"), 42.5, 1e-3), "parse functions")
+    Check(Jss("var o = {a: {b: [1, 2]}}; o.a.b[1] = 9; o.a.b") == "1,9", "nested member assignment")
+    Check(Jss("JSON.stringify({x: [1, 'a']})") == "{\"x\":[1,\"a\"]}", "JSON.stringify")
+    Check(Near(Jsn("var a = null; a ?? 7"), 7.0, 1e-3), "nullish coalescing")
+    Check(Near(Jsn("if (false) 1; else 2"), 2.0, 1e-3), "last expression statement value")
+    ExprInterp().SetStepLimit(100000)
+    var limited = false
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = ExprInterp().Run("while (true) {}", NoEnv()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("Singularity.Apps.Keyframe.ExprError") {
+                const e = raised.Clone()
+                limited = e.Matches("Singularity.Apps.Keyframe.ExprError.LIMIT")
+            } else {
+            }
+        }
+        None: {}
+    }
+    Check(limited, "infinite loop stops at the step limit")
+    var deep = false
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = ExprInterp().Run("function f() { return f(); } f()", NoEnv()) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure2 {
+        Some(raised): {
+            if raised.Matches("Singularity.Apps.Keyframe.ExprError") {
+                const e = raised.Clone()
+                deep = e.Matches("Singularity.Apps.Keyframe.ExprError.LIMIT")
+            } else {
+            }
+        }
+        None: {}
+    }
+    Check(deep, "runaway recursion stops")
+    var syntax = false
+    var failure3 Option<values.Fault> = .None
+    while true {
+        const got = ExprInterp().Run("1 +", NoEnv()) else fault {
+            failure3 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure3 {
+        Some(raised): {
+            if raised.Matches("Singularity.Apps.Keyframe.ExprError") {
+                const e = raised.Clone()
+                syntax = e.Matches("Singularity.Apps.Keyframe.ExprError.SYNTAX")
+            } else {
+            }
+        }
+        None: {}
+    }
+    Check(syntax, "syntax error reported")
+    ExprInterp().SetStepLimit(2000000)
+}
+
+fn SolidAt(comp Composition, name String, x f64, y f64) KeyframeLayer {
+    const l = Solid(comp, name, samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 100, 100)
+    l.Transform().Prop("position").SetValue(samples.DoublesOf([x, y, 0.0]))
+    comp.AddLayer(l, comp.Layers().Size())
+    return l
+}
+
+fn Ev(p Property, t f64, i i32) f64 {
+    const v = p.ValueAt(t)
+    return v.At(i) if i < v.Size() else values.Gap()
+}
+
+fn TestExpressions() void {
+    ExpressionsInstall()
+    const project = NewProject()
+    const comp = NewComposition("Main", 640, 360, 30.0, 5.0)
+    project.AddItem(comp.base)
+    const other = NewComposition("Other", 100, 100, 30.0, 5.0)
+    project.AddItem(other.base)
+    discard SolidAt(other, "Inner", 0.0, 0.0)
+    const a = SolidAt(comp, "A", 0.0, 0.0)
+    const pa = a.Transform().Prop("position")
+    discard pa.SetKey(0.0, samples.DoublesOf([0.0, 0.0, 0.0]))
+    discard pa.SetKey(2.0, samples.DoublesOf([200.0, 0.0, 0.0]))
+    const b = SolidAt(comp, "B", 320.0, 180.0)
+    const pb = b.Transform().Prop("position")
+    pb.SetExpression("thisComp.layer(\"A\").transform.position")
+    Check(Near(Ev(pb, 1.0, 0), 100.0, 1e-3), "link to another layer position")
+    Check(pb.ExpressionError() == "", "no error on link")
+    const rot = b.Transform().Prop("rotation")
+    rot.SetExpression("time * 90")
+    Check(Near(Ev(rot, 1.0, 0), 90.0, 1e-3), "time expression")
+    rot.SetExpression("linear(time, 0, 2, 0, 100)")
+    Check(Near(Ev(rot, 1.0, 0), 50.0, 1e-3) && Near(Ev(rot, 3.0, 0), 100.0, 1e-3), "linear with clamping")
+    rot.SetExpression("ease(time, 0, 2, 0, 100)")
+    Check(Near(Ev(rot, 1.0, 0), 50.0, 0.5) && Ev(rot, 0.3, 0) < 15.0, "ease")
+    rot.SetExpression("easeIn(time, 0, 2, 0, 100) < linear(time, 0, 2, 0, 100) ? 1 : 0")
+    Check(Near(Ev(rot, 0.5, 0), 1.0, 1e-3), "easeIn starts slower than linear")
+    rot.SetExpression("linear(0.5, [0, 0], [10, 20])[1]")
+    Check(Near(Ev(rot, 0.0, 0), 10.0, 1e-3), "three argument linear with arrays")
+    const op = b.Transform().Prop("opacity")
+    discard op.SetKey(0.0, samples.DoublesOf([0.0]))
+    discard op.SetKey(1.0, samples.DoublesOf([100.0]))
+    op.SetExpression("loopOut()")
+    Check(Near(Ev(op, 1.5, 0), 50.0, 1e-3), "loopOut cycle")
+    op.SetExpression("loopOut('pingpong')")
+    Check(Near(Ev(op, 1.25, 0), 75.0, 1e-3), "loopOut pingpong")
+    op.SetExpression("loopOut('offset')")
+    op.SetMax(1000.0)
+    Check(Near(Ev(op, 1.5, 0), 150.0, 1e-3), "loopOut offset")
+    op.SetExpression("loopOut('continue')")
+    Check(Near(Ev(op, 1.5, 0), 150.0, 0.5), "loopOut continue")
+    op.SetExpression("loopIn('cycle')")
+    op.Keys().At(0).SetTime(1.0)
+    op.Keys().At(1).SetTime(2.0)
+    op.Keys().At(0).SetValue(samples.DoublesOf([0.0]))
+    op.Keys().At(1).SetValue(samples.DoublesOf([100.0]))
+    Check(Near(Ev(op, 0.5, 0), 50.0, 1e-3), "loopIn cycle")
+    op.SetExpression("valueAtTime(1.5) + numKeys")
+    Check(Near(Ev(op, 0.0, 0), 52.0, 1e-3), "valueAtTime and numKeys")
+    op.SetExpression("key(2).time * 10 + nearestKey(1.2).index")
+    Check(Near(Ev(op, 0.0, 0), 21.0, 1e-3), "key and nearestKey")
+    op.SetExpression("velocity")
+    Check(Near(Ev(op, 1.5, 0), 100.0, 0.5), "velocity")
+    op.ClearKeys()
+    op.SetMax(100.0)
+    const fx = EffectRegistryAddToLayer(b, "slider-control")
+    fx.Prop("slider").ApplyValue(samples.DoublesOf([42.0]))
+    op.SetExpression("effect(\"Slider Control\")(\"Slider\")")
+    Check(Near(Ev(op, 0.0, 0), 42.0, 1e-3), "expression control slider")
+    op.SetExpression("effect(1)(1).value + 1")
+    Check(Near(Ev(op, 0.0, 0), 43.0, 1e-3), "effect by index")
+    const sc = b.Transform().Prop("scale")
+    sc.SetExpression("wiggle(2, 50)")
+    const w1 = Ev(sc, 0.37, 0)
+    const w2 = Ev(sc, 0.37, 0)
+    const w3 = Ev(sc, 1.91, 0)
+    Check(Near(w1, w2, 1e-9), "wiggle deterministic")
+    Check(numeric.Abs(w1 - 100.0) <= 50.01 && numeric.Abs(w3 - 100.0) <= 50.01, "wiggle bounded by amplitude")
+    Check(numeric.Abs(w1 - w3) > 1e-4, "wiggle varies over time")
+    sc.SetExpression("seedRandom(5, true); random([10, 20], [20, 30])")
+    const r1 = Ev(sc, 0.1, 0)
+    const r2 = Ev(sc, 2.2, 0)
+    Check(Near(r1, r2, 1e-12) && r1 >= 10.0 && r1 <= 20.0 && Ev(sc, 0.1, 1) >= 20.0, "timeless seeded random")
+    sc.SetExpression("[random(), random()]")
+    Check(numeric.Abs(Ev(sc, 0.1, 0) - Ev(sc, 0.2, 0)) > 1e-9, "random changes per frame")
+    Check(Ev(sc, 0.1, 0) != Ev(sc, 0.1, 1), "successive random calls differ")
+    sc.SetExpression("var v = gaussRandom(); [v * 100, 0]")
+    Check(Ev(sc, 0.5, 0) >= 0.0 && Ev(sc, 0.5, 0) <= 100.0, "gaussRandom range")
+    sc.SetExpression("[noise(time) * 100 + 100, 100]")
+    Check(numeric.Abs(Ev(sc, 0.3, 0) - 100.0) <= 100.0, "noise")
+    sc.SetExpression("clamp([150, -5], 0, 100)")
+    Check(Near(Ev(sc, 0.0, 0), 100.0, 1e-3) && Near(Ev(sc, 0.0, 1), 0.0, 1e-3), "clamp")
+    sc.SetExpression("[length([3, 4]), length([0, 0], [6, 8])]")
+    Check(Near(Ev(sc, 0.0, 0), 5.0, 1e-3) && Near(Ev(sc, 0.0, 1), 10.0, 1e-3), "length")
+    sc.SetExpression("var n = normalize([3, 4]); [n[0] * 10, dot([1, 2], [3, 4])]")
+    Check(Near(Ev(sc, 0.0, 0), 6.0, 1e-3) && Near(Ev(sc, 0.0, 1), 11.0, 1e-3), "normalize and dot")
+    sc.SetExpression("cross([1, 0, 0], [0, 1, 0])")
+    Check(Near(Ev(sc, 0.0, 2), 1.0, 1e-3), "cross")
+    sc.SetExpression("add([1, 2], [3, 4]) + mul([1, 1], 2)")
+    Check(Near(Ev(sc, 0.0, 0), 6.0, 1e-3) && Near(Ev(sc, 0.0, 1), 8.0, 1e-3), "vector helpers")
+    sc.SetExpression("[radiansToDegrees(Math.PI), degreesToRadians(180) * 10]")
+    Check(Near(Ev(sc, 0.0, 0), 180.0, 1e-3) && Near(Ev(sc, 0.0, 1), numeric.Pi() * 10.0, 1e-3), "angle conversion")
+    sc.SetExpression("[timeToFrames(1), framesToTime(15) * 100]")
+    Check(Near(Ev(sc, 0.0, 0), 30.0, 1e-3) && Near(Ev(sc, 0.0, 1), 50.0, 1e-3), "frame conversion")
+    sc.SetExpression("posterizeTime(2); [time * 100, 100]")
+    Check(Near(Ev(sc, 0.7, 0), 50.0, 1e-3), "posterizeTime")
+    sc.SetExpression("var p = thisComp.layer(\"A\").toComp([0, 0]); p")
+    Check(Near(Ev(sc, 1.0, 0), 50.0, 1e-3) && Near(Ev(sc, 1.0, 1), -50.0, 1e-3), "toComp")
+    sc.SetExpression("thisComp.layer(\"A\").fromComp([100, 0])")
+    Check(Near(Ev(sc, 1.0, 0), 50.0, 1e-3) && Near(Ev(sc, 1.0, 1), 50.0, 1e-3), "fromComp")
+    sc.SetExpression("posterizeTime(4); [value[0] + time * 1000, 0]")
+    Check(Near(Ev(sc, 0.3, 0), f64.From(100 + 250), 1e-3), "posterizeTime also updates value time")
+    sc.SetExpression("lookAt([0, 0, 0], [0, 0, 100])")
+    Check(Near(Ev(sc, 0.0, 0), 0.0, 1e-3) && Near(Ev(sc, 0.0, 1), 0.0, 1e-3), "lookAt straight ahead")
+    sc.SetExpression("[thisComp.width, thisComp.numLayers]")
+    Check(Near(Ev(sc, 0.0, 0), 640.0, 1e-3) && Near(Ev(sc, 0.0, 1), 2.0, 1e-3), "comp attributes")
+    sc.SetExpression("[comp(\"Other\").layer(1).width, index]")
+    Check(Near(Ev(sc, 0.0, 0), 100.0, 1e-3) && Near(Ev(sc, 0.0, 1), 2.0, 1e-3), "comp by name and index")
+    sc.SetExpression("[inPoint, outPoint]")
+    Check(Near(Ev(sc, 0.0, 1), 5.0, 1e-3), "inPoint and outPoint")
+    sc.SetExpression("[thisLayer.name == 'B' ? 1 : 0, transform.position[0]]")
+    Check(Near(Ev(sc, 1.0, 0), 1.0, 1e-3) && Near(Ev(sc, 1.0, 1), 100.0, 1e-3), "layer members without thisLayer")
+    sc.SetExpression("foo +")
+    const pre = sc.RawValueAt(0.0)
+    Check(Near(Ev(sc, 0.0, 0), pre.At(0), 1e-3) && sc.ExpressionError() != "", "syntax error falls back to keyframed value")
+    sc.SetExpression("undefinedThing * 2")
+    discard Ev(sc, 0.0, 0)
+    Check(strings.Contains(sc.ExpressionError(), "undefinedThing"), "runtime error message")
+    sc.SetExpression("while (true) {}")
+    Check(Near(Ev(sc, 0.0, 0), pre.At(0), 1e-3) && sc.ExpressionError() != "", "sandbox limit falls back")
+    sc.SetExpression("")
+    const shape = ShapeLayer(comp, "Box")
+    const grp = ShapeGroup("Group 1")
+    discard grp.Group("contents").AddGroup(Rect(100.0, 50.0, 0.0))
+    discard grp.Group("contents").AddGroup(Fill(samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+    discard shape.Contents().AddGroup(grp)
+    comp.AddLayer(shape, comp.Layers().Size())
+    sc.SetExpression("var r = thisComp.layer(\"Box\").sourceRectAtTime(); [r.width, r.height]")
+    Check(Near(Ev(sc, 0.0, 0), 100.0, 1e-3) && Near(Ev(sc, 0.0, 1), 50.0, 1e-3), "sourceRectAtTime")
+    sc.SetExpression("thisComp.layer(\"Box\").content(\"Group 1\").content(\"Rectangle Path\").size")
+    Check(Near(Ev(sc, 0.0, 0), 100.0, 1e-3), "shape content access")
+    const mask = Mask(BezPathRect(0.0, 0.0, 10.0, 10.0), "add")
+    mask.base.SetName("Mask 1")
+    discard b.Masks().AddGroup(mask)
+    const mp = mask.Prop("path")
+    mp.SetExpression("createPath([[0, 0], [100, 0], [100, 100]], [], [], true)")
+    const path = mp.PathAt(0.0)
+    Check(path.Count() == 3 && Near(path.V().At(1).X, 100.0, 1e-3), "createPath path expression")
+    sc.SetExpression("var pts = mask(\"Mask 1\").maskPath.points(); [pts.length, pts[2][1]]")
+    Check(Near(Ev(sc, 0.0, 0), 3.0, 1e-3) && Near(Ev(sc, 0.0, 1), 100.0, 1e-3), "points of a path property")
+    sc.SetExpression("mask(\"Mask 1\").maskPath.isClosed() ? [1, 1] : [0, 0]")
+    Check(Near(Ev(sc, 0.0, 0), 1.0, 1e-3), "isClosed")
+    const t = TextLayer(comp, "Hello")
+    t.SetName("T")
+    comp.AddLayer(t, comp.Layers().Size())
+    sc.SetExpression("[thisComp.layer(\"T\").text.sourceText.length, 0]")
+    Check(Near(Ev(sc, 0.0, 0), 5.0, 1e-3), "sourceText string")
+    const ref1 = ReferenceFor(b, pa)
+    Check(ref1 == "thisComp.layer(\"A\").transform.position", "pick whip reference to another layer: " + ref1)
+    const ref2 = ReferenceFor(a, fx.Prop("slider"))
+    Check(strings.Contains(ref2, "effect(\"Slider Control\")(\"Slider\")"), "pick whip reference to an effect: " + ref2)
+    const lo = a.Transform().Prop("opacity")
+    lo.SetExpression(strings.Copy(ref2))
+    Check(Near(Ev(lo, 0.0, 0), 42.0, 1e-3), "pick whip expression evaluates")
+    const ref3 = ReferenceFor(b, op)
+    Check(ref3 == "transform.opacity", "same layer reference: " + ref3)
+    const an = TextAnimator("Animator 1")
+    discard an.Group("selectors").AddGroup(ExpressionSelector())
+    discard t.TextGroup().Group("animators").AddGroup(an)
+    const doc = t.TextGroup().Prop("source-text").Text()
+    const tl = TextRendererLayoutGlyphs(doc)
+    const sel = an.Group("selectors").Children().At(0).AsPropGroup()
+    const first = TextRendererSelectorAmount(sel, tl.Glyphs().At(0), tl, 0.0, t)
+    const last = TextRendererSelectorAmount(sel, tl.Glyphs().At(tl.Glyphs().Size() - 1), tl, 0.0, t)
+    Check(Near(first, 0.2, 1e-3) && Near(last, 1.0, 1e-3), "expression selector uses textIndex and textTotal")
+}
+
+fn TestScripting() void {
+    const project = NewProject()
+    var output Option<String> = .None
+    const code = "\nvar comp = app.project.addComp(\"Scripted\", 320, 240, 1, 4, 25);\nvar solid = comp.layers.addSolid([1, 0, 0], \"Red\", 100, 100);\nvar p = solid.transform.position;\np.setValueAtTime(0, [0, 0]);\np.setValueAtTime(2, [100, 50]);\np.setInterpolationTypeAtKey(1, KeyframeInterpolationType.HOLD);\nsolid.transform.rotation.expression = \"time * 45\";\nsolid.motionBlur = true;\nvar shape = comp.layers.addShape();\nshape.name = \"Shapes\";\nvar grp = shape.content.addProperty(\"group\");\ngrp.content.addProperty(\"rect\");\ngrp.content.addProperty(\"fill\");\nvar blur = solid.addEffect(\"gaussian-blur\");\nblur(\"Blurriness\").setValue(5);\nvar txt = comp.layers.addText(\"Hi\");\ntxt.text.sourceText.setValue(\"Hello\");\nvar cam = comp.layers.addCamera(\"Cam\", [160, 120]);\nvar rq = app.project.renderQueue.add(comp, {format: \"png-sequence\", path: \"/out/frame_####.png\"});\nrq.outputModule(1).alpha = true;\nvar folder = app.project.addFolder(\"Stuff\");\ncomp.parentFolder = folder;\nsolid.parent = cam;\nfor (var i = 1; i <= comp.numLayers; i++) print(comp.layer(i).name);\ncomp.numLayers;\n"
+    var result String = ""
+    const outcome = ScriptingRun(project, code, &result)
+    output = .Some(strings.Copy(result))
+    const ok = outcome
+    if !ok {
+        values.PrintError("script output: " + cells.OrEmpty(output) + "\n")
+    }
+    Check(ok, "script runs")
+    const comp = project.CompByName("Scripted")
+    Check(!comp.IsNull() && comp.Width() == 320 && comp.Fps() == 25.0 && comp.Duration() == 4.0, "addComp arguments")
+    if comp.IsNull() return
+    Check(comp.Layers().Size() == 4, "four layers added")
+    const red = comp.LayerByName("Red")
+    Check(!red.IsNull() && red.Transform().Prop("position").Keys().Size() == 2, "keyframes created by script")
+    Check(red.Transform().Prop("position").Keys().At(0).InInterp() == Interp.Hold, "interpolation set by script")
+    Check(red.Transform().Prop("rotation").Expression() == "time * 45", "expression set by script")
+    Check(red.MotionBlur(), "layer switch set by script")
+    Check(red.Effects().Children().Size() == 1 && red.Effects().Children().At(0).AsPropGroup().Prop("blurriness").Value().At(0) == 5.0, "effect added and set")
+    const sh = comp.LayerByName("Shapes")
+    Check(!sh.IsNull() && !sh.Contents().Find("group/contents/rectangle").IsNull() && !sh.Contents().Find("group/contents/fill").IsNull(), "shape contents added")
+    const txt = comp.Layers().At(1)
+    Check(txt.Kind() == LayerKind.Text && txt.TextGroup().Prop("source-text").Text().Text() == "Hello", "text set by script")
+    Check(project.RenderQueue().Size() == 1 && project.RenderQueue().At(0).Outputs().At(0).Alpha() && project.RenderQueue().At(0).Outputs().At(0).Path() == "/out/frame_####.png", "render queue item")
+    const cam = comp.LayerByName("Cam")
+    Check(!cam.IsNull() && red.ParentId() == cam.IdValue(), "parenting by script")
+    Check(comp.base.FolderId() != "", "item moved to folder")
+    Check(strings.Contains(cells.OrEmpty(output), "Red") && strings.Contains(cells.OrEmpty(output), "Cam"), "print output")
+    var out2 Option<String> = .None
+    var result2 String = ""
+    const outcome2 = ScriptingRun(project, "app.project.item(99)", &result2)
+    out2 = .Some(strings.Copy(result2))
+    const bad = outcome2
+    Check(!bad && strings.StartsWith(cells.OrEmpty(out2), "Error:"), "script errors are reported")
+    ExpressionsInstall()
+    const rr = comp.LayerByName("Red")
+    Check(Near(rr.Transform().Prop("rotation").ScalarAt(2.0), 90.0, 1e-3), "script expression evaluates")
+}
+
+fn TestCharacterOffset() void {
+    const comp = NewComposition("C", 200, 100, 30.0, 2.0)
+    const t = TextLayer(comp, "abz9")
+    const an = TextAnimator("Offset")
+    discard an.Group("selectors").AddGroup(RangeSelector())
+    const co = AnimatorProperty("character-offset")
+    co.SetValue(samples.DoublesOf([1.0]))
+    discard an.Group("properties").AddProp(co)
+    discard t.TextGroup().Group("animators").AddGroup(an)
+    const doc = t.TextGroup().Prop("source-text").Text()
+    var r = TextOffsetsApply(t.TextGroup(), doc, 0.0)
+    Check(r.Text() == "bca0", "character offset shifts letters and digits with wrap: " + r.Text())
+    const sel = an.Group("selectors").Children().At(0).AsPropGroup()
+    sel.Prop("end").SetValue(samples.DoublesOf([50.0]))
+    r = TextOffsetsApply(t.TextGroup(), doc, 0.0)
+    Check(r.Text() == "bcz9", "character offset limited by the selector: " + r.Text())
+    co.SetValue(samples.DoublesOf([-2.0]))
+    sel.Prop("end").SetValue(samples.DoublesOf([100.0]))
+    r = TextOffsetsApply(t.TextGroup(), doc, 0.0)
+    Check(r.Text() == "yzx7", "negative offset: " + r.Text())
+    Check(doc.Text() == "abz9", "original document untouched")
+}
+
+fn TestTokens() void {
+    const p = NewProperty("x", "X", PropKind.Scalar, samples.DoublesOf([0.0]))
+    const k0 = p.SetKey(0.0, samples.DoublesOf([0.0]))
+    const k1 = p.SetKey(0.22, samples.DoublesOf([100.0]))
+    var standard = NoTokenCurve()
+    for c in Presets().Items() {
+        if c.CurveToken() == "standard" {
+            standard = c.Clone()
+        }
+    }
+    Check(!standard.IsNull(), "standard preset from the desktop tokens")
+    if standard.IsNull() return
+    ApplyPreset(k0, k1, standard)
+    const mid = p.ValueAt(0.11).At(0)
+    const expect = sinty.CurveEase(sinty.Curve.Standard, 0.5) * 100.0
+    Check(Near(mid, expect, 0.5), "preset applied to keyframes matches the token curve")
+    const list = ExportProperty(p, "fade")
+    Check(list.Size() == 1 && list.At(0).CurveToken() == "standard" && list.At(0).DurationToken() == "medium", "export matches curve and duration tokens")
+    const vala = ToVala(list)
+    Check(strings.Contains(vala, "Singularity.Motion.Curve.STANDARD") && strings.Contains(vala, "Singularity.Motion.Duration.MEDIUM"), "vala snippet uses token names")
+    const css = ToCss(list)
+    Check(strings.Contains(css, "--keyframe-fade-easing") && strings.Contains(css, "cubic-bezier(0.2, 0, 0, 1)"), "css output: " + css)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = ParseJson(ToJson(list)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const back = got.Clone()
+        Check(back.Size() == 1 && Near(back.At(0).X1(), 0.2, 1e-3) && back.At(0).DurationMs() == 220, "json round trip")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "tokens json " + e.Message)
+        }
+        None: {}
+    }
+    k1.SetEaseInX(0.5)
+    k1.SetEaseInY(0.9)
+    const custom = ExportProperty(p, "custom")
+    Check(custom.At(0).CurveToken() == "" && strings.Contains(ToVala(custom), "set_bezier"), "custom curve exported as bezier")
+}
+
+test "expr language" {
+    SetFailures(0)
+    TestLanguage()
+    expect(Failures() == 0)
+}
+
+test "expr expressions" {
+    SetFailures(0)
+    TestExpressions()
+    expect(Failures() == 0)
+}
+
+test "expr scripting" {
+    SetFailures(0)
+    TestScripting()
+    expect(Failures() == 0)
+}
+
+test "expr character offset" {
+    SetFailures(0)
+    TestCharacterOffset()
+    expect(Failures() == 0)
+}
+
+test "expr tokens" {
+    SetFailures(0)
+    TestTokens()
+    expect(Failures() == 0)
+}

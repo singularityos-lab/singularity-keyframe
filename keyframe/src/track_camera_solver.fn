@@ -1,0 +1,828 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.format
+
+struct featureTrackData {
+    xs samples.Doubles
+    ys samples.Doubles
+    valid cells.List<bool>
+}
+
+struct FeatureTrack implements cells.Handle<FeatureTrack> {
+    cell cells.Cell<featureTrackData>
+
+    fn Clone(self) FeatureTrack { FeatureTrack { cell = self.cell.Clone() } }
+
+    fn Same(self, other FeatureTrack) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Xs(self) samples.Doubles { cells.Read(self.cell, fn(data featureTrackData) samples.Doubles { data.xs.Clone() }) }
+
+    fn SetXs(self, value samples.Doubles) void { self.cell.Edit(fn(&data featureTrackData) void capture(value) { data.xs = value.Clone() }) }
+
+    fn Ys(self) samples.Doubles { cells.Read(self.cell, fn(data featureTrackData) samples.Doubles { data.ys.Clone() }) }
+
+    fn SetYs(self, value samples.Doubles) void { self.cell.Edit(fn(&data featureTrackData) void capture(value) { data.ys = value.Clone() }) }
+
+    fn Valid(self) cells.List<bool> { cells.Read(self.cell, fn(data featureTrackData) cells.List<bool> { data.valid.Clone() }) }
+
+    fn SetValid(self, value cells.List<bool>) void { self.cell.Edit(fn(&data featureTrackData) void capture(value) { data.valid = value.Clone() }) }
+
+    fn Count(self) i32 {
+        var c = 0
+        for v in self.Valid().Items() {
+            if v {
+                c += 1
+            }
+        }
+        return c
+    }
+}
+
+fn NoFeatureTrack() FeatureTrack { FeatureTrack { cell = cells.NullCell<featureTrackData>() } }
+
+fn featureTrackFields() featureTrackData {
+
+    featureTrackData {
+        xs = samples.NoDoubles()
+        ys = samples.NoDoubles()
+        valid = cells.NullList<bool>()
+    }
+}
+
+fn freshFeatureTrack() FeatureTrack {
+
+    FeatureTrack { cell = cells.NewCell(featureTrackFields()) }
+}
+
+fn NewFeatureTrack(frames i32) FeatureTrack {
+    const made = freshFeatureTrack()
+    made.SetXs(samples.NewDoubles(frames))
+    made.SetYs(samples.NewDoubles(frames))
+    made.SetValid(values.FlagsFilled(frames, false))
+    made
+}
+
+struct cameraSolveData {
+    frames i32
+    zoom f64
+    cx f64
+    cy f64
+    poses samples.Doubles
+    points samples.Doubles
+    pointOk cells.List<bool>
+    errorPx f64
+    firstFrame i32
+    fps f64
+}
+
+struct CameraSolve implements cells.Handle<CameraSolve> {
+    cell cells.Cell<cameraSolveData>
+
+    fn Clone(self) CameraSolve { CameraSolve { cell = self.cell.Clone() } }
+
+    fn Same(self, other CameraSolve) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Frames(self) i32 { cells.Read(self.cell, fn(data cameraSolveData) i32 { data.frames }) }
+
+    fn SetFrames(self, value i32) void { self.cell.Edit(fn(&data cameraSolveData) void capture(value) { data.frames = value }) }
+
+    fn Zoom(self) f64 { cells.Read(self.cell, fn(data cameraSolveData) f64 { data.zoom }) }
+
+    fn SetZoom(self, value f64) void { self.cell.Edit(fn(&data cameraSolveData) void capture(value) { data.zoom = value }) }
+
+    fn Cx(self) f64 { cells.Read(self.cell, fn(data cameraSolveData) f64 { data.cx }) }
+
+    fn SetCx(self, value f64) void { self.cell.Edit(fn(&data cameraSolveData) void capture(value) { data.cx = value }) }
+
+    fn Cy(self) f64 { cells.Read(self.cell, fn(data cameraSolveData) f64 { data.cy }) }
+
+    fn SetCy(self, value f64) void { self.cell.Edit(fn(&data cameraSolveData) void capture(value) { data.cy = value }) }
+
+    fn Poses(self) samples.Doubles { cells.Read(self.cell, fn(data cameraSolveData) samples.Doubles { data.poses.Clone() }) }
+
+    fn SetPoses(self, value samples.Doubles) void { self.cell.Edit(fn(&data cameraSolveData) void capture(value) { data.poses = value.Clone() }) }
+
+    fn Points(self) samples.Doubles { cells.Read(self.cell, fn(data cameraSolveData) samples.Doubles { data.points.Clone() }) }
+
+    fn SetPoints(self, value samples.Doubles) void { self.cell.Edit(fn(&data cameraSolveData) void capture(value) { data.points = value.Clone() }) }
+
+    fn PointOk(self) cells.List<bool> { cells.Read(self.cell, fn(data cameraSolveData) cells.List<bool> { data.pointOk.Clone() }) }
+
+    fn SetPointOk(self, value cells.List<bool>) void { self.cell.Edit(fn(&data cameraSolveData) void capture(value) { data.pointOk = value.Clone() }) }
+
+    fn ErrorPx(self) f64 { cells.Read(self.cell, fn(data cameraSolveData) f64 { data.errorPx }) }
+
+    fn SetErrorPx(self, value f64) void { self.cell.Edit(fn(&data cameraSolveData) void capture(value) { data.errorPx = value }) }
+
+    fn FirstFrame(self) i32 { cells.Read(self.cell, fn(data cameraSolveData) i32 { data.firstFrame }) }
+
+    fn SetFirstFrame(self, value i32) void { self.cell.Edit(fn(&data cameraSolveData) void capture(value) { data.firstFrame = value }) }
+
+    fn Fps(self) f64 { cells.Read(self.cell, fn(data cameraSolveData) f64 { data.fps }) }
+
+    fn SetFps(self, value f64) void { self.cell.Edit(fn(&data cameraSolveData) void capture(value) { data.fps = value }) }
+
+    fn Position(self, k i32) Vec3 {
+        return NewVec3(self.Poses().At(k * 6), self.Poses().At(k * 6 + 1), self.Poses().At(k * 6 + 2))
+    }
+
+    fn Rotation(self, k i32) Mat4 {
+        return Rodrigues(self.Poses().At(k * 6 + 3), self.Poses().At(k * 6 + 4), self.Poses().At(k * 6 + 5))
+    }
+}
+
+fn NoCameraSolve() CameraSolve { CameraSolve { cell = cells.NullCell<cameraSolveData>() } }
+
+fn cameraSolveFields() cameraSolveData {
+
+    cameraSolveData {
+        frames = 0
+        zoom = 0.0
+        cx = 0.0
+        cy = 0.0
+        poses = samples.NoDoubles()
+        points = samples.NoDoubles()
+        pointOk = cells.NullList<bool>()
+        errorPx = 0.0
+        firstFrame = 0
+        fps = 30.0
+    }
+}
+
+fn freshCameraSolve() CameraSolve {
+
+    CameraSolve { cell = cells.NewCell(cameraSolveFields()) }
+}
+
+fn NewCameraSolve() CameraSolve {
+    const made = freshCameraSolve()
+    made
+}
+
+struct Obs {
+    Frame i32
+    Point i32
+    U f64
+    V f64
+
+}
+
+fn ZeroObs() Obs {
+    Obs { Frame = 0 Point = 0 U = 0.0 V = 0.0 }
+}
+
+fn valueObs(from Option<Obs>) Obs {
+    match from {
+        Some(held): held
+        None: panic("no value")
+    }
+}
+
+fn Rodrigues(rx f64, ry f64, rz f64) Mat4 {
+    const th = numeric.Sqrt(rx * rx + ry * ry + rz * rz)
+    const m = NewMat4()
+    if th < 1e-12 return m
+    const kx = rx / th
+    const ky = ry / th
+    const kz = rz / th
+    const c = numeric.Cos(th)
+    const s = numeric.Sin(th)
+    const v = 1.0 - c
+    m.M().Set(0, kx * kx * v + c)
+    m.M().Set(1, kx * ky * v - kz * s)
+    m.M().Set(2, kx * kz * v + ky * s)
+    m.M().Set(4, ky * kx * v + kz * s)
+    m.M().Set(5, ky * ky * v + c)
+    m.M().Set(6, ky * kz * v - kx * s)
+    m.M().Set(8, kz * kx * v - ky * s)
+    m.M().Set(9, kz * ky * v + kx * s)
+    m.M().Set(10, kz * kz * v + c)
+    return m
+}
+
+fn Project(pose samples.Doubles, po i32, pts samples.Doubles, pi i32, zoom f64, cx f64, cy f64, &u f64, &v f64, &depth f64) void {
+    const r = Rodrigues(pose.At(po + 3), pose.At(po + 4), pose.At(po + 5))
+    const dx = pts.At(pi) - pose.At(po)
+    const dy = pts.At(pi + 1) - pose.At(po + 1)
+    const dz = pts.At(pi + 2) - pose.At(po + 2)
+    const xc = r.M().At(0) * dx + r.M().At(4) * dy + r.M().At(8) * dz
+    const yc = r.M().At(1) * dx + r.M().At(5) * dy + r.M().At(9) * dz
+    var zc = r.M().At(2) * dx + r.M().At(6) * dy + r.M().At(10) * dz
+    depth = zc
+    if zc < 1e-6 {
+        zc = 1e-6
+    }
+    u = cx + zoom * xc / zc
+    v = cy + zoom * yc / zc
+}
+
+fn CholeskySolve(a samples.Doubles, b samples.Doubles, n i32, x samples.Doubles) bool {
+    const l = samples.NewDoubles(values.IntOfU64(values.MulU64(values.UlongOfI32(n), values.UlongOfI32(n))))
+    for i in range(0, n, 1) {
+        for j in range(0, i + 1, 1) {
+            var s = a.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(i), values.UlongOfI32(n)), values.UlongOfI32(j))))
+            for k in range(0, j, 1) {
+                s -= l.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(i), values.UlongOfI32(n)), values.UlongOfI32(k)))) * l.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(j), values.UlongOfI32(n)), values.UlongOfI32(k))))
+            }
+            if i == j {
+                if s <= 1e-12 return false
+                l.Set(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(i), values.UlongOfI32(n)), values.UlongOfI32(i))), numeric.Sqrt(s))
+            } else {
+                l.Set(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(i), values.UlongOfI32(n)), values.UlongOfI32(j))), s / l.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(j), values.UlongOfI32(n)), values.UlongOfI32(j)))))
+            }
+        }
+    }
+    const y = samples.NewDoubles(n)
+    for i in range(0, n, 1) {
+        var s = b.At(i)
+        for k in range(0, i, 1) {
+            s -= l.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(i), values.UlongOfI32(n)), values.UlongOfI32(k)))) * y.At(k)
+        }
+        y.Set(i, s / l.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(i), values.UlongOfI32(n)), values.UlongOfI32(i)))))
+    }
+    for i in range(n - 1, 0 - 1, -1) {
+        var s = y.At(i)
+        for k in range(i + 1, n, 1) {
+            s -= l.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(k), values.UlongOfI32(n)), values.UlongOfI32(i)))) * x.At(k)
+        }
+        x.Set(i, s / l.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(i), values.UlongOfI32(n)), values.UlongOfI32(i)))))
+    }
+    return true
+}
+
+fn TotalError(obs cells.List<Obs>, poses samples.Doubles, pts samples.Doubles, zoom f64, cx f64, cy f64, priorW f64, targetDepth f64, pointCols cells.List<i32>) f64 {
+    var e = 0.0
+    for o in obs.Items() {
+        if pointCols.At(o.Point) < -1 continue
+        var u = 0.0
+        var v = 0.0
+        var d = 0.0
+        Project(poses, o.Frame * 6, pts, o.Point * 3, zoom, cx, cy, &u, &v, &d)
+        e += (u - o.U) * (u - o.U) + (v - o.V) * (v - o.V)
+        if d < 1.0 {
+            e += 1e6
+        }
+    }
+    if priorW > 0.0 {
+        const r = MeanDepth(poses, pts, pointCols) - targetDepth
+        e += priorW * priorW * r * r
+    }
+    return e
+}
+
+fn MeanDepth(poses samples.Doubles, pts samples.Doubles, pointCols cells.List<i32>) f64 {
+    var s = 0.0
+    var c = 0
+    for p in range(0, pts.Size() / 3, 1) {
+        if pointCols.At(p) < -1 continue
+        var u = 0.0
+        var v = 0.0
+        var d = 0.0
+        Project(poses, 0, pts, p * 3, 1.0, 0.0, 0.0, &u, &v, &d)
+        s += d
+        c += 1
+    }
+    return s / f64.From(c) if c > 0 else 0.0
+}
+
+fn Bundle(obs cells.List<Obs>, poses samples.Doubles, pts samples.Doubles, frames i32, zoom f64, cx f64, cy f64, optimizePoints bool, fixedUntil i32, iterations i32, targetDepth f64, pointCols cells.List<i32>, onlyFrame i32, active cells.List<bool>) void {
+    var obs2 = obs.Clone()
+    var npose = 0
+    const poseCol = values.IntsFilled(frames, 0)
+    const all = obs2.Copy()
+    var used = cells.NewList<Obs>(fn(value Obs) Obs { value }, fn(left Obs, right Obs) bool { false })
+    for o in all.Items() {
+        if active.IsNull() || active.At(o.Frame) {
+            used.Add(o)
+        }
+    }
+    obs2 = used.Clone()
+    const seen = values.FlagsFilled(pts.Size() / 3, false)
+    for o2 in obs2.Items() {
+        seen.Set(o2.Point, true)
+    }
+    for k in range(0, frames, 1) {
+        const free = k > fixedUntil && (active.IsNull() || active.At(k)) && (onlyFrame < 0 || k == onlyFrame)
+        poseCol.Set(k, npose * 6 if free else -1)
+        if free {
+            npose += 1
+        }
+    }
+    var npts = 0
+    const pcol = values.IntsFilled(pts.Size() / 3, 0)
+    for p in range(0, pcol.Size(), 1) {
+        if pointCols.At(p) < -1 || !optimizePoints || !seen.At(p) {
+            pcol.Set(p, -1)
+        } else {
+            const before = npts
+            npts += 1
+            pcol.Set(p, npose * 6 + before * 3)
+        }
+    }
+    const n = npose * 6 + npts * 3
+    if n == 0 return
+    const priorW = 4.0 if optimizePoints else 0.0
+    var lambda = 1e-3
+    var err = TotalError(obs2, poses, pts, zoom, cx, cy, priorW, targetDepth, pointCols)
+    var it = 0
+    while it < iterations {
+        const jtj = samples.NewDoubles(values.IntOfU64(values.MulU64(values.UlongOfI32(n), values.UlongOfI32(n))))
+        const jtr = samples.NewDoubles(n)
+        for o3 in obs2.Items() {
+            if pointCols.At(o3.Point) < -1 continue
+            const pc = poseCol.At(o3.Frame)
+            const qc = pcol.At(o3.Point)
+            if pc < 0 && qc < 0 continue
+            var u0 = 0.0
+            var v0 = 0.0
+            var d0 = 0.0
+            Project(poses, o3.Frame * 6, pts, o3.Point * 3, zoom, cx, cy, &u0, &v0, &d0)
+            const ru = u0 - o3.U
+            const rv = v0 - o3.V
+            const ju = samples.NewDoubles(9)
+            const jv = samples.NewDoubles(9)
+            const cols = values.IntsFilled(9, 0)
+            for c in range(0, 9, 1) {
+                cols.Set(c, -1)
+            }
+            for c in range(0, 6, 1) {
+                if pc < 0 break
+                const idx = o3.Frame * 6 + c
+                const old = poses.At(idx)
+                const h = 1e-3 * numeric.Max(1.0, numeric.Abs(old)) if c < 3 else 1e-6
+                poses.Set(idx, old + h)
+                var u1 = 0.0
+                var v1 = 0.0
+                var d1 = 0.0
+                Project(poses, o3.Frame * 6, pts, o3.Point * 3, zoom, cx, cy, &u1, &v1, &d1)
+                poses.Set(idx, old)
+                ju.Set(c, (u1 - u0) / h)
+                jv.Set(c, (v1 - v0) / h)
+                cols.Set(c, pc + c)
+            }
+            for c in range(0, 3, 1) {
+                if qc < 0 break
+                const idx = o3.Point * 3 + c
+                const old = pts.At(idx)
+                const h = 1e-3 * numeric.Max(1.0, numeric.Abs(old))
+                pts.Set(idx, old + h)
+                var u1 = 0.0
+                var v1 = 0.0
+                var d1 = 0.0
+                Project(poses, o3.Frame * 6, pts, o3.Point * 3, zoom, cx, cy, &u1, &v1, &d1)
+                pts.Set(idx, old)
+                ju.Set(6 + c, (u1 - u0) / h)
+                jv.Set(6 + c, (v1 - v0) / h)
+                cols.Set(6 + c, qc + c)
+            }
+            for a in range(0, 9, 1) {
+                if cols.At(a) < 0 continue
+                const held = cols.At(a)
+                jtr.Set(held, jtr.At(held) + (ju.At(a) * ru + jv.At(a) * rv))
+                for b in range(0, 9, 1) {
+                    if cols.At(b) < 0 continue
+                    const held2 = values.AddU64(values.MulU64(values.UlongOfI32(cols.At(a)), values.UlongOfI32(n)), values.UlongOfI32(cols.At(b)))
+                    jtj.Set(values.IntOfU64(held2), jtj.At(values.IntOfU64(held2)) + (ju.At(a) * ju.At(b) + jv.At(a) * jv.At(b)))
+                }
+            }
+        }
+        if priorW > 0.0 && npts > 0 {
+            const r0 = MeanDepth(poses, pts, pointCols) - targetDepth
+            const jp = samples.NewDoubles(n)
+            for p in range(0, pcol.Size(), 1) {
+                if pcol.At(p) < 0 continue
+                for c in range(0, 3, 1) {
+                    const idx = p * 3 + c
+                    const old = pts.At(idx)
+                    const h = 1e-3 * numeric.Max(1.0, numeric.Abs(old))
+                    pts.Set(idx, old + h)
+                    const r1 = MeanDepth(poses, pts, pointCols) - targetDepth
+                    pts.Set(idx, old)
+                    jp.Set(pcol.At(p) + c, priorW * (r1 - r0) / h)
+                }
+            }
+            for a in range(0, n, 1) {
+                if jp.At(a) == 0.0 continue
+                jtr.Set(a, jtr.At(a) + jp.At(a) * priorW * r0)
+                for b in range(0, n, 1) {
+                    if jp.At(b) != 0.0 {
+                        const held = values.AddU64(values.MulU64(values.UlongOfI32(a), values.UlongOfI32(n)), values.UlongOfI32(b))
+                        jtj.Set(values.IntOfU64(held), jtj.At(values.IntOfU64(held)) + jp.At(a) * jp.At(b))
+                    }
+                }
+            }
+        }
+        var improved = false
+        for tries in range(0, 8, 1) {
+            const a2 = samples.NewDoubles(values.IntOfU64(values.MulU64(values.UlongOfI32(n), values.UlongOfI32(n))))
+            var i u64 = 0
+            while i < values.UlongOfI32(a2.Size()) {
+                a2.Set(values.IntOfU64(i), jtj.At(values.IntOfU64(i)))
+                i = values.AddU64(i, 1)
+            }
+            for i2 in range(0, n, 1) {
+                const held = values.AddU64(values.MulU64(values.UlongOfI32(i2), values.UlongOfI32(n)), values.UlongOfI32(i2))
+                a2.Set(values.IntOfU64(held), a2.At(values.IntOfU64(held)) + lambda * (jtj.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(i2), values.UlongOfI32(n)), values.UlongOfI32(i2)))) + 1e-6))
+            }
+            const delta = samples.NewDoubles(n)
+            const rhs = samples.NewDoubles(n)
+            for i2 in range(0, n, 1) {
+                rhs.Set(i2, -jtr.At(i2))
+            }
+            if !CholeskySolve(a2, rhs, n, delta) {
+                lambda = lambda * 10.0
+                continue
+            }
+            const np = poses.Copy()
+            const nq = pts.Copy()
+            for k in range(0, frames, 1) {
+                if poseCol.At(k) >= 0 {
+                    for c in range(0, 6, 1) {
+                        np.Set(k * 6 + c, np.At(k * 6 + c) + delta.At(poseCol.At(k) + c))
+                    }
+                }
+            }
+            for p in range(0, pcol.Size(), 1) {
+                if pcol.At(p) >= 0 {
+                    for c in range(0, 3, 1) {
+                        nq.Set(p * 3 + c, nq.At(p * 3 + c) + delta.At(pcol.At(p) + c))
+                    }
+                }
+            }
+            const ne = TotalError(obs2, np, nq, zoom, cx, cy, priorW, targetDepth, pointCols)
+            if ne < err {
+                for i2 in range(0, poses.Size(), 1) {
+                    poses.Set(i2, np.At(i2))
+                }
+                for i2 in range(0, pts.Size(), 1) {
+                    pts.Set(i2, nq.At(i2))
+                }
+                const converged = err - ne < 1e-9 * err
+                err = ne
+                lambda = numeric.Max(1e-9, lambda / 5.0)
+                improved = true
+                if converged {
+                    it = iterations
+                }
+                break
+            }
+            lambda = lambda * 10.0
+        }
+        if !improved break
+        it += 1
+    }
+}
+
+fn CameraSolverSolve(tracks cells.List<FeatureTrack>, frames i32, width i32, height i32, zoom f64, iterations i32) CameraSolve {
+    const res = NewCameraSolve()
+    res.SetFrames(frames)
+    res.SetZoom(zoom)
+    res.SetCx(f64.From(width) / 2.0)
+    res.SetCy(f64.From(height) / 2.0)
+    var obs = cells.NewList<Obs>(fn(value Obs) Obs { value }, fn(left Obs, right Obs) bool { false })
+    const usable = cells.Handles<FeatureTrack>()
+    for tr in tracks.Items() {
+        if tr.Count() >= 3 {
+            usable.Add(tr.Clone())
+        }
+    }
+    if usable.Size() < 6 || frames < 2 return NoCameraSolve()
+    const npt = usable.Size()
+    const poses = samples.NewDoubles(frames * 6)
+    for k in range(0, frames, 1) {
+        poses.Set(k * 6, res.Cx())
+        poses.Set(k * 6 + 1, res.Cy())
+        poses.Set(k * 6 + 2, -zoom)
+    }
+    const pts = samples.NewDoubles(npt * 3)
+    const pointCols = values.IntsFilled(npt, 0)
+    for p in range(0, npt, 1) {
+        const tr2 = usable.At(p)
+        var f = 0
+        while !tr2.Valid().At(f) {
+            f += 1
+        }
+        pts.Set(p * 3, res.Cx() + (tr2.Xs().At(f) - res.Cx()))
+        pts.Set(p * 3 + 1, res.Cy() + (tr2.Ys().At(f) - res.Cy()))
+        pts.Set(p * 3 + 2, 0.0)
+        for k in range(0, frames, 1) {
+            if !tr2.Valid().At(k) continue
+            const o = Obs { Frame = k Point = p U = tr2.Xs().At(k) V = tr2.Ys().At(k) }
+            obs.Add(o)
+        }
+    }
+    const last = frames - 1
+    var mu = 0.0
+    var mv = 0.0
+    var shared = 0
+    for tr2 in usable.Items() {
+        if !tr2.Valid().At(0) || !tr2.Valid().At(last) continue
+        mu += tr2.Xs().At(last) - tr2.Xs().At(0)
+        mv += tr2.Ys().At(last) - tr2.Ys().At(0)
+        shared += 1
+    }
+    if shared > 0 {
+        poses.Set(last * 6, poses.At(last * 6) - mu / f64.From(shared))
+        poses.Set(last * 6 + 1, poses.At(last * 6 + 1) - mv / f64.From(shared))
+    }
+    const pair = values.FlagsFilled(frames, false)
+    pair.Set(0, true)
+    pair.Set(last, true)
+    Bundle(obs, poses, pts, frames, zoom, res.Cx(), res.Cy(), true, 0, 80, zoom, pointCols, -1, pair)
+    for k in range(1, last, 1) {
+        const f = f64.From(k) / f64.From(last)
+        for c in range(0, 6, 1) {
+            poses.Set(k * 6 + c, poses.At(c) + (poses.At(last * 6 + c) - poses.At(c)) * f)
+        }
+        Bundle(obs, poses, pts, frames, zoom, res.Cx(), res.Cy(), false, 0, 30, zoom, pointCols, k, cells.NullList<bool>())
+    }
+    Bundle(obs, poses, pts, frames, zoom, res.Cx(), res.Cy(), true, 0, iterations, zoom, pointCols, -1, cells.NullList<bool>())
+    for round in range(0, 2, 1) {
+        const perr = samples.NewDoubles(npt)
+        const pcnt = values.IntsFilled(npt, 0)
+        for o in obs.Items() {
+            var u = 0.0
+            var v = 0.0
+            var d = 0.0
+            Project(poses, o.Frame * 6, pts, o.Point * 3, zoom, res.Cx(), res.Cy(), &u, &v, &d)
+            perr.Set(o.Point, perr.At(o.Point) + numeric.Hypot(u - o.U, v - o.V))
+            pcnt.Set(o.Point, pcnt.At(o.Point) + 1)
+        }
+        var dropped = false
+        for p in range(0, npt, 1) {
+            if pointCols.At(p) < -1 || pcnt.At(p) == 0 continue
+            if perr.At(p) / f64.From(pcnt.At(p)) > 3.0 {
+                pointCols.Set(p, -2)
+                dropped = true
+            }
+        }
+        if !dropped break
+        Bundle(obs, poses, pts, frames, zoom, res.Cx(), res.Cy(), true, 0, iterations, zoom, pointCols, -1, cells.NullList<bool>())
+    }
+    var total = 0.0
+    var count = 0
+    for o in obs.Items() {
+        if pointCols.At(o.Point) < -1 continue
+        var u = 0.0
+        var v = 0.0
+        var d = 0.0
+        Project(poses, o.Frame * 6, pts, o.Point * 3, zoom, res.Cx(), res.Cy(), &u, &v, &d)
+        total += numeric.Hypot(u - o.U, v - o.V)
+        count += 1
+    }
+    res.SetErrorPx(total / f64.From(count) if count > 0 else 0.0)
+    res.SetPoses(poses.Copy())
+    res.SetPoints(pts.Copy())
+    res.SetPointOk(values.FlagsFilled(npt, false))
+    for p in range(0, npt, 1) {
+        res.PointOk().Set(p, pointCols.At(p) >= -1)
+    }
+    return res
+}
+
+fn TrackScene(renderer KeyframeRenderer, source KeyframeLayer, start f64, end f64, maxFeatures i32, progress TrackProgress) cells.List<FeatureTrack> {
+    const src = NewTrackSource(renderer, source)
+    const f0 = src.FrameOf(start)
+    const f1 = src.FrameOf(end)
+    const frames = numeric.MaxInt(1, f1 - f0 + 1)
+    const tracks = cells.Handles<FeatureTrack>()
+    const pyr = src.Pyramid(f0)
+    if pyr.IsNull() return tracks
+    var active = cells.Handles<FeatureTrack>()
+    var cur = rasters.GoodFeatures(pyr.Levels().At(0), maxFeatures, 10.0, 0.01, samples.NoDoubles())
+    for i in range(0, cur.Size(), 2) {
+        const t = NewFeatureTrack(frames)
+        t.Xs().Set(0, cur.At(i))
+        t.Ys().Set(0, cur.At(i + 1))
+        t.Valid().Set(0, true)
+        tracks.Add(t.Clone())
+        active.Add(t.Clone())
+    }
+    var prev = pyr.Clone()
+    for k in range(1, frames, 1) {
+        const next = src.Pyramid(f0 + k)
+        if next.IsNull() break
+        var ok = cells.NullList<bool>()
+        const moved = rasters.TrackFeatures(prev, next, cur, 21, 0.25, &ok)
+        var nc = samples.NewDoubles(0)
+        const na = cells.Handles<FeatureTrack>()
+        for i in range(0, ok.Size(), 1) {
+            if !ok.At(i) continue
+            const t = active.At(i)
+            t.Xs().Set(k, moved.At(i * 2))
+            t.Ys().Set(k, moved.At(i * 2 + 1))
+            t.Valid().Set(k, true)
+            na.Add(t.Clone())
+            nc.Add(moved.At(i * 2))
+            nc.Add(moved.At(i * 2 + 1))
+        }
+        if na.Size() < maxFeatures / 2 {
+            const fresh = rasters.GoodFeatures(next.Levels().At(0), maxFeatures, 10.0, 0.01, samples.NoDoubles())
+            var i = 0
+            while i < fresh.Size() && na.Size() < maxFeatures {
+                var nearExisting = false
+                for j in range(0, nc.Size(), 2) {
+                    if numeric.Hypot(nc.At(j) - fresh.At(i), nc.At(j + 1) - fresh.At(i + 1)) < 10.0 {
+                        nearExisting = true
+                    }
+                }
+                if nearExisting {
+                    i += 2
+                    continue
+                }
+                const t = NewFeatureTrack(frames)
+                t.Xs().Set(k, fresh.At(i))
+                t.Ys().Set(k, fresh.At(i + 1))
+                t.Valid().Set(k, true)
+                tracks.Add(t.Clone())
+                na.Add(t.Clone())
+                nc.Add(fresh.At(i))
+                nc.Add(fresh.At(i + 1))
+                i += 2
+            }
+        }
+        active = na.Clone()
+        cur = nc.Copy()
+        prev = next.Clone()
+        if !progress.IsNull() && !progress.Call(f64.From(k) / f64.From(frames - 1)) break
+    }
+    return tracks
+}
+
+fn EulerXyz(r Mat4, &a f64, &b f64, &c f64) void {
+    b = numeric.Asin(numeric.Clamp(r.M().At(2), -1.0, 1.0))
+    if numeric.Abs(numeric.Cos(b)) > 1e-6 {
+        c = numeric.Atan2(-r.M().At(1), r.M().At(0))
+        a = numeric.Atan2(-r.M().At(6), r.M().At(10))
+    } else {
+        c = 0.0
+        a = numeric.Atan2(r.M().At(9), r.M().At(5))
+    }
+    a *= 180.0 / numeric.Pi()
+    b *= 180.0 / numeric.Pi()
+    c *= 180.0 / numeric.Pi()
+}
+
+fn CreateLayers(s CameraSolve, comp Composition, start f64, nulls bool, ground bool) KeyframeLayer {
+    const cam = Camera(comp, 50.0)
+    cam.SetName(comp.UniqueLayerName(i18n.Tr("Solved Camera")))
+    const cg = cam.Root().Group("camera")
+    cg.Attrs().Set("one-node", "true")
+    cg.Prop("zoom").SetValue(samples.DoublesOf([s.Zoom()]))
+    const pos = cam.Transform().Prop("position")
+    const ori = cam.Transform().Prop("orientation")
+    var k = 0
+    while k < s.Frames() {
+        const t = cam.LayerTime(start + f64.From(k) / comp.Fps())
+        const p = s.Position(k)
+        const key = pos.SetKey(t, samples.DoublesOf([p.X, p.Y, p.Z]))
+        key.SetSpatialAuto(false)
+        key.SetTangentIn(samples.DoublesOf([0.0, 0.0, 0.0]))
+        key.SetTangentOut(samples.DoublesOf([0.0, 0.0, 0.0]))
+        var a = 0.0
+        var b = 0.0
+        var c = 0.0
+        EulerXyz(s.Rotation(k), &a, &b, &c)
+        discard ori.SetKey(t, samples.DoublesOf([a, b, c]))
+        k += 1
+    }
+    comp.AddLayer(cam, 0)
+    if nulls {
+        var idx = 0
+        var p = 0
+        while p < s.Points().Size() / 3 {
+            if !s.PointOk().At(p) {
+                p += 1
+                continue
+            }
+            const n = NullLayer(comp)
+            n.SetThreeD(true)
+            idx += 1
+            n.SetName(comp.UniqueLayerName(i18n.Fill1(i18n.Tr("Track Point %d"), format.I32(idx))))
+            n.Transform().Prop("anchor").SetValue(samples.DoublesOf([50.0, 50.0, 0.0]))
+            n.Transform().Prop("scale").SetValue(samples.DoublesOf([10.0, 10.0, 10.0]))
+            n.Transform().Prop("position").SetValue(samples.DoublesOf([s.Points().At(p * 3), s.Points().At(p * 3 + 1), s.Points().At(p * 3 + 2)]))
+            comp.AddLayer(n, comp.Layers().Size())
+            p += 1
+        }
+    }
+    if ground {
+        const g = GroundPlane(s, comp)
+        if !g.IsNull() {
+            comp.AddLayer(g, comp.Layers().Size())
+        }
+    }
+    return cam
+}
+
+fn GroundPlane(s CameraSolve, comp Composition) KeyframeLayer {
+    var cx = 0.0
+    var cy = 0.0
+    var cz = 0.0
+    var n = 0
+    for p in range(0, s.Points().Size() / 3, 1) {
+        if !s.PointOk().At(p) continue
+        cx += s.Points().At(p * 3)
+        cy += s.Points().At(p * 3 + 1)
+        cz += s.Points().At(p * 3 + 2)
+        n += 1
+    }
+    if n < 3 return NoKeyframeLayer()
+    cx = cx / f64.From(n)
+    cy = cy / f64.From(n)
+    cz = cz / f64.From(n)
+    const cov = samples.NewDoubles(9)
+    for p in range(0, s.Points().Size() / 3, 1) {
+        if !s.PointOk().At(p) continue
+        const d = samples.DoublesOf([s.Points().At(p * 3) - cx, s.Points().At(p * 3 + 1) - cy, s.Points().At(p * 3 + 2) - cz])
+        for i in range(0, 3, 1) {
+            for j in range(0, 3, 1) {
+                cov.Set(i * 3 + j, cov.At(i * 3 + j) + d.At(i) * d.At(j))
+            }
+        }
+    }
+    const normal = SmallestEigenvector(cov)
+    const z = NewVec3(normal.At(0), normal.At(1), normal.At(2)).Normalized()
+    const up = NewVec3(1.0, 0.0, 0.0) if numeric.Abs(z.X) < 0.9 else NewVec3(0.0, 1.0, 0.0)
+    const x = up.Sub(z.Scale(up.Dot(z))).Normalized()
+    const y = z.Cross(x).Normalized()
+    const r = NewMat4()
+    r.M().Set(0, x.X)
+    r.M().Set(4, x.Y)
+    r.M().Set(8, x.Z)
+    r.M().Set(1, y.X)
+    r.M().Set(5, y.Y)
+    r.M().Set(9, y.Z)
+    r.M().Set(2, z.X)
+    r.M().Set(6, z.Y)
+    r.M().Set(10, z.Z)
+    var a = 0.0
+    var b = 0.0
+    var c = 0.0
+    EulerXyz(r, &a, &b, &c)
+    const l = NullLayer(comp)
+    l.SetThreeD(true)
+    l.SetName(comp.UniqueLayerName(i18n.Tr("Ground Plane")))
+    l.Transform().Prop("position").SetValue(samples.DoublesOf([cx, cy, cz]))
+    l.Transform().Prop("orientation").SetValue(samples.DoublesOf([a, b, c]))
+    return l
+}
+
+fn SmallestEigenvector(m samples.Doubles) samples.Doubles {
+    const a = samples.NewDoubles(9)
+    for i in range(0, 9, 1) {
+        a.Set(i, m.At(i))
+    }
+    const v = samples.DoublesOf([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
+    for sweep in range(0, 50, 1) {
+        for p in range(0, 2, 1) {
+            for q in range(p + 1, 3, 1) {
+                const apq = a.At(p * 3 + q)
+                if numeric.Abs(apq) < 1e-14 continue
+                const theta = (a.At(q * 3 + q) - a.At(p * 3 + p)) / (2.0 * apq)
+                const t = f64.From(1 if theta >= 0.0 else -1) / (numeric.Abs(theta) + numeric.Sqrt(theta * theta + 1.0))
+                const c = 1.0 / numeric.Sqrt(t * t + 1.0)
+                const s = t * c
+                for k in range(0, 3, 1) {
+                    const akp = a.At(k * 3 + p)
+                    const akq = a.At(k * 3 + q)
+                    a.Set(k * 3 + p, c * akp - s * akq)
+                    a.Set(k * 3 + q, s * akp + c * akq)
+                }
+                for k in range(0, 3, 1) {
+                    const apk = a.At(p * 3 + k)
+                    const aqk = a.At(q * 3 + k)
+                    a.Set(p * 3 + k, c * apk - s * aqk)
+                    a.Set(q * 3 + k, s * apk + c * aqk)
+                }
+                for k in range(0, 3, 1) {
+                    const vkp = v.At(k * 3 + p)
+                    const vkq = v.At(k * 3 + q)
+                    v.Set(k * 3 + p, c * vkp - s * vkq)
+                    v.Set(k * 3 + q, s * vkp + c * vkq)
+                }
+            }
+        }
+    }
+    var best = 0
+    for i in range(1, 3, 1) {
+        if a.At(i * 3 + i) < a.At(best * 3 + best) {
+            best = i
+        }
+    }
+    return samples.DoublesOf([v.At(best), v.At(3 + best), v.At(6 + best)])
+}

@@ -1,0 +1,1680 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.streams
+import sinty.values
+import std.format
+import std.text as strings
+
+struct outputFormatData {
+    id String
+    label String
+    extension String
+    sequence bool
+    video bool
+    audioOnly bool
+    alpha bool
+    audio bool
+    depths cells.List<i32>
+    available bool
+    reason String
+    backend String
+}
+
+struct OutputFormat implements cells.Handle<OutputFormat> {
+    cell cells.Cell<outputFormatData>
+
+    fn Clone(self) OutputFormat { OutputFormat { cell = self.cell.Clone() } }
+
+    fn Same(self, other OutputFormat) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data outputFormatData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data outputFormatData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Label(self) String { cells.Read(self.cell, fn(data outputFormatData) String { strings.Copy(data.label) }) }
+
+    fn SetLabel(self, value String) void { self.cell.Edit(fn(&data outputFormatData) void capture(value) { data.label = strings.Copy(value) }) }
+
+    fn Extension(self) String { cells.Read(self.cell, fn(data outputFormatData) String { strings.Copy(data.extension) }) }
+
+    fn SetExtension(self, value String) void { self.cell.Edit(fn(&data outputFormatData) void capture(value) { data.extension = strings.Copy(value) }) }
+
+    fn Sequence(self) bool { cells.Read(self.cell, fn(data outputFormatData) bool { data.sequence }) }
+
+    fn SetSequence(self, value bool) void { self.cell.Edit(fn(&data outputFormatData) void capture(value) { data.sequence = value }) }
+
+    fn Video(self) bool { cells.Read(self.cell, fn(data outputFormatData) bool { data.video }) }
+
+    fn SetVideo(self, value bool) void { self.cell.Edit(fn(&data outputFormatData) void capture(value) { data.video = value }) }
+
+    fn AudioOnly(self) bool { cells.Read(self.cell, fn(data outputFormatData) bool { data.audioOnly }) }
+
+    fn SetAudioOnly(self, value bool) void { self.cell.Edit(fn(&data outputFormatData) void capture(value) { data.audioOnly = value }) }
+
+    fn Alpha(self) bool { cells.Read(self.cell, fn(data outputFormatData) bool { data.alpha }) }
+
+    fn SetAlpha(self, value bool) void { self.cell.Edit(fn(&data outputFormatData) void capture(value) { data.alpha = value }) }
+
+    fn Audio(self) bool { cells.Read(self.cell, fn(data outputFormatData) bool { data.audio }) }
+
+    fn SetAudio(self, value bool) void { self.cell.Edit(fn(&data outputFormatData) void capture(value) { data.audio = value }) }
+
+    fn Depths(self) cells.List<i32> { cells.Read(self.cell, fn(data outputFormatData) cells.List<i32> { data.depths.Clone() }) }
+
+    fn SetDepths(self, value cells.List<i32>) void { self.cell.Edit(fn(&data outputFormatData) void capture(value) { data.depths = value.Clone() }) }
+
+    fn Available(self) bool { cells.Read(self.cell, fn(data outputFormatData) bool { data.available }) }
+
+    fn SetAvailable(self, value bool) void { self.cell.Edit(fn(&data outputFormatData) void capture(value) { data.available = value }) }
+
+    fn Reason(self) String { cells.Read(self.cell, fn(data outputFormatData) String { strings.Copy(data.reason) }) }
+
+    fn SetReason(self, value String) void { self.cell.Edit(fn(&data outputFormatData) void capture(value) { data.reason = strings.Copy(value) }) }
+
+    fn Backend(self) String { cells.Read(self.cell, fn(data outputFormatData) String { strings.Copy(data.backend) }) }
+
+    fn SetBackend(self, value String) void { self.cell.Edit(fn(&data outputFormatData) void capture(value) { data.backend = strings.Copy(value) }) }
+}
+
+fn NoOutputFormat() OutputFormat { OutputFormat { cell = cells.NullCell<outputFormatData>() } }
+
+fn outputFormatFields() outputFormatData {
+
+    outputFormatData {
+        id = ""
+        label = ""
+        extension = ""
+        sequence = false
+        video = false
+        audioOnly = false
+        alpha = false
+        audio = false
+        depths = cells.NullList<i32>()
+        available = true
+        reason = ""
+        backend = ""
+    }
+}
+
+fn freshOutputFormat() OutputFormat {
+
+    OutputFormat { cell = cells.NewCell(outputFormatFields()) }
+}
+
+fn NewOutputFormat(id String, label String, extension String, sequence bool, alpha bool, depths cells.List<i32>) OutputFormat {
+    const made = freshOutputFormat()
+    made.SetIdValue(strings.Copy(id))
+    made.SetLabel(strings.Copy(label))
+    made.SetExtension(strings.Copy(extension))
+    made.SetSequence(sequence)
+    made.SetAlpha(alpha)
+    made.SetDepths(depths.Copy())
+    made.SetVideo(!sequence)
+    made
+}
+
+struct frameSinkData {
+    path String
+    moduleValue OutputModule
+    audio AudioClip
+    width i32
+    height i32
+    fps f64
+    written cells.List<String>
+}
+
+enum frameSinkSort {
+    Plain
+    SequenceSink(cells.Cell<sequenceSinkData>)
+    GstVideoSink(cells.Cell<gstVideoSinkData>)
+    FfmpegSink(cells.Cell<ffmpegSinkData>)
+    AudioSink(cells.Cell<audioSinkData>)
+    WebmAlphaSink(cells.Cell<webmAlphaSinkData>)
+    GifSink(cells.Cell<gifSinkData>)
+}
+
+methods frameSinkSort {
+    fn Clone(self) frameSinkSort {
+        match self {
+            Plain: .Plain
+            SequenceSink(held): .SequenceSink(held.Clone())
+            GstVideoSink(held): .GstVideoSink(held.Clone())
+            FfmpegSink(held): .FfmpegSink(held.Clone())
+            AudioSink(held): .AudioSink(held.Clone())
+            WebmAlphaSink(held): .WebmAlphaSink(held.Clone())
+            GifSink(held): .GifSink(held.Clone())
+        }
+    }
+
+    fn asSequenceSink(self, node FrameSink) SequenceSink {
+        match self {
+            SequenceSink(held): SequenceSink { base = node.Clone() cell = held.Clone() }
+            _: NoSequenceSink()
+        }
+    }
+
+    fn isSequenceSink(self) bool {
+        match self {
+            SequenceSink(_held): true
+            _: false
+        }
+    }
+
+    fn asGstVideoSink(self, node FrameSink) GstVideoSink {
+        match self {
+            GstVideoSink(held): GstVideoSink { base = node.Clone() cell = held.Clone() }
+            _: NoGstVideoSink()
+        }
+    }
+
+    fn isGstVideoSink(self) bool {
+        match self {
+            GstVideoSink(_held): true
+            _: false
+        }
+    }
+
+    fn asFfmpegSink(self, node FrameSink) FfmpegSink {
+        match self {
+            FfmpegSink(held): FfmpegSink { base = node.Clone() cell = held.Clone() }
+            _: NoFfmpegSink()
+        }
+    }
+
+    fn isFfmpegSink(self) bool {
+        match self {
+            FfmpegSink(_held): true
+            _: false
+        }
+    }
+
+    fn asAudioSink(self, node FrameSink) AudioSink {
+        match self {
+            AudioSink(held): AudioSink { base = node.Clone() cell = held.Clone() }
+            _: NoAudioSink()
+        }
+    }
+
+    fn isAudioSink(self) bool {
+        match self {
+            AudioSink(_held): true
+            _: false
+        }
+    }
+
+    fn asWebmAlphaSink(self, node FrameSink) WebmAlphaSink {
+        match self {
+            WebmAlphaSink(held): WebmAlphaSink { base = node.Clone() cell = held.Clone() }
+            _: NoWebmAlphaSink()
+        }
+    }
+
+    fn isWebmAlphaSink(self) bool {
+        match self {
+            WebmAlphaSink(_held): true
+            _: false
+        }
+    }
+
+    fn asGifSink(self, node FrameSink) GifSink {
+        match self {
+            GifSink(held): GifSink { base = node.Clone() cell = held.Clone() }
+            _: NoGifSink()
+        }
+    }
+
+    fn isGifSink(self) bool {
+        match self {
+            GifSink(_held): true
+            _: false
+        }
+    }
+}
+
+struct FrameSink implements cells.Handle<FrameSink> {
+    cell cells.Cell<frameSinkData>
+    sort frameSinkSort
+
+    fn Clone(self) FrameSink { FrameSink { cell = self.cell.Clone() sort = self.sort.Clone() } }
+
+    fn Same(self, other FrameSink) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data frameSinkData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data frameSinkData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Module(self) OutputModule { cells.Read(self.cell, fn(data frameSinkData) OutputModule { data.moduleValue.Clone() }) }
+
+    fn SetModule(self, value OutputModule) void { self.cell.Edit(fn(&data frameSinkData) void capture(value) { data.moduleValue = value.Clone() }) }
+
+    fn Audio(self) AudioClip { cells.Read(self.cell, fn(data frameSinkData) AudioClip { data.audio.Clone() }) }
+
+    fn SetAudio(self, value AudioClip) void { self.cell.Edit(fn(&data frameSinkData) void capture(value) { data.audio = value.Clone() }) }
+
+    fn Width(self) i32 { cells.Read(self.cell, fn(data frameSinkData) i32 { data.width }) }
+
+    fn SetWidth(self, value i32) void { self.cell.Edit(fn(&data frameSinkData) void capture(value) { data.width = value }) }
+
+    fn Height(self) i32 { cells.Read(self.cell, fn(data frameSinkData) i32 { data.height }) }
+
+    fn SetHeight(self, value i32) void { self.cell.Edit(fn(&data frameSinkData) void capture(value) { data.height = value }) }
+
+    fn Fps(self) f64 { cells.Read(self.cell, fn(data frameSinkData) f64 { data.fps }) }
+
+    fn SetFps(self, value f64) void { self.cell.Edit(fn(&data frameSinkData) void capture(value) { data.fps = value }) }
+
+    fn Written(self) cells.List<String> { cells.Read(self.cell, fn(data frameSinkData) cells.List<String> { data.written.Clone() }) }
+
+    fn SetWritten(self, value cells.List<String>) void { self.cell.Edit(fn(&data frameSinkData) void capture(value) { data.written = value.Clone() }) }
+
+    fn Begin(self, width i32, height i32, fps f64) Result<bool, values.Fault> {
+        if self.IsGifSink() return self.AsGifSink().Begin(width, height, fps)
+        if self.IsWebmAlphaSink() return self.AsWebmAlphaSink().Begin(width, height, fps)
+        if self.IsAudioSink() return self.AsAudioSink().Begin(width, height, fps)
+        if self.IsFfmpegSink() return self.AsFfmpegSink().Begin(width, height, fps)
+        if self.IsGstVideoSink() return self.AsGstVideoSink().Begin(width, height, fps)
+        if self.IsSequenceSink() return self.AsSequenceSink().Begin(width, height, fps)
+        panic("abstract")
+    }
+
+    fn Write(self, premul rasters.FloatImage, index i32) Result<bool, values.Fault> {
+        if self.IsGifSink() return self.AsGifSink().Write(premul, index)
+        if self.IsWebmAlphaSink() return self.AsWebmAlphaSink().Write(premul, index)
+        if self.IsAudioSink() return self.AsAudioSink().Write(premul, index)
+        if self.IsFfmpegSink() return self.AsFfmpegSink().Write(premul, index)
+        if self.IsGstVideoSink() return self.AsGstVideoSink().Write(premul, index)
+        if self.IsSequenceSink() return self.AsSequenceSink().Write(premul, index)
+        panic("abstract")
+    }
+
+    fn Finish(self) Result<bool, values.Fault> {
+        if self.IsGifSink() return self.AsGifSink().Finish()
+        if self.IsWebmAlphaSink() return self.AsWebmAlphaSink().Finish()
+        if self.IsAudioSink() return self.AsAudioSink().Finish()
+        if self.IsFfmpegSink() return self.AsFfmpegSink().Finish()
+        if self.IsGstVideoSink() return self.AsGstVideoSink().Finish()
+        if self.IsSequenceSink() return self.AsSequenceSink().Finish()
+        panic("abstract")
+    }
+
+    fn Abort(self) void {
+        if self.IsWebmAlphaSink() {
+            self.AsWebmAlphaSink().Abort()
+            return
+        }
+        if self.IsFfmpegSink() {
+            self.AsFfmpegSink().Abort()
+            return
+        }
+        if self.IsGstVideoSink() {
+            self.AsGstVideoSink().Abort()
+            return
+        }
+        self.ownAbort()
+    }
+
+    fn ownAbort(self) void {
+
+    }
+
+    fn AsSequenceSink(self) SequenceSink { self.sort.asSequenceSink(self) }
+
+    fn IsSequenceSink(self) bool { self.sort.isSequenceSink() }
+
+    fn AsGstVideoSink(self) GstVideoSink { self.sort.asGstVideoSink(self) }
+
+    fn IsGstVideoSink(self) bool { self.sort.isGstVideoSink() }
+
+    fn AsFfmpegSink(self) FfmpegSink { self.sort.asFfmpegSink(self) }
+
+    fn IsFfmpegSink(self) bool { self.sort.isFfmpegSink() }
+
+    fn AsAudioSink(self) AudioSink { self.sort.asAudioSink(self) }
+
+    fn IsAudioSink(self) bool { self.sort.isAudioSink() }
+
+    fn AsWebmAlphaSink(self) WebmAlphaSink { self.sort.asWebmAlphaSink(self) }
+
+    fn IsWebmAlphaSink(self) bool { self.sort.isWebmAlphaSink() }
+
+    fn AsGifSink(self) GifSink { self.sort.asGifSink(self) }
+
+    fn IsGifSink(self) bool { self.sort.isGifSink() }
+}
+
+fn NoFrameSink() FrameSink { FrameSink { cell = cells.NullCell<frameSinkData>() sort = .Plain } }
+
+fn frameSinkFields() frameSinkData {
+
+    frameSinkData {
+        path = ""
+        moduleValue = NoOutputModule()
+        audio = NoAudioClip()
+        width = 0
+        height = 0
+        fps = 30.0
+        written = cells.Texts()
+    }
+}
+
+struct sequenceSinkData {
+    format OutputFormat
+}
+
+struct SequenceSink implements cells.Handle<SequenceSink> {
+    base FrameSink
+    cell cells.Cell<sequenceSinkData>
+
+    fn Clone(self) SequenceSink { SequenceSink { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other SequenceSink) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Format(self) OutputFormat { cells.Read(self.cell, fn(data sequenceSinkData) OutputFormat { data.format.Clone() }) }
+
+    fn SetFormat(self, value OutputFormat) void { self.cell.Edit(fn(&data sequenceSinkData) void capture(value) { data.format = value.Clone() }) }
+
+    fn Begin(self, width i32, height i32, fps f64) Result<bool, values.Fault> {
+        self.base.SetWidth(width)
+        self.base.SetHeight(height)
+        self.base.SetFps(fps)
+        const dir = values.DirectoryName(FramePath(self.base.Path(), 0, self.Format().Extension()))
+        discard values.MakeDirectories(dir)
+        .Ok(true)
+    }
+
+    fn Write(self, premul rasters.FloatImage, index i32) Result<bool, values.Fault> {
+        const file = FramePath(self.base.Path(), index, self.Format().Extension())
+        const alpha = self.base.Module().Alpha() && self.Format().Alpha()
+        var img = premul.Clone()
+        if !alpha {
+            img = premul.Copy()
+            const n = img.PixelCount()
+            var i u64 = 0
+            while i < n {
+                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), 1.0)
+                i = values.AddU64(i, 1)
+            }
+        }
+        const subject = self.Format().IdValue()
+        if subject == "png-sequence" {
+            const got = EncodePng(img, 16 if self.base.Module().BitDepth() >= 16 else 8, alpha, true) else fault { return .Err(fault) }
+            const done = values.WriteFile(file, got) else fault { return .Err(fault) }
+            discard done
+        }
+        if subject == "tiff-sequence" {
+            const got = TiffEncode(img, self.base.Module().BitDepth(), alpha, true) else fault { return .Err(fault) }
+            const done = values.WriteFile(file, got) else fault { return .Err(fault) }
+            discard done
+        }
+        if subject == "exr-sequence" {
+            var lin = img.Clone()
+            if self.base.Module().ColorSpace() != "" && self.base.Module().ColorSpace() != "linear-srgb" {
+                lin = Unpremultiplied(img)
+                Convert(lin, "linear-srgb", self.base.Module().ColorSpace())
+                Premultiply(lin)
+            }
+            const got = ExrEncode(lin, self.base.Module().BitDepth() < 32, true, alpha) else fault { return .Err(fault) }
+            const done = values.WriteFile(file, got) else fault { return .Err(fault) }
+            discard done
+        }
+        if subject == "jpeg-sequence" {
+            const done = SavePixbuf(img, file, "jpeg", self.base.Module().Quality(), false) else fault { return .Err(fault) }
+            discard done
+        }
+        if subject == "webp-sequence" {
+            const done = SavePixbuf(img, file, "webp", self.base.Module().Quality(), alpha) else fault { return .Err(fault) }
+            discard done
+        }
+        if subject != "png-sequence" && subject != "tiff-sequence" && subject != "exr-sequence" && subject != "jpeg-sequence" && subject != "webp-sequence" {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", i18n.Tr("Unknown image sequence format")))
+        }
+        self.base.Written().Add(strings.Copy(file))
+        .Ok(true)
+    }
+
+    fn Finish(self) Result<bool, values.Fault> {
+        .Ok(true)
+    }
+}
+
+fn NoSequenceSink() SequenceSink { SequenceSink { base = NoFrameSink() cell = cells.NullCell<sequenceSinkData>() } }
+
+fn sequenceSinkFields() sequenceSinkData {
+
+    sequenceSinkData {
+        format = NoOutputFormat()
+    }
+}
+
+fn freshSequenceSink() SequenceSink {
+    const cell0 = cells.NewCell(sequenceSinkFields())
+    SequenceSink { base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .SequenceSink(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewSequenceSink(formatValue OutputFormat) SequenceSink {
+    const made = freshSequenceSink()
+    made.SetFormat(formatValue.Clone())
+    made
+}
+
+struct gstVideoSinkData {
+    format OutputFormat
+    graph MediaGraph
+    encW i32
+    encH i32
+    frameNs i64
+    frames i32
+}
+
+struct GstVideoSink implements cells.Handle<GstVideoSink> {
+    base FrameSink
+    cell cells.Cell<gstVideoSinkData>
+
+    fn Clone(self) GstVideoSink { GstVideoSink { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other GstVideoSink) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Format(self) OutputFormat { cells.Read(self.cell, fn(data gstVideoSinkData) OutputFormat { data.format.Clone() }) }
+
+    fn SetFormat(self, value OutputFormat) void { self.cell.Edit(fn(&data gstVideoSinkData) void capture(value) { data.format = value.Clone() }) }
+
+    fn Pipeline(self) MediaGraph { cells.Read(self.cell, fn(data gstVideoSinkData) MediaGraph { data.graph.Clone() }) }
+
+    fn SetPipeline(self, value MediaGraph) void { self.cell.Edit(fn(&data gstVideoSinkData) void capture(value) { data.graph = value.Clone() }) }
+
+    fn EncW(self) i32 { cells.Read(self.cell, fn(data gstVideoSinkData) i32 { data.encW }) }
+
+    fn SetEncW(self, value i32) void { self.cell.Edit(fn(&data gstVideoSinkData) void capture(value) { data.encW = value }) }
+
+    fn EncH(self) i32 { cells.Read(self.cell, fn(data gstVideoSinkData) i32 { data.encH }) }
+
+    fn SetEncH(self, value i32) void { self.cell.Edit(fn(&data gstVideoSinkData) void capture(value) { data.encH = value }) }
+
+    fn FrameNs(self) i64 { cells.Read(self.cell, fn(data gstVideoSinkData) i64 { data.frameNs }) }
+
+    fn SetFrameNs(self, value i64) void { self.cell.Edit(fn(&data gstVideoSinkData) void capture(value) { data.frameNs = value }) }
+
+    fn Frames(self) i32 { cells.Read(self.cell, fn(data gstVideoSinkData) i32 { data.frames }) }
+
+    fn SetFrames(self, value i32) void { self.cell.Edit(fn(&data gstVideoSinkData) void capture(value) { data.frames = value }) }
+
+    fn VideoBranch(self) String {
+        const q = numeric.ClampInt(self.base.Module().Quality(), 0, 100)
+        const kbps = self.base.Module().BitrateKbps()
+        const subject = self.Format().IdValue()
+        if subject == "h264-mp4" {
+            const x264 = "x264enc bitrate=" + format.I32(kbps) + " speed-preset=medium" if kbps > 0 else "x264enc pass=quant quantizer=" + format.I32(values.IntOfF64(numeric.Round(50.0 - f64.From(q) * 0.38))) + " speed-preset=medium"
+            return "videoconvert ! video/x-raw,format=I420 ! " + x264 + " ! h264parse ! mux."
+        }
+        if subject == "hevc-mp4" {
+            const x265 = "x265enc bitrate=" + format.I32(kbps) if kbps > 0 else "x265enc option-string=\"crf=" + format.I32(values.IntOfF64(numeric.Round(51.0 - f64.From(q) * 0.36))) + "\""
+            return "videoconvert ! video/x-raw,format=I420 ! " + x265 + " ! h265parse ! mux."
+        }
+        if subject == "av1-mp4" || subject == "av1-webm" {
+            var enc Option<String> = .None
+            if HasElement("svtav1enc") && self.EncW() >= 64 && self.EncH() >= 64 {
+                enc = .Some("svtav1enc target-bitrate=" + format.I32(kbps) + " preset=10") if kbps > 0 else .Some("svtav1enc crf=" + format.I32(values.IntOfF64(numeric.Round(63.0 - f64.From(q) * 0.5))) + " preset=10")
+            } else {
+                enc = .Some("av1enc cpu-used=8 end-usage=q max-quantizer=" + format.I32(values.IntOfF64(numeric.Round(63.0 - f64.From(q) * 0.5))))
+            }
+            return "videoconvert ! video/x-raw,format=I420 ! " + cells.OrEmpty(enc) + " ! av1parse ! mux."
+        }
+        if subject == "vp9-webm" {
+            const vp9 = "vp9enc target-bitrate=" + format.I32(kbps * 1000) + " deadline=1 cpu-used=5" if kbps > 0 else "vp9enc end-usage=cq cq-level=" + format.I32(values.IntOfF64(numeric.Round(63.0 - f64.From(q) * 0.5))) + " deadline=1 cpu-used=5 target-bitrate=0"
+            return "videoconvert ! video/x-raw,format=I420 ! " + vp9 + " ! mux."
+        }
+        if subject == "png-mov" {
+            return "videoconvert ! video/x-raw,format=RGBA ! pngenc compression-level=4 ! mux."
+        }
+        if subject == "prores-422-mov" return "videoconvert ! avenc_prores_ks profile=3 ! mux."
+        if subject == "prores-4444-mov" return "videoconvert ! avenc_prores_ks profile=4 ! mux."
+        if subject == "dnxhr-mov" {
+            return "videoconvert ! video/x-raw,format=Y42B ! avenc_dnxhd profile=dnxhr-hq ! mux."
+        }
+        return ""
+    }
+
+    fn Mux(self) String {
+        const subject = self.Format().Extension()
+        if subject == "webm" return "webmmux name=mux"
+        if subject == "mov" return "qtmux name=mux"
+        return "mp4mux name=mux faststart=true"
+    }
+
+    fn AudioBranch(self) String {
+        const subject = self.Format().Extension()
+        if subject == "webm" return "audioconvert ! audioresample ! opusenc bitrate=160000 ! mux."
+        if subject == "mov" return "audioconvert ! audio/x-raw,format=S16LE ! mux."
+        return "audioconvert ! audioresample ! voaacenc bitrate=192000 ! aacparse ! mux."
+    }
+
+    fn Begin(self, width i32, height i32, fps f64) Result<bool, values.Fault> {
+        self.base.SetWidth(width)
+        self.base.SetHeight(height)
+        self.base.SetFps(fps)
+        if self.Format().IdValue() == "dnxhr-mov" && (width < 256 || height < 120) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", i18n.Tr("DNxHR needs frames of at least 256 by 120 pixels")))
+        }
+        const needsEven = self.Format().IdValue() != "png-mov"
+        self.SetEncW(width + width % 2 if needsEven else width)
+        self.SetEncH(height + height % 2 if needsEven else height)
+        var num = 0
+        var den = 0
+        FpsFraction(fps, &num, &den)
+        self.SetFrameNs(values.LongOfF64(1000000000.0 * f64.From(den) / f64.From(num)))
+        const dir = values.DirectoryName(self.base.Path())
+        discard values.MakeDirectories(dir)
+        const withAudio = !self.base.Audio().IsNull() && self.base.Module().IncludeAudio()
+        const desc = cells.NewWriter()
+        desc.Append("appsrc name=v format=time is-live=false block=false max-bytes=" + format.U32(values.UintOfI32(self.EncW() * self.EncH() * 4 * 4)) + " caps=\"video/x-raw,format=RGBA,width=" + format.I32(self.EncW()) + ",height=" + format.I32(self.EncH()) + ",framerate=" + format.I32(num) + "/" + format.I32(den) + "\" ! queue ! ")
+        desc.Append(self.VideoBranch())
+        desc.Append(" " + self.Mux() + " ! filesink name=sink")
+        if withAudio {
+            desc.Append(" appsrc name=a format=time is-live=false block=false max-bytes=0 caps=\"" + AudioCaps(self.base.Audio().Rate()) + "\" ! queue ! " + self.AudioBranch())
+        }
+        self.SetPipeline(MediaGraphParse(desc.Text()))
+        if self.Pipeline().IsNull() {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("Cannot build the encoder")))
+        }
+        self.Pipeline().SetLocation("sink", self.base.Path())
+        if !self.Pipeline().Play() {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The encoder could not start")))
+        }
+        if withAudio {
+            PushAudio(self.Pipeline(), "a", self.base.Audio(), self.base.Audio().Duration())
+        }
+        .Ok(true)
+    }
+
+    fn Write(self, premul rasters.FloatImage, index i32) Result<bool, values.Fault> {
+        const alpha = self.Format().Alpha() && self.base.Module().Alpha()
+        const data = Rgba8(premul, alpha, self.EncW(), self.EncH())
+        const done = self.CheckBus() else fault { return .Err(fault) }
+        discard done
+        var waited = 0
+        while self.Pipeline().Waiting("v") >= values.UlongOfI32(self.EncW() * self.EncH() * 4 * 4) && waited < 120000 {
+            SleepMs(5)
+            waited += 5
+            const done2 = self.CheckBus() else fault { return .Err(fault) }
+            discard done2
+        }
+        if waited >= 120000 {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The encoder stopped responding")))
+        }
+        const taken = self.Pipeline().Push("v", data, i64.From(self.Frames()) * self.FrameNs(), self.FrameNs())
+        self.SetFrames(self.Frames() + 1)
+        if !taken {
+            const done2 = self.CheckBus() else fault { return .Err(fault) }
+            discard done2
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The encoder stopped accepting frames")))
+        }
+        .Ok(true)
+    }
+
+    fn CheckBus(self) Result<bool, values.Fault> {
+        const text = self.Pipeline().Problem()
+        if !text.IsNone() {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", cells.OrEmpty(text)))
+        }
+        .Ok(true)
+    }
+
+    fn Finish(self) Result<bool, values.Fault> {
+        self.Pipeline().End("v")
+        const done = WaitEos(self.Pipeline(), 600) else fault { return .Err(fault) }
+        discard done
+        self.Pipeline().Stop()
+        self.base.Written().Add(self.base.Path())
+        .Ok(true)
+    }
+
+    fn Abort(self) void {
+        if !self.Pipeline().IsNull() {
+            self.Pipeline().Stop()
+        }
+        discard values.RemoveFile(self.base.Path())
+    }
+}
+
+fn NoGstVideoSink() GstVideoSink { GstVideoSink { base = NoFrameSink() cell = cells.NullCell<gstVideoSinkData>() } }
+
+fn gstVideoSinkFields() gstVideoSinkData {
+
+    gstVideoSinkData {
+        format = NoOutputFormat()
+        graph = NoMediaGraph()
+        encW = 0
+        encH = 0
+        frameNs = 0
+        frames = 0
+    }
+}
+
+fn freshGstVideoSink() GstVideoSink {
+    const cell0 = cells.NewCell(gstVideoSinkFields())
+    GstVideoSink { base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .GstVideoSink(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewGstVideoSink(formatValue OutputFormat) GstVideoSink {
+    const made = freshGstVideoSink()
+    made.SetFormat(formatValue.Clone())
+    made
+}
+
+struct ffmpegSinkData {
+    format OutputFormat
+    proc streams.Subprocess
+    stdinStream streams.OutputStream
+    audioTmp String
+}
+
+struct FfmpegSink implements cells.Handle<FfmpegSink> {
+    base FrameSink
+    cell cells.Cell<ffmpegSinkData>
+
+    fn Clone(self) FfmpegSink { FfmpegSink { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other FfmpegSink) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Format(self) OutputFormat { cells.Read(self.cell, fn(data ffmpegSinkData) OutputFormat { data.format.Clone() }) }
+
+    fn SetFormat(self, value OutputFormat) void { self.cell.Edit(fn(&data ffmpegSinkData) void capture(value) { data.format = value.Clone() }) }
+
+    fn Proc(self) streams.Subprocess { cells.Read(self.cell, fn(data ffmpegSinkData) streams.Subprocess { data.proc.Clone() }) }
+
+    fn SetProc(self, value streams.Subprocess) void { self.cell.Edit(fn(&data ffmpegSinkData) void capture(value) { data.proc = value.Clone() }) }
+
+    fn StdinStream(self) streams.OutputStream { cells.Read(self.cell, fn(data ffmpegSinkData) streams.OutputStream { data.stdinStream.Clone() }) }
+
+    fn SetStdinStream(self, value streams.OutputStream) void { self.cell.Edit(fn(&data ffmpegSinkData) void capture(value) { data.stdinStream = value.Clone() }) }
+
+    fn AudioTmp(self) String { cells.Read(self.cell, fn(data ffmpegSinkData) String { strings.Copy(data.audioTmp) }) }
+
+    fn SetAudioTmp(self, value String) void { self.cell.Edit(fn(&data ffmpegSinkData) void capture(value) { data.audioTmp = strings.Copy(value) }) }
+
+    fn Begin(self, width i32, height i32, fps f64) Result<bool, values.Fault> {
+        self.base.SetWidth(width)
+        self.base.SetHeight(height)
+        self.base.SetFps(fps)
+        discard values.MakeDirectories(values.DirectoryName(self.base.Path()))
+        const ff = FfmpegPath()
+        if ff.IsNone() {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", self.Format().Reason()))
+        }
+        if self.Format().IdValue() == "dnxhr-mov" && (width < 256 || height < 120) {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", i18n.Tr("DNxHR needs frames of at least 256 by 120 pixels")))
+        }
+        var args = cells.TextsOf([cells.OrEmpty(ff), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba64le", "-s", format.I32(width) + "x" + format.I32(height), "-framerate", values.Fixed(fps, 6), "-i", "-"])
+        if !self.base.Audio().IsNull() && self.base.Module().IncludeAudio() {
+            self.SetAudioTmp(self.base.Path() + ".audio.wav")
+            const done = values.WriteFile(self.AudioTmp(), WavEncode(self.base.Audio())) else fault { return .Err(fault) }
+            discard done
+            args.Add("-i")
+            args.Add(self.AudioTmp())
+            args.Add("-map")
+            args.Add("0:v")
+            args.Add("-map")
+            args.Add("1:a")
+            args.Add("-c:a")
+            args.Add("pcm_s16le")
+            args.Add("-shortest")
+        }
+        const subject = self.Format().IdValue()
+        if subject == "prores-4444-mov" {
+            for a in cells.TextsOf(["-c:v", "prores_ks", "-profile:v", "4", "-vendor", "apl0", "-pix_fmt", "yuva444p10le"]).Items() {
+                args.Add(strings.Copy(a))
+            }
+        }
+        if subject == "prores-422-mov" {
+            for a in cells.TextsOf(["-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0", "-pix_fmt", "yuv422p10le"]).Items() {
+                args.Add(strings.Copy(a))
+            }
+        }
+        if subject != "prores-4444-mov" && subject != "prores-422-mov" {
+            for a in cells.TextsOf(["-c:v", "dnxhd", "-profile:v", "dnxhr_hq", "-pix_fmt", "yuv422p"]).Items() {
+                args.Add(strings.Copy(a))
+            }
+        }
+        args.Add(self.base.Path())
+        const got = streams.NewSubprocess(args, 1 | 16) else fault { return .Err(fault) }
+        self.SetProc(got.Clone())
+        self.SetStdinStream(self.Proc().StdinPipe())
+        .Ok(true)
+    }
+
+    fn Write(self, premul rasters.FloatImage, index i32) Result<bool, values.Fault> {
+        const alpha = self.Format().Alpha() && self.base.Module().Alpha()
+        const img = Unpremultiplied(premul)
+        const data = values.NewOctets(values.IntOfU64(values.MulU64(values.MulU64(values.UlongOfI32(self.base.Width()), values.UlongOfI32(self.base.Height())), 8)))
+        var y = 0
+        while y < self.base.Height() {
+            var x = 0
+            while x < self.base.Width() {
+                const i = img.Offset(x, y)
+                const o = values.MulU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(self.base.Width())), values.UlongOfI32(x)), 8)
+                const a = numeric.Clamp(img.Data().At(values.IntOfU64(values.AddU64(i, 3))), 0.0, 1.0)
+                for c in range(0, 4, 1) {
+                    var v = 0.0
+                    if c == 3 {
+                        v = a if alpha else 1.0
+                    } else {
+                        v = img.Data().At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))))
+                        if !alpha {
+                            v = values.Single(v * a)
+                        }
+                        v = rasters.LinearToSrgb(numeric.Clamp(v, 0.0, 1.0))
+                    }
+                    const s = values.UshortOfF64(values.Single(numeric.Round(values.Single(v * 65535.0))))
+                    data.Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c * 2))), values.ByteOfU16(s))
+                    data.Set(values.IntOfU64(values.AddU64(values.AddU64(o, values.UlongOfI32(c * 2)), 1)), values.ByteOfU16(s >> 8))
+                }
+                x += 1
+            }
+            y += 1
+        }
+        var writtenBytes u64 = 0
+        var count i64 = 0
+        const got = self.StdinStream().WriteAll(data, &count, streams.NoCancellable()) else fault { return .Err(fault) }
+        writtenBytes = values.UlongOfI64(count)
+        .Ok(true)
+    }
+
+    fn Finish(self) Result<bool, values.Fault> {
+        var errText Option<String> = .None
+        var output Option<String> = .None
+        var errors Option<String> = .None
+        const got = self.Proc().CommunicateUtf8(.None, &output, &errors, streams.NoCancellable()) else fault { return .Err(fault) }
+        errText = errors
+        if self.AudioTmp() != "" {
+            discard values.RemoveFile(self.AudioTmp())
+        }
+        if !self.Proc().Successful() {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Fill1(i18n.Tr("FFmpeg failed: %s"), cells.Strip(cells.Or(errText, "")))))
+        }
+        self.base.Written().Add(self.base.Path())
+        .Ok(true)
+    }
+
+    fn Abort(self) void {
+        if !self.Proc().IsNull() {
+            self.Proc().ForceExit()
+        }
+        if self.AudioTmp() != "" {
+            discard values.RemoveFile(self.AudioTmp())
+        }
+        discard values.RemoveFile(self.base.Path())
+    }
+}
+
+fn NoFfmpegSink() FfmpegSink { FfmpegSink { base = NoFrameSink() cell = cells.NullCell<ffmpegSinkData>() } }
+
+fn ffmpegSinkFields() ffmpegSinkData {
+
+    ffmpegSinkData {
+        format = NoOutputFormat()
+        proc = streams.NoSubprocess()
+        stdinStream = streams.NoOutputStream()
+        audioTmp = ""
+    }
+}
+
+fn freshFfmpegSink() FfmpegSink {
+    const cell0 = cells.NewCell(ffmpegSinkFields())
+    FfmpegSink { base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .FfmpegSink(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewFfmpegSink(formatValue OutputFormat) FfmpegSink {
+    const made = freshFfmpegSink()
+    made.SetFormat(formatValue.Clone())
+    made
+}
+
+struct audioSinkData {
+    format OutputFormat
+}
+
+struct AudioSink implements cells.Handle<AudioSink> {
+    base FrameSink
+    cell cells.Cell<audioSinkData>
+
+    fn Clone(self) AudioSink { AudioSink { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other AudioSink) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Format(self) OutputFormat { cells.Read(self.cell, fn(data audioSinkData) OutputFormat { data.format.Clone() }) }
+
+    fn SetFormat(self, value OutputFormat) void { self.cell.Edit(fn(&data audioSinkData) void capture(value) { data.format = value.Clone() }) }
+
+    fn Begin(self, width i32, height i32, fps f64) Result<bool, values.Fault> {
+        discard values.MakeDirectories(values.DirectoryName(self.base.Path()))
+        .Ok(true)
+    }
+
+    fn Write(self, premul rasters.FloatImage, index i32) Result<bool, values.Fault> {
+        .Ok(true)
+    }
+
+    fn Finish(self) Result<bool, values.Fault> {
+        const found = self.base.Audio()
+        const clip = found.Clone() if !found.IsNull() else NewAudioClip()
+        if self.Format().IdValue() == "wav" {
+            const done = values.WriteFile(self.base.Path(), WavEncode(clip)) else fault { return .Err(fault) }
+            discard done
+            self.base.Written().Add(self.base.Path())
+            return .Ok(true)
+        }
+        const branch = "audioconvert ! audio/x-raw,format=S16LE ! flacenc ! filesink name=sink" if self.Format().IdValue() == "flac" else "audioconvert ! audioresample ! voaacenc bitrate=192000 ! aacparse ! mp4mux ! filesink name=sink"
+        const graph = MediaGraphParse("appsrc name=a format=time is-live=false block=false max-bytes=0 caps=\"" + AudioCaps(clip.Rate()) + "\" ! " + branch)
+        graph.SetLocation("sink", self.base.Path())
+        discard graph.Play()
+        PushAudio(graph, "a", clip, clip.Duration())
+        const done = WaitEos(graph, 600) else fault { return .Err(fault) }
+        discard done
+        graph.Stop()
+        self.base.Written().Add(self.base.Path())
+        .Ok(true)
+    }
+}
+
+fn NoAudioSink() AudioSink { AudioSink { base = NoFrameSink() cell = cells.NullCell<audioSinkData>() } }
+
+fn audioSinkFields() audioSinkData {
+
+    audioSinkData {
+        format = NoOutputFormat()
+    }
+}
+
+fn freshAudioSink() AudioSink {
+    const cell0 = cells.NewCell(audioSinkFields())
+    AudioSink { base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .AudioSink(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewAudioSink(formatValue OutputFormat) AudioSink {
+    const made = freshAudioSink()
+    made.SetFormat(formatValue.Clone())
+    made
+}
+
+struct ebmlData {
+    buf values.Octets
+}
+
+struct Ebml implements cells.Handle<Ebml> {
+    cell cells.Cell<ebmlData>
+
+    fn Clone(self) Ebml { Ebml { cell = self.cell.Clone() } }
+
+    fn Same(self, other Ebml) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Buf(self) values.Octets { cells.Read(self.cell, fn(data ebmlData) values.Octets { data.buf.Clone() }) }
+
+    fn SetBuf(self, value values.Octets) void { self.cell.Edit(fn(&data ebmlData) void capture(value) { data.buf = value.Clone() }) }
+
+    fn Element(self, id u32, payload values.Octets) void {
+        self.Buf().AddAll(EbmlIdBytes(id))
+        self.Buf().AddAll(EbmlSizeBytes(values.UlongOfI32(payload.Size())))
+        self.Buf().AddAll(payload)
+    }
+
+    fn Uint(self, id u32, v u64) void {
+        var v2 = v
+        var len = 1
+        while len < 8 && v2 >= values.ShlU64(u64.From(1), values.IntOfU64(values.UlongOfI32(8 * len))) {
+            len += 1
+        }
+        const p = values.NewOctets(len)
+        for i in range(len - 1, 0 - 1, -1) {
+            p.Set(i, values.ByteOfU64(v2 & 0xff))
+            v2 = v2 >> 8
+        }
+        self.Element(id, p)
+    }
+
+    fn Float64(self, id u32, v f64) void {
+        var bits = DoubleBits(v)
+        const p = values.NewOctets(8)
+        for i in range(7, 0 - 1, -1) {
+            p.Set(i, values.ByteOfU64(bits & 0xff))
+            bits = bits >> 8
+        }
+        self.Element(id, p)
+    }
+
+    fn Str(self, id u32, s String) void {
+        self.Element(id, values.OctetsOfText(s))
+    }
+
+    fn Child(self, id u32, inner Ebml) void {
+        self.Element(id, inner.Buf())
+    }
+}
+
+fn NoEbml() Ebml { Ebml { cell = cells.NullCell<ebmlData>() } }
+
+fn ebmlFields() ebmlData {
+
+    ebmlData {
+        buf = values.NewOctets(0)
+    }
+}
+
+fn freshEbml() Ebml {
+
+    Ebml { cell = cells.NewCell(ebmlFields()) }
+}
+
+fn NewEbml() Ebml {
+    const made = freshEbml()
+    made
+}
+
+fn EbmlIdBytes(id u32) values.Octets {
+    if id > 0xffffff return values.OctetsOfInts([i32.From(values.ByteOfU32(id >> 24)), i32.From(values.ByteOfU32(id >> 16)), i32.From(values.ByteOfU32(id >> 8)), i32.From(values.ByteOfU32(id))])
+    if id > 0xffff return values.OctetsOfInts([i32.From(values.ByteOfU32(id >> 16)), i32.From(values.ByteOfU32(id >> 8)), i32.From(values.ByteOfU32(id))])
+    if id > 0xff return values.OctetsOfInts([i32.From(values.ByteOfU32(id >> 8)), i32.From(values.ByteOfU32(id))])
+    return values.OctetsOfInts([i32.From(values.ByteOfU32(id))])
+}
+
+fn EbmlSizeBytes(size u64) values.Octets {
+    var len = 1
+    while len < 8 && size >= values.SubU64(values.ShlU64(u64.From(1), values.IntOfU64(values.UlongOfI32(7 * len))), 1) {
+        len += 1
+    }
+    const r = values.NewOctets(len)
+    var v = size | values.ShlU64(u64.From(1), values.IntOfU64(values.UlongOfI32(7 * len)))
+    for i in range(len - 1, 0 - 1, -1) {
+        r.Set(i, values.ByteOfU64(v & 0xff))
+        v = v >> 8
+    }
+    return r.Copy()
+}
+
+struct encodedPacketData {
+    data values.Octets
+    pts i64
+    key bool
+}
+
+struct EncodedPacket implements cells.Handle<EncodedPacket> {
+    cell cells.Cell<encodedPacketData>
+
+    fn Clone(self) EncodedPacket { EncodedPacket { cell = self.cell.Clone() } }
+
+    fn Same(self, other EncodedPacket) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data encodedPacketData) values.Octets { data.data.Clone() }) }
+
+    fn SetData(self, value values.Octets) void { self.cell.Edit(fn(&data encodedPacketData) void capture(value) { data.data = value.Clone() }) }
+
+    fn Pts(self) i64 { cells.Read(self.cell, fn(data encodedPacketData) i64 { data.pts }) }
+
+    fn SetPts(self, value i64) void { self.cell.Edit(fn(&data encodedPacketData) void capture(value) { data.pts = value }) }
+
+    fn Key(self) bool { cells.Read(self.cell, fn(data encodedPacketData) bool { data.key }) }
+
+    fn SetKey(self, value bool) void { self.cell.Edit(fn(&data encodedPacketData) void capture(value) { data.key = value }) }
+}
+
+fn NoEncodedPacket() EncodedPacket { EncodedPacket { cell = cells.NullCell<encodedPacketData>() } }
+
+fn encodedPacketFields() encodedPacketData {
+
+    encodedPacketData {
+        data = values.NoOctets()
+        pts = 0
+        key = false
+    }
+}
+
+fn freshEncodedPacket() EncodedPacket {
+
+    EncodedPacket { cell = cells.NewCell(encodedPacketFields()) }
+}
+
+fn NewEncodedPacket() EncodedPacket {
+    const made = freshEncodedPacket()
+    made
+}
+
+struct webmAlphaSinkData {
+    colorPipe MediaGraph
+    alphaPipe MediaGraph
+    encW i32
+    encH i32
+    frameNs i64
+    frames i32
+    colorPackets cells.List<EncodedPacket>
+    alphaPackets cells.List<EncodedPacket>
+}
+
+struct WebmAlphaSink implements cells.Handle<WebmAlphaSink> {
+    base FrameSink
+    cell cells.Cell<webmAlphaSinkData>
+
+    fn Clone(self) WebmAlphaSink { WebmAlphaSink { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other WebmAlphaSink) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn ColorPipe(self) MediaGraph { cells.Read(self.cell, fn(data webmAlphaSinkData) MediaGraph { data.colorPipe.Clone() }) }
+
+    fn SetColorPipe(self, value MediaGraph) void { self.cell.Edit(fn(&data webmAlphaSinkData) void capture(value) { data.colorPipe = value.Clone() }) }
+
+    fn AlphaPipe(self) MediaGraph { cells.Read(self.cell, fn(data webmAlphaSinkData) MediaGraph { data.alphaPipe.Clone() }) }
+
+    fn SetAlphaPipe(self, value MediaGraph) void { self.cell.Edit(fn(&data webmAlphaSinkData) void capture(value) { data.alphaPipe = value.Clone() }) }
+
+    fn EncW(self) i32 { cells.Read(self.cell, fn(data webmAlphaSinkData) i32 { data.encW }) }
+
+    fn SetEncW(self, value i32) void { self.cell.Edit(fn(&data webmAlphaSinkData) void capture(value) { data.encW = value }) }
+
+    fn EncH(self) i32 { cells.Read(self.cell, fn(data webmAlphaSinkData) i32 { data.encH }) }
+
+    fn SetEncH(self, value i32) void { self.cell.Edit(fn(&data webmAlphaSinkData) void capture(value) { data.encH = value }) }
+
+    fn FrameNs(self) i64 { cells.Read(self.cell, fn(data webmAlphaSinkData) i64 { data.frameNs }) }
+
+    fn SetFrameNs(self, value i64) void { self.cell.Edit(fn(&data webmAlphaSinkData) void capture(value) { data.frameNs = value }) }
+
+    fn Frames(self) i32 { cells.Read(self.cell, fn(data webmAlphaSinkData) i32 { data.frames }) }
+
+    fn SetFrames(self, value i32) void { self.cell.Edit(fn(&data webmAlphaSinkData) void capture(value) { data.frames = value }) }
+
+    fn ColorPackets(self) cells.List<EncodedPacket> { cells.Read(self.cell, fn(data webmAlphaSinkData) cells.List<EncodedPacket> { data.colorPackets.Clone() }) }
+
+    fn SetColorPackets(self, value cells.List<EncodedPacket>) void { self.cell.Edit(fn(&data webmAlphaSinkData) void capture(value) { data.colorPackets = value.Clone() }) }
+
+    fn AlphaPackets(self) cells.List<EncodedPacket> { cells.Read(self.cell, fn(data webmAlphaSinkData) cells.List<EncodedPacket> { data.alphaPackets.Clone() }) }
+
+    fn SetAlphaPackets(self, value cells.List<EncodedPacket>) void { self.cell.Edit(fn(&data webmAlphaSinkData) void capture(value) { data.alphaPackets = value.Clone() }) }
+
+    fn Vp9(self) String {
+        const q = numeric.ClampInt(self.base.Module().Quality(), 0, 100)
+        return "vp9enc end-usage=cq cq-level=" + format.I32(values.IntOfF64(numeric.Round(63.0 - f64.From(q) * 0.5))) + " deadline=1 cpu-used=5 target-bitrate=0 lag-in-frames=0 auto-alt-ref=false keyframe-max-dist=60"
+    }
+
+    fn Begin(self, width i32, height i32, fps f64) Result<bool, values.Fault> {
+        self.base.SetWidth(width)
+        self.base.SetHeight(height)
+        self.base.SetFps(fps)
+        self.SetEncW(width + width % 2)
+        self.SetEncH(height + height % 2)
+        var num = 0
+        var den = 0
+        FpsFraction(fps, &num, &den)
+        self.SetFrameNs(values.LongOfF64(1000000000.0 * f64.From(den) / f64.From(num)))
+        discard values.MakeDirectories(values.DirectoryName(self.base.Path()))
+        self.SetColorPipe(MediaGraphParse("appsrc name=src format=time block=false max-bytes=0 caps=\"video/x-raw,format=RGBA,width=" + format.I32(self.EncW()) + ",height=" + format.I32(self.EncH()) + ",framerate=" + format.I32(num) + "/" + format.I32(den) + "\" ! videoconvert ! video/x-raw,format=I420 ! " + self.Vp9() + " ! appsink name=out sync=false"))
+        self.SetAlphaPipe(MediaGraphParse("appsrc name=src format=time block=false max-bytes=0 caps=\"video/x-raw,format=I420,width=" + format.I32(self.EncW()) + ",height=" + format.I32(self.EncH()) + ",framerate=" + format.I32(num) + "/" + format.I32(den) + "\" ! " + self.Vp9() + " ! appsink name=out sync=false"))
+        discard self.ColorPipe().Play()
+        discard self.AlphaPipe().Play()
+        .Ok(true)
+    }
+
+    fn Write(self, premul rasters.FloatImage, index i32) Result<bool, values.Fault> {
+        const rgba = Rgba8(premul, true, self.EncW(), self.EncH())
+        const ys = (self.EncW() + 3) & (~3)
+        const cw = self.EncW() / 2
+        const ch = self.EncH() / 2
+        const cs = (cw + 3) & (~3)
+        const i420 = values.NewOctets(ys * self.EncH() + cs * ch * 2)
+        var y = 0
+        while y < self.EncH() {
+            var x = 0
+            while x < self.EncW() {
+                i420.Set(y * ys + x, rgba.At(values.IntOfU64(values.AddU64(values.MulU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(self.EncW())), values.UlongOfI32(x)), 4), 3))))
+                x += 1
+            }
+            y += 1
+        }
+        for i in range(ys * self.EncH(), i420.Size(), 1) {
+            i420.Set(i, 128)
+        }
+        const pts = i64.From(self.Frames()) * self.FrameNs()
+        discard self.ColorPipe().Push("src", rgba, pts, self.FrameNs())
+        discard self.AlphaPipe().Push("src", i420, pts, self.FrameNs())
+        self.SetFrames(self.Frames() + 1)
+        .Ok(true)
+    }
+
+    fn EncodeOpus(self) Result<cells.List<EncodedPacket>, values.Fault> {
+        const packets = cells.Handles<EncodedPacket>()
+        if self.base.Audio().IsNull() || !self.base.Module().IncludeAudio() return .Ok(packets)
+        const pipe = MediaGraphParse("appsrc name=src format=time block=false max-bytes=0 caps=\"" + AudioCaps(self.base.Audio().Rate()) + "\" ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! opusenc bitrate=160000 ! appsink name=out sync=false")
+        discard pipe.Play()
+        PushAudio(pipe, "src", self.base.Audio(), numeric.Min(self.base.Audio().Duration(), values.RealOfI64(i64.From(self.Frames()) * self.FrameNs()) / 1000000000.0))
+        pipe.PullPackets("out", packets)
+        pipe.Stop()
+        return .Ok(packets)
+    }
+
+    fn Finish(self) Result<bool, values.Fault> {
+        self.ColorPipe().End("src")
+        self.AlphaPipe().End("src")
+        self.ColorPipe().PullPackets("out", self.ColorPackets())
+        self.AlphaPipe().PullPackets("out", self.AlphaPackets())
+        self.ColorPipe().Stop()
+        self.AlphaPipe().Stop()
+        if self.ColorPackets().Size() == 0 {
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The VP9 encoder produced no frames")))
+        }
+        const got = self.EncodeOpus() else fault { return .Err(fault) }
+        const opus = got.Clone()
+        const done = values.WriteFile(self.base.Path(), self.Mux(opus)) else fault { return .Err(fault) }
+        discard done
+        self.base.Written().Add(self.base.Path())
+        .Ok(true)
+    }
+
+    fn OpusHead(self) values.Octets {
+        const b = values.NewOctets(0)
+        b.AddAll(values.OctetsOfText("OpusHead"))
+        b.AddAll(values.OctetsOfInts([1, 2, i32.From(values.ByteOfI32(312 & 0xff)), i32.From(values.ByteOfI32(312 >> 8)), i32.From(values.ByteOfI32(48000 & 0xff)), i32.From(values.ByteOfI32((48000 >> 8) & 0xff)), 0, 0, 0, 0, 0]))
+        return b.Clone()
+    }
+
+    fn Block(self, track i32, rel i16, flags u8, data values.Octets) values.Octets {
+        const b = values.NewOctets(0)
+        b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfI32(0x80 | track)), i32.From(values.ByteOfI16(rel >> 8)), i32.From(values.ByteOfI32(i32.From(rel) & 0xff)), i32.From(flags)]))
+        b.AddAll(data)
+        return b.Clone()
+    }
+
+    fn Mux(self, opus cells.List<EncodedPacket>) values.Octets {
+        const file = NewEbml()
+        const head = NewEbml()
+        head.Uint(0x4286, 1)
+        head.Uint(0x42F7, 1)
+        head.Uint(0x42F2, 4)
+        head.Uint(0x42F3, 8)
+        head.Str(0x4282, "webm")
+        head.Uint(0x4287, 4)
+        head.Uint(0x4285, 2)
+        file.Child(0x1A45DFA3, head)
+        const seg = NewEbml()
+        const info = NewEbml()
+        info.Uint(0x2AD7B1, 1000000)
+        info.Float64(0x4489, values.RealOfI64(i64.From(self.Frames()) * self.FrameNs()) / 1e6)
+        info.Str(0x4D80, "Keyframe")
+        info.Str(0x5741, "Keyframe")
+        seg.Child(0x1549A966, info)
+        const tracks = NewEbml()
+        const vt = NewEbml()
+        vt.Uint(0xD7, 1)
+        vt.Uint(0x73C5, 1)
+        vt.Uint(0x83, 1)
+        vt.Uint(0x9C, 0)
+        vt.Str(0x86, "V_VP9")
+        vt.Uint(0x23E383, values.UlongOfI64(self.FrameNs()))
+        vt.Uint(0x55EE, 1)
+        const video = NewEbml()
+        video.Uint(0xB0, values.UlongOfI32(self.EncW()))
+        video.Uint(0xBA, values.UlongOfI32(self.EncH()))
+        video.Uint(0x53C0, 1)
+        vt.Child(0xE0, video)
+        tracks.Child(0xAE, vt)
+        if opus.Size() > 0 {
+            const at = NewEbml()
+            at.Uint(0xD7, 2)
+            at.Uint(0x73C5, 2)
+            at.Uint(0x83, 2)
+            at.Uint(0x9C, 0)
+            at.Str(0x86, "A_OPUS")
+            at.Element(0x63A2, self.OpusHead())
+            at.Uint(0x56AA, 6500000)
+            at.Uint(0x56BB, 80000000)
+            const aud = NewEbml()
+            aud.Float64(0xB5, 48000.0)
+            aud.Uint(0x9F, 2)
+            at.Child(0xE1, aud)
+            tracks.Child(0xAE, at)
+        }
+        seg.Child(0x1654AE6B, tracks)
+        var ai = 0
+        var clusterMs i64 = -1
+        var cluster = NoEbml()
+        const n = self.ColorPackets().Size()
+        for i in range(0, n, 1) {
+            const cp = self.ColorPackets().At(i)
+            const ms = values.LongOfF64(numeric.Round(values.RealOfI64(i64.From(i) * self.FrameNs()) / 1e6))
+            if cluster.IsNull() || cp.Key() || ms - clusterMs > 30000 {
+                if !cluster.IsNull() {
+                    seg.Child(0x1F43B675, cluster)
+                }
+                cluster = NewEbml()
+                clusterMs = ms
+                cluster.Uint(0xE7, values.UlongOfI64(ms))
+            }
+            const nextMs = values.LongOfF64(numeric.Round(values.RealOfI64(i64.From(i + 1) * self.FrameNs()) / 1e6))
+            while ai < opus.Size() && opus.At(ai).Pts() / 1000000 < nextMs {
+                const ams = opus.At(ai).Pts() / 1000000
+                if ams - clusterMs < -32000 || ams - clusterMs > 32000 break
+                cluster.Element(0xA3, self.Block(2, values.ShortOfI64(ams - clusterMs), 0x80, opus.At(ai).Data()))
+                ai += 1
+            }
+            const group = NewEbml()
+            group.Element(0xA1, self.Block(1, values.ShortOfI64(ms - clusterMs), 0, cp.Data()))
+            if i < self.AlphaPackets().Size() {
+                const more = NewEbml()
+                more.Uint(0xEE, 1)
+                more.Element(0xA5, self.AlphaPackets().At(i).Data())
+                const adds = NewEbml()
+                adds.Child(0xA6, more)
+                group.Child(0x75A1, adds)
+            }
+            if !cp.Key() {
+                const rel = -values.LongOfF64(numeric.Round(values.RealOfI64(self.FrameNs()) / 1e6))
+                group.Element(0xFB, values.OctetsOfInts([i32.From(values.ByteOfI64((rel >> 8) & 0xff)), i32.From(values.ByteOfI64(rel & 0xff))]))
+            }
+            cluster.Child(0xA0, group)
+        }
+        while ai < opus.Size() && !cluster.IsNull() {
+            const ams = opus.At(ai).Pts() / 1000000
+            if ams - clusterMs > 32000 break
+            cluster.Element(0xA3, self.Block(2, values.ShortOfI64(ams - clusterMs), 0x80, opus.At(ai).Data()))
+            ai += 1
+        }
+        if !cluster.IsNull() {
+            seg.Child(0x1F43B675, cluster)
+        }
+        file.Child(0x18538067, seg)
+        return file.Buf().Clone()
+    }
+
+    fn Abort(self) void {
+        if !self.ColorPipe().IsNull() {
+            self.ColorPipe().Stop()
+        }
+        if !self.AlphaPipe().IsNull() {
+            self.AlphaPipe().Stop()
+        }
+        discard values.RemoveFile(self.base.Path())
+    }
+}
+
+fn NoWebmAlphaSink() WebmAlphaSink { WebmAlphaSink { base = NoFrameSink() cell = cells.NullCell<webmAlphaSinkData>() } }
+
+fn webmAlphaSinkFields() webmAlphaSinkData {
+
+    webmAlphaSinkData {
+        colorPipe = NoMediaGraph()
+        alphaPipe = NoMediaGraph()
+        encW = 0
+        encH = 0
+        frameNs = 0
+        frames = 0
+        colorPackets = cells.Handles<EncodedPacket>()
+        alphaPackets = cells.Handles<EncodedPacket>()
+    }
+}
+
+fn freshWebmAlphaSink() WebmAlphaSink {
+    const cell0 = cells.NewCell(webmAlphaSinkFields())
+    WebmAlphaSink { base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .WebmAlphaSink(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewWebmAlphaSink() WebmAlphaSink {
+    const made = freshWebmAlphaSink()
+    made
+}
+
+@threadlocal
+var encodersCacheKept cells.List<OutputFormat> = cells.NullList<OutputFormat>()
+
+fn EncodersCache() cells.List<OutputFormat> { encodersCacheKept.With(fn(value cells.List<OutputFormat>) cells.List<OutputFormat> { value.Clone() }) }
+
+fn SetEncodersCache(fresh cells.List<OutputFormat>) void {
+    encodersCacheKept.Edit(fn(&value cells.List<OutputFormat>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn HasElement(name String) bool {
+    return MediaGraphHasElement(name)
+}
+
+fn FfmpegPath() Option<String> {
+    const forced = values.EnvironmentText("SINGULARITY_KEYFRAME_FFMPEG")
+    if !forced.IsNone() && !cells.IsText(forced, "") {
+        return cells.CopyOption(forced) if values.IsExecutable(cells.OrEmpty(forced)) else .None
+    }
+    return FindProgram("ffmpeg")
+}
+
+fn Formats() cells.List<OutputFormat> {
+    if !EncodersCache().IsNull() return EncodersCache()
+    SetEncodersCache(cells.Handles<OutputFormat>())
+    EncodersCache().Add(NewOutputFormat("png-sequence", i18n.Tr("PNG Sequence"), "png", true, true, cells.IntsOf([8, 16])))
+    EncodersCache().Add(NewOutputFormat("tiff-sequence", i18n.Tr("TIFF Sequence"), "tif", true, true, cells.IntsOf([8, 16, 32])))
+    EncodersCache().Add(NewOutputFormat("exr-sequence", i18n.Tr("OpenEXR Sequence"), "exr", true, true, cells.IntsOf([16, 32])))
+    const jpeg = NewOutputFormat("jpeg-sequence", i18n.Tr("JPEG Sequence"), "jpg", true, false, cells.IntsOf([8]))
+    if !PixbufCanSave("jpeg") {
+        jpeg.SetAvailable(false)
+        jpeg.SetReason(i18n.Tr("JPEG saving is not available on this system"))
+    }
+    EncodersCache().Add(jpeg.Clone())
+    const webp = NewOutputFormat("webp-sequence", i18n.Tr("WebP Sequence"), "webp", true, true, cells.IntsOf([8]))
+    if !PixbufCanSave("webp") {
+        webp.SetAvailable(false)
+        webp.SetReason(i18n.Tr("WebP saving is not available on this system"))
+    }
+    EncodersCache().Add(webp.Clone())
+    const gif = NewOutputFormat("gif", i18n.Tr("Animated GIF"), "gif", false, true, cells.IntsOf([8]))
+    EncodersCache().Add(gif.Clone())
+    AddGst(NewOutputFormat("h264-mp4", i18n.Tr("H.264 in MP4"), "mp4", false, false, cells.IntsOf([8])), cells.TextsOf(["x264enc", "h264parse", "mp4mux"]))
+    AddGst(NewOutputFormat("hevc-mp4", i18n.Tr("HEVC in MP4"), "mp4", false, false, cells.IntsOf([8])), cells.TextsOf(["x265enc", "h265parse", "mp4mux"]))
+    const av1 = NewOutputFormat("av1-mp4", i18n.Tr("AV1 in MP4"), "mp4", false, false, cells.IntsOf([8]))
+    AddGst(av1, cells.TextsOf(["svtav1enc" if HasElement("svtav1enc") else "av1enc", "av1parse", "mp4mux"]))
+    AddGst(NewOutputFormat("av1-webm", i18n.Tr("AV1 in WebM"), "webm", false, false, cells.IntsOf([8])), cells.TextsOf(["svtav1enc" if HasElement("svtav1enc") else "av1enc", "av1parse", "webmmux"]))
+    AddGst(NewOutputFormat("vp9-webm", i18n.Tr("VP9 in WebM"), "webm", false, true, cells.IntsOf([8])), cells.TextsOf(["vp9enc", "webmmux"]))
+    AddGst(NewOutputFormat("png-mov", i18n.Tr("QuickTime PNG (with alpha)"), "mov", false, true, cells.IntsOf([8])), cells.TextsOf(["pngenc", "qtmux"]))
+    AddPro(NewOutputFormat("prores-422-mov", i18n.Tr("Apple ProRes 422 HQ"), "mov", false, false, cells.IntsOf([10])), "avenc_prores_ks", "prores_ks")
+    AddPro(NewOutputFormat("prores-4444-mov", i18n.Tr("Apple ProRes 4444 (with alpha)"), "mov", false, true, cells.IntsOf([10])), "avenc_prores_ks", "prores_ks")
+    AddPro(NewOutputFormat("dnxhr-mov", i18n.Tr("Avid DNxHR HQ"), "mov", false, false, cells.IntsOf([8])), "avenc_dnxhd", "dnxhd")
+    const wav = NewOutputFormat("wav", i18n.Tr("WAV Audio"), "wav", false, false, cells.IntsOf([16]))
+    wav.SetAudioOnly(true)
+    wav.SetVideo(false)
+    EncodersCache().Add(wav.Clone())
+    const flac = NewOutputFormat("flac", i18n.Tr("FLAC Audio"), "flac", false, false, cells.IntsOf([16]))
+    flac.SetAudioOnly(true)
+    flac.SetVideo(false)
+    AddGst(flac, cells.TextsOf(["flacenc"]))
+    const aac = NewOutputFormat("aac", i18n.Tr("AAC Audio (M4A)"), "m4a", false, false, cells.IntsOf([16]))
+    aac.SetAudioOnly(true)
+    aac.SetVideo(false)
+    AddGst(aac, cells.TextsOf(["voaacenc", "mp4mux"]))
+    for f in EncodersCache().Items() {
+        if f.Video() {
+            f.SetAudio(true)
+        }
+    }
+    return EncodersCache()
+}
+
+fn AddGst(f OutputFormat, elements cells.List<String>) void {
+    f.SetBackend("gstreamer")
+    for e in elements.Items() {
+        if !HasElement(e) {
+            f.SetAvailable(false)
+            f.SetReason(i18n.Fill1(i18n.Tr("The GStreamer element “%s” is not available on this system"), e))
+            break
+        }
+    }
+    EncodersCache().Add(f.Clone())
+}
+
+fn AddPro(f OutputFormat, gstElement String, ffmpegCodec String) void {
+    if HasElement(gstElement) && HasElement("qtmux") {
+        f.SetBackend("gstreamer")
+    } else {
+        if !FfmpegPath().IsNone() {
+            f.SetBackend("ffmpeg")
+        } else {
+            f.SetAvailable(false)
+            f.SetReason(i18n.Tr("Not available on this system: install the GStreamer libav plugins or FFmpeg"))
+        }
+    }
+    EncodersCache().Add(f.Clone())
+}
+
+fn Reset() void {
+    SetEncodersCache(cells.NullList<OutputFormat>())
+}
+
+fn EncodersFind(id String) OutputFormat {
+    for f in Formats().Items() {
+        if f.IdValue() == id return f.Clone()
+    }
+    return NoOutputFormat()
+}
+
+fn FramePath(template String, index i32, extension String) String {
+    const start = cells.IndexOf(template, "#", 0)
+    if start >= 0 {
+        var end = start
+        while end < cells.Length(template) && cells.ByteAt(template, end) == 35 {
+            end += 1
+        }
+        return cells.Substring(template, 0, start) + PadNumber(index, end - start) + cells.Substring(template, end, -1)
+    }
+    const dot = values.LastIndexOf(template, ".", 0)
+    const slash = values.LastIndexOf(template, "/", 0)
+    if dot > slash return cells.Substring(template, 0, dot) + ("_" + values.PadZero(format.I32(index), 5)) + cells.Substring(template, dot, -1)
+    return template + ("_" + values.PadZero(format.I32(index), 5) + "." + extension)
+}
+
+fn WithExtension(path String, extension String) String {
+    const dot = values.LastIndexOf(path, ".", 0)
+    const slash = values.LastIndexOf(path, "/", 0)
+    if dot > slash return strings.Copy(path)
+    return path + "." + extension
+}
+
+fn FpsFraction(fps f64, &num i32, &den i32) void {
+    const dens = samples.DoublesOf([1.0, 1001.0, 100.0, 1000.0])
+    for d in dens.Items() {
+        const n = fps * d
+        if numeric.Abs(n - numeric.Round(n)) < 1e-3 * d {
+            num = values.IntOfF64(numeric.Round(n))
+            den = values.IntOfF64(d)
+            return
+        }
+    }
+    num = values.IntOfF64(numeric.Round(fps * 1000.0))
+    den = 1000
+}
+
+fn Resize(img rasters.FloatImage, w i32, h i32) rasters.FloatImage {
+    if w <= 0 || h <= 0 || w == img.Width() && h == img.Height() return img.Clone()
+    return img.Resized(w, h)
+}
+
+fn Create(om OutputModule) Result<FrameSink, values.Fault> {
+    const f = EncodersFind(om.Format())
+    if f.IsNull() {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", i18n.Fill1(i18n.Tr("Unknown output format “%s”"), om.Format())))
+    }
+    if !f.Available() {
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", f.Reason()))
+    }
+    var sink = NoFrameSink()
+    if f.Sequence() {
+        sink = NewSequenceSink(f).base.Clone()
+    } else {
+        if f.IdValue() == "gif" {
+            sink = NewGifSink().base.Clone()
+        } else {
+            if f.AudioOnly() {
+                sink = NewAudioSink(f).base.Clone()
+            } else {
+                if f.IdValue() == "vp9-webm" && om.Alpha() {
+                    sink = NewWebmAlphaSink().base.Clone()
+                } else {
+                    if f.Backend() == "ffmpeg" {
+                        sink = NewFfmpegSink(f).base.Clone()
+                    } else {
+                        sink = NewGstVideoSink(f).base.Clone()
+                    }
+                }
+            }
+        }
+    }
+    sink.SetModule(om.Clone())
+    sink.SetPath(om.Path() if f.Sequence() else WithExtension(om.Path(), f.Extension()))
+    return .Ok(sink)
+}
+
+fn Rgba8(premul rasters.FloatImage, alpha bool, padW i32, padH i32) values.Octets {
+    const img = Unpremultiplied(premul)
+    const w = padW if padW > 0 else img.Width()
+    const h = padH if padH > 0 else img.Height()
+    const outPx = values.NewOctets(values.IntOfU64(values.MulU64(values.MulU64(values.UlongOfI32(w), values.UlongOfI32(h)), 4)))
+    for y in range(0, h, 1) {
+        for x in range(0, w, 1) {
+            const o = values.MulU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(w)), values.UlongOfI32(x)), 4)
+            if x >= img.Width() || y >= img.Height() {
+                outPx.Set(values.IntOfU64(values.AddU64(o, 3)), 0 if alpha else 255)
+                continue
+            }
+            const i = img.Offset(x, y)
+            const a = numeric.Clamp(img.Data().At(values.IntOfU64(values.AddU64(i, 3))), 0.0, 1.0)
+            for c in range(0, 3, 1) {
+                var v = img.Data().At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))))
+                if !alpha {
+                    v = values.Single(v * a)
+                }
+                outPx.Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))), rasters.EncodeByte(v))
+            }
+            outPx.Set(values.IntOfU64(values.AddU64(o, 3)), values.ByteOfF64(values.Single(numeric.Round(values.Single(a * 255.0)))) if alpha else 255)
+        }
+    }
+    return outPx.Copy()
+}
+
+fn WaitEos(graph MediaGraph, timeoutS i32) Result<bool, values.Fault> {
+    if !graph.Finish(timeoutS) {
+        graph.Stop()
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The encoder did not finish in time")))
+    }
+    if graph.Error() != "" {
+        graph.Stop()
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", graph.Error()))
+    }
+    .Ok(true)
+}
+
+fn PushAudio(src MediaGraph, element String, clip AudioClip, duration f64) void {
+    const framesTotal = values.IntOfF64(numeric.Round(duration * f64.From(clip.Rate())))
+    const chunk = 4096
+    var pts i64 = 0
+    var start = 0
+    while start < framesTotal {
+        const n = numeric.MinInt(chunk, framesTotal - start)
+        const data = samples.NewSingles(n * 2)
+        for i in range(0, n, 1) {
+            const si = (start + i) * clip.Channels()
+            if si + clip.Channels() - 1 < clip.Samples().Size() {
+                data.Set(i * 2, clip.Samples().At(si))
+                data.Set(i * 2 + 1, clip.Samples().At(si + (1 if clip.Channels() > 1 else 0)))
+            }
+        }
+        const dur = i64.From(n) * 1000000000 / i64.From(clip.Rate())
+        discard src.PushFloats(element, data, pts, dur)
+        pts += dur
+        start += chunk
+    }
+    src.End(element)
+}
+
+fn AudioCaps(rate i32) String {
+    return "audio/x-raw,format=F32LE,channels=2,rate=" + format.I32(rate) + ",layout=interleaved"
+}
+
+fn WavEncode(clip AudioClip) values.Octets {
+    const ch = clip.Channels()
+    const n = clip.Samples().Size()
+    const b = values.NewOctets(0)
+    const dataSize = values.MulU32(values.UintOfI32(n), 2)
+    b.AddAll(values.OctetsOfText("RIFF"))
+    WavPut32(b, values.AddU32(u32.From(36), dataSize))
+    b.AddAll(values.OctetsOfText("WAVE"))
+    b.AddAll(values.OctetsOfText("fmt "))
+    WavPut32(b, 16)
+    WavPut16(b, 1)
+    WavPut16(b, values.UintOfI32(ch))
+    WavPut32(b, values.UintOfI32(clip.Rate()))
+    WavPut32(b, values.UintOfI32(clip.Rate() * ch * 2))
+    WavPut16(b, values.UintOfI32(ch * 2))
+    WavPut16(b, 16)
+    b.AddAll(values.OctetsOfText("data"))
+    WavPut32(b, dataSize)
+    const pcm = values.NewOctets(n * 2)
+    for i in range(0, n, 1) {
+        const v = values.IntOfF64(values.Single(numeric.Round(values.Single(numeric.Clamp(clip.Samples().At(i), -1.0, 1.0) * 32767.0))))
+        pcm.Set(i * 2, values.ByteOfI32(v & 0xff))
+        pcm.Set(i * 2 + 1, values.ByteOfI32((v >> 8) & 0xff))
+    }
+    b.AddAll(pcm)
+    return b.Clone()
+}
+
+fn WavDecode(d values.Octets) AudioClip {
+    if d.Size() < 44 || i32.From(d.At(0)) != 82 || i32.From(d.At(8)) != 87 return NoAudioClip()
+    var pos = 12
+    var ch = 2
+    var rate = 48000
+    var bits = 16
+    var fmt = 1
+    while pos + 8 <= d.Size() {
+        const id = cells.CharText(u32.From(d.At(pos))) + cells.CharText(u32.From(d.At(pos + 1))) + cells.CharText(u32.From(d.At(pos + 2))) + cells.CharText(u32.From(d.At(pos + 3)))
+        const size = ((i32.From(d.At(pos + 4)) | (i32.From(d.At(pos + 5)) << 8)) | (i32.From(d.At(pos + 6)) << 16)) | values.ShlI32(i32.From(d.At(pos + 7)), 24)
+        if id == "fmt " {
+            fmt = i32.From(d.At(pos + 8)) | (i32.From(d.At(pos + 9)) << 8)
+            ch = i32.From(d.At(pos + 10)) | (i32.From(d.At(pos + 11)) << 8)
+            rate = ((i32.From(d.At(pos + 12)) | (i32.From(d.At(pos + 13)) << 8)) | (i32.From(d.At(pos + 14)) << 16)) | values.ShlI32(i32.From(d.At(pos + 15)), 24)
+            bits = i32.From(d.At(pos + 22)) | (i32.From(d.At(pos + 23)) << 8)
+        } else {
+            if id == "data" {
+                if fmt != 1 || bits != 16 return NoAudioClip()
+                const clip = NewAudioClip()
+                clip.SetRate(rate)
+                clip.SetChannels(ch)
+                const n = numeric.MinInt(size, d.Size() - pos - 8) / 2
+                clip.SetSamples(samples.NewSingles(n))
+                for i in range(0, n, 1) {
+                    clip.Samples().Set(i, values.Single(f64.From(values.ShortOfI32(i32.From(d.At(pos + 8 + i * 2)) | (i32.From(d.At(pos + 9 + i * 2)) << 8))) / 32768.0))
+                }
+                return clip.Clone()
+            }
+        }
+        pos += 8 + size + size % 2
+    }
+    return NoAudioClip()
+}
+
+fn WavPut16(b values.Octets, v u32) void {
+    b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfU32(v)), i32.From(values.ByteOfU32(v >> 8))]))
+}
+
+fn WavPut32(b values.Octets, v u32) void {
+    b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfU32(v)), i32.From(values.ByteOfU32(v >> 8)), i32.From(values.ByteOfU32(v >> 16)), i32.From(values.ByteOfU32(v >> 24))]))
+}

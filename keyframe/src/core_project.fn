@@ -1,0 +1,1420 @@
+package keyframe
+
+import sinty.cells
+import sinty.numeric
+import sinty.samples
+import sinty.values
+import std.format
+import std.text as strings
+
+struct projectChanged {
+    comp Composition
+    layer KeyframeLayer
+}
+
+enum FootageKind {
+    Video
+    Image
+    Sequence
+    Audio
+    Vector
+    Model
+}
+
+methods FootageKind {
+    fn Value(self) i32 {
+        match self {
+            Video: 0
+            Image: 1
+            Sequence: 2
+            Audio: 3
+            Vector: 4
+            Model: 5
+        }
+    }
+
+    fn ToId(self) String {
+        match self {
+            Image: {
+                return "image"
+            }
+            Sequence: {
+                return "sequence"
+            }
+            Audio: {
+                return "audio"
+            }
+            Vector: {
+                return "vector"
+            }
+            Model: {
+                return "model"
+            }
+            _: {
+                return "video"
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn FootageKindOf(value i32) FootageKind {
+    if value == 1 return FootageKind.Image
+    if value == 2 return FootageKind.Sequence
+    if value == 3 return FootageKind.Audio
+    if value == 4 return FootageKind.Vector
+    if value == 5 return FootageKind.Model
+    FootageKind.Video
+}
+
+fn FootageKindFromId(s Option<String>) FootageKind {
+    if cells.IsText(s, "image") return FootageKind.Image
+    if cells.IsText(s, "sequence") return FootageKind.Sequence
+    if cells.IsText(s, "audio") return FootageKind.Audio
+    if cells.IsText(s, "vector") return FootageKind.Vector
+    if cells.IsText(s, "model") return FootageKind.Model
+    return FootageKind.Video
+}
+
+enum RenderStatus {
+    Queued
+    Rendering
+    Done
+    Failed
+    Stopped
+    Unqueued
+}
+
+methods RenderStatus {
+    fn Value(self) i32 {
+        match self {
+            Queued: 0
+            Rendering: 1
+            Done: 2
+            Failed: 3
+            Stopped: 4
+            Unqueued: 5
+        }
+    }
+
+    fn ToId(self) String {
+        match self {
+            Rendering: {
+                return "rendering"
+            }
+            Done: {
+                return "done"
+            }
+            Failed: {
+                return "failed"
+            }
+            Stopped: {
+                return "stopped"
+            }
+            Unqueued: {
+                return "unqueued"
+            }
+            _: {
+                return "queued"
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn RenderStatusOf(value i32) RenderStatus {
+    if value == 1 return RenderStatus.Rendering
+    if value == 2 return RenderStatus.Done
+    if value == 3 return RenderStatus.Failed
+    if value == 4 return RenderStatus.Stopped
+    if value == 5 return RenderStatus.Unqueued
+    RenderStatus.Queued
+}
+
+fn RenderStatusFromId(s Option<String>) RenderStatus {
+    if cells.IsText(s, "rendering") return RenderStatus.Rendering
+    if cells.IsText(s, "done") return RenderStatus.Done
+    if cells.IsText(s, "failed") return RenderStatus.Failed
+    if cells.IsText(s, "stopped") return RenderStatus.Stopped
+    if cells.IsText(s, "unqueued") return RenderStatus.Unqueued
+    return RenderStatus.Queued
+}
+
+struct weakKeyframeItem {
+    cell cells.Weak<keyframeItemData>
+    sort weakKeyframeItemSort
+
+    fn Clone(self) weakKeyframeItem { weakKeyframeItem { cell = self.cell.Clone() sort = self.sort.Clone() } }
+
+    fn Get(self) KeyframeItem { KeyframeItem { cell = self.cell.Get() sort = self.sort.Get() } }
+}
+
+enum weakKeyframeItemSort {
+    Plain
+    Folder(cells.Weak<folderData>)
+    Footage(cells.Weak<footageData>)
+    Composition(cells.Weak<compositionData>)
+}
+
+methods weakKeyframeItemSort {
+    fn Clone(self) weakKeyframeItemSort {
+        match self {
+            Plain: .Plain
+            Folder(held): .Folder(held.Clone())
+            Footage(held): .Footage(held.Clone())
+            Composition(held): .Composition(held.Clone())
+        }
+    }
+
+    fn Get(self) keyframeItemSort {
+        match self {
+            Plain: .Plain
+            Folder(held): .Folder(held.Get())
+            Footage(held): .Footage(held.Get())
+            Composition(held): .Composition(held.Get())
+        }
+    }
+}
+
+fn weakenKeyframeItemSort(sort keyframeItemSort) weakKeyframeItemSort {
+    match sort {
+        Plain: .Plain
+        Folder(held): .Folder(held.Weak())
+        Footage(held): .Footage(held.Weak())
+        Composition(held): .Composition(held.Weak())
+    }
+}
+
+struct keyframeItemData {
+    id String
+    name String
+    folderId String
+    label i32
+    comment String
+}
+
+enum keyframeItemSort {
+    Plain
+    Folder(cells.Cell<folderData>)
+    Footage(cells.Cell<footageData>)
+    Composition(cells.Cell<compositionData>)
+}
+
+methods keyframeItemSort {
+    fn Clone(self) keyframeItemSort {
+        match self {
+            Plain: .Plain
+            Folder(held): .Folder(held.Clone())
+            Footage(held): .Footage(held.Clone())
+            Composition(held): .Composition(held.Clone())
+        }
+    }
+
+    fn asFolder(self, node KeyframeItem) Folder {
+        match self {
+            Folder(held): Folder { base = node.Clone() cell = held.Clone() }
+            _: NoFolder()
+        }
+    }
+
+    fn isFolder(self) bool {
+        match self {
+            Folder(_held): true
+            _: false
+        }
+    }
+
+    fn asFootage(self, node KeyframeItem) Footage {
+        match self {
+            Footage(held): Footage { base = node.Clone() cell = held.Clone() }
+            _: NoFootage()
+        }
+    }
+
+    fn isFootage(self) bool {
+        match self {
+            Footage(_held): true
+            _: false
+        }
+    }
+
+    fn asComposition(self, node KeyframeItem) Composition {
+        match self {
+            Composition(held): Composition { base = node.Clone() cell = held.Clone() }
+            _: NoComposition()
+        }
+    }
+
+    fn isComposition(self) bool {
+        match self {
+            Composition(_held): true
+            _: false
+        }
+    }
+}
+
+struct KeyframeItem implements cells.Handle<KeyframeItem> {
+    cell cells.Cell<keyframeItemData>
+    sort keyframeItemSort
+
+    fn Clone(self) KeyframeItem { KeyframeItem { cell = self.cell.Clone() sort = self.sort.Clone() } }
+
+    fn Same(self, other KeyframeItem) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Weak(self) weakKeyframeItem { weakKeyframeItem { cell = self.cell.Weak() sort = weakenKeyframeItemSort(self.sort) } }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data keyframeItemData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data keyframeItemData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data keyframeItemData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data keyframeItemData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn FolderId(self) String { cells.Read(self.cell, fn(data keyframeItemData) String { strings.Copy(data.folderId) }) }
+
+    fn SetFolderId(self, value String) void { self.cell.Edit(fn(&data keyframeItemData) void capture(value) { data.folderId = strings.Copy(value) }) }
+
+    fn Label(self) i32 { cells.Read(self.cell, fn(data keyframeItemData) i32 { data.label }) }
+
+    fn SetLabel(self, value i32) void { self.cell.Edit(fn(&data keyframeItemData) void capture(value) { data.label = value }) }
+
+    fn Comment(self) String { cells.Read(self.cell, fn(data keyframeItemData) String { strings.Copy(data.comment) }) }
+
+    fn SetComment(self, value String) void { self.cell.Edit(fn(&data keyframeItemData) void capture(value) { data.comment = strings.Copy(value) }) }
+
+    fn KindId(self) String {
+        if self.IsComposition() return self.AsComposition().KindId()
+        if self.IsFootage() return self.AsFootage().KindId()
+        if self.IsFolder() return self.AsFolder().KindId()
+        panic("abstract")
+    }
+
+    fn AsFolder(self) Folder { self.sort.asFolder(self) }
+
+    fn IsFolder(self) bool { self.sort.isFolder() }
+
+    fn AsFootage(self) Footage { self.sort.asFootage(self) }
+
+    fn IsFootage(self) bool { self.sort.isFootage() }
+
+    fn AsComposition(self) Composition { self.sort.asComposition(self) }
+
+    fn IsComposition(self) bool { self.sort.isComposition() }
+}
+
+fn NoKeyframeItem() KeyframeItem { KeyframeItem { cell = cells.NullCell<keyframeItemData>() sort = .Plain } }
+
+fn keyframeItemFields() keyframeItemData {
+
+    keyframeItemData {
+        id = KeyframeLayerNewId()
+        name = ""
+        folderId = ""
+        label = 0
+        comment = ""
+    }
+}
+
+struct folderData {
+    expanded bool
+}
+
+struct Folder implements cells.Handle<Folder> {
+    base KeyframeItem
+    cell cells.Cell<folderData>
+
+    fn Clone(self) Folder { Folder { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other Folder) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Expanded(self) bool { cells.Read(self.cell, fn(data folderData) bool { data.expanded }) }
+
+    fn SetExpanded(self, value bool) void { self.cell.Edit(fn(&data folderData) void capture(value) { data.expanded = value }) }
+
+    fn KindId(self) String {
+        return "folder"
+    }
+}
+
+fn NoFolder() Folder { Folder { base = NoKeyframeItem() cell = cells.NullCell<folderData>() } }
+
+fn folderFields() folderData {
+
+    folderData {
+        expanded = true
+    }
+}
+
+fn freshFolder() Folder {
+    const cell0 = cells.NewCell(folderFields())
+    Folder { base = KeyframeItem { cell = cells.NewCell(keyframeItemFields()) sort = .Folder(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewFolder(name String) Folder {
+    const made = freshFolder()
+    made.base.SetName(strings.Copy(name))
+    made
+}
+
+struct footageData {
+    path String
+    kind FootageKind
+    width i32
+    height i32
+    fps f64
+    duration f64
+    hasVideo bool
+    hasAudio bool
+    hasAlpha bool
+    premultiplied bool
+    colorSpace String
+    proxyPath String
+    useProxy bool
+    seqFirst i32
+    seqLast i32
+    seqDigits i32
+    seqPrefix String
+    seqSuffix String
+    loop i32
+    fpsOverride f64
+}
+
+struct Footage implements cells.Handle<Footage> {
+    base KeyframeItem
+    cell cells.Cell<footageData>
+
+    fn Clone(self) Footage { Footage { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other Footage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data footageData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Kind(self) FootageKind { cells.Read(self.cell, fn(data footageData) FootageKind { data.kind }) }
+
+    fn SetKind(self, value FootageKind) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.kind = value }) }
+
+    fn Width(self) i32 { cells.Read(self.cell, fn(data footageData) i32 { data.width }) }
+
+    fn SetWidth(self, value i32) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.width = value }) }
+
+    fn Height(self) i32 { cells.Read(self.cell, fn(data footageData) i32 { data.height }) }
+
+    fn SetHeight(self, value i32) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.height = value }) }
+
+    fn Fps(self) f64 { cells.Read(self.cell, fn(data footageData) f64 { data.fps }) }
+
+    fn SetFps(self, value f64) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.fps = value }) }
+
+    fn Duration(self) f64 { cells.Read(self.cell, fn(data footageData) f64 { data.duration }) }
+
+    fn SetDuration(self, value f64) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.duration = value }) }
+
+    fn HasVideo(self) bool { cells.Read(self.cell, fn(data footageData) bool { data.hasVideo }) }
+
+    fn SetHasVideo(self, value bool) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.hasVideo = value }) }
+
+    fn HasAudio(self) bool { cells.Read(self.cell, fn(data footageData) bool { data.hasAudio }) }
+
+    fn SetHasAudio(self, value bool) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.hasAudio = value }) }
+
+    fn HasAlpha(self) bool { cells.Read(self.cell, fn(data footageData) bool { data.hasAlpha }) }
+
+    fn SetHasAlpha(self, value bool) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.hasAlpha = value }) }
+
+    fn Premultiplied(self) bool { cells.Read(self.cell, fn(data footageData) bool { data.premultiplied }) }
+
+    fn SetPremultiplied(self, value bool) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.premultiplied = value }) }
+
+    fn ColorSpace(self) String { cells.Read(self.cell, fn(data footageData) String { strings.Copy(data.colorSpace) }) }
+
+    fn SetColorSpace(self, value String) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.colorSpace = strings.Copy(value) }) }
+
+    fn ProxyPath(self) String { cells.Read(self.cell, fn(data footageData) String { strings.Copy(data.proxyPath) }) }
+
+    fn SetProxyPath(self, value String) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.proxyPath = strings.Copy(value) }) }
+
+    fn UseProxy(self) bool { cells.Read(self.cell, fn(data footageData) bool { data.useProxy }) }
+
+    fn SetUseProxy(self, value bool) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.useProxy = value }) }
+
+    fn SeqFirst(self) i32 { cells.Read(self.cell, fn(data footageData) i32 { data.seqFirst }) }
+
+    fn SetSeqFirst(self, value i32) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.seqFirst = value }) }
+
+    fn SeqLast(self) i32 { cells.Read(self.cell, fn(data footageData) i32 { data.seqLast }) }
+
+    fn SetSeqLast(self, value i32) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.seqLast = value }) }
+
+    fn SeqDigits(self) i32 { cells.Read(self.cell, fn(data footageData) i32 { data.seqDigits }) }
+
+    fn SetSeqDigits(self, value i32) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.seqDigits = value }) }
+
+    fn SeqPrefix(self) String { cells.Read(self.cell, fn(data footageData) String { strings.Copy(data.seqPrefix) }) }
+
+    fn SetSeqPrefix(self, value String) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.seqPrefix = strings.Copy(value) }) }
+
+    fn SeqSuffix(self) String { cells.Read(self.cell, fn(data footageData) String { strings.Copy(data.seqSuffix) }) }
+
+    fn SetSeqSuffix(self, value String) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.seqSuffix = strings.Copy(value) }) }
+
+    fn Loop(self) i32 { cells.Read(self.cell, fn(data footageData) i32 { data.loop }) }
+
+    fn SetLoop(self, value i32) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.loop = value }) }
+
+    fn FpsOverride(self) f64 { cells.Read(self.cell, fn(data footageData) f64 { data.fpsOverride }) }
+
+    fn SetFpsOverride(self, value f64) void { self.cell.Edit(fn(&data footageData) void capture(value) { data.fpsOverride = value }) }
+
+    fn KindId(self) String {
+        return "footage"
+    }
+
+    fn FrameRate(self) f64 {
+        if self.FpsOverride() > 0.0 return self.FpsOverride()
+        return self.Fps() if self.Fps() > 0.0 else 30.0
+    }
+
+    fn SequenceFramePath(self, frame i32) String {
+        var n = self.SeqFirst() + frame
+        if self.SeqLast() > self.SeqFirst() {
+            n = numeric.ClampInt(n, self.SeqFirst(), self.SeqLast())
+        }
+        return self.SeqPrefix() + PadNumber(n, self.SeqDigits()) + self.SeqSuffix()
+    }
+
+    fn EffectivePath(self) String {
+        return self.ProxyPath() if self.UseProxy() && self.ProxyPath() != "" else self.Path()
+    }
+}
+
+fn NoFootage() Footage { Footage { base = NoKeyframeItem() cell = cells.NullCell<footageData>() } }
+
+fn footageFields() footageData {
+
+    footageData {
+        path = ""
+        kind = FootageKind.Video
+        width = 0
+        height = 0
+        fps = 0.0
+        duration = 0.0
+        hasVideo = true
+        hasAudio = false
+        hasAlpha = false
+        premultiplied = false
+        colorSpace = "srgb"
+        proxyPath = ""
+        useProxy = false
+        seqFirst = 0
+        seqLast = 0
+        seqDigits = 4
+        seqPrefix = ""
+        seqSuffix = ""
+        loop = 1
+        fpsOverride = 0.0
+    }
+}
+
+fn freshFootage() Footage {
+    const cell0 = cells.NewCell(footageFields())
+    Footage { base = KeyframeItem { cell = cells.NewCell(keyframeItemFields()) sort = .Footage(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewFootage(path String, kind FootageKind) Footage {
+    const made = freshFootage()
+    made.SetPath(strings.Copy(path))
+    made.SetKind(kind)
+    made.base.SetName(values.BaseName(path))
+    made
+}
+
+struct markerData {
+    time f64
+    duration f64
+    comment String
+}
+
+struct Marker implements cells.Handle<Marker> {
+    cell cells.Cell<markerData>
+
+    fn Clone(self) Marker { Marker { cell = self.cell.Clone() } }
+
+    fn Same(self, other Marker) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Time(self) f64 { cells.Read(self.cell, fn(data markerData) f64 { data.time }) }
+
+    fn SetTime(self, value f64) void { self.cell.Edit(fn(&data markerData) void capture(value) { data.time = value }) }
+
+    fn Duration(self) f64 { cells.Read(self.cell, fn(data markerData) f64 { data.duration }) }
+
+    fn SetDuration(self, value f64) void { self.cell.Edit(fn(&data markerData) void capture(value) { data.duration = value }) }
+
+    fn Comment(self) String { cells.Read(self.cell, fn(data markerData) String { strings.Copy(data.comment) }) }
+
+    fn SetComment(self, value String) void { self.cell.Edit(fn(&data markerData) void capture(value) { data.comment = strings.Copy(value) }) }
+}
+
+fn NoMarker() Marker { Marker { cell = cells.NullCell<markerData>() } }
+
+fn markerFields() markerData {
+
+    markerData {
+        time = 0.0
+        duration = 0.0
+        comment = ""
+    }
+}
+
+fn freshMarker() Marker {
+
+    Marker { cell = cells.NewCell(markerFields()) }
+}
+
+fn NewMarker(time f64, comment String, duration f64) Marker {
+    const made = freshMarker()
+    made.SetTime(time)
+    made.SetComment(strings.Copy(comment))
+    made.SetDuration(duration)
+    made
+}
+
+struct essentialPropertyData {
+    layerId String
+    path String
+    label String
+}
+
+struct EssentialProperty implements cells.Handle<EssentialProperty> {
+    cell cells.Cell<essentialPropertyData>
+
+    fn Clone(self) EssentialProperty { EssentialProperty { cell = self.cell.Clone() } }
+
+    fn Same(self, other EssentialProperty) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn LayerId(self) String { cells.Read(self.cell, fn(data essentialPropertyData) String { strings.Copy(data.layerId) }) }
+
+    fn SetLayerId(self, value String) void { self.cell.Edit(fn(&data essentialPropertyData) void capture(value) { data.layerId = strings.Copy(value) }) }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data essentialPropertyData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data essentialPropertyData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Label(self) String { cells.Read(self.cell, fn(data essentialPropertyData) String { strings.Copy(data.label) }) }
+
+    fn SetLabel(self, value String) void { self.cell.Edit(fn(&data essentialPropertyData) void capture(value) { data.label = strings.Copy(value) }) }
+}
+
+fn NoEssentialProperty() EssentialProperty { EssentialProperty { cell = cells.NullCell<essentialPropertyData>() } }
+
+fn essentialPropertyFields() essentialPropertyData {
+
+    essentialPropertyData {
+        layerId = ""
+        path = ""
+        label = ""
+    }
+}
+
+fn freshEssentialProperty() EssentialProperty {
+
+    EssentialProperty { cell = cells.NewCell(essentialPropertyFields()) }
+}
+
+fn NewEssentialProperty(layerId String, path String, label String) EssentialProperty {
+    const made = freshEssentialProperty()
+    made.SetLayerId(strings.Copy(layerId))
+    made.SetPath(strings.Copy(path))
+    made.SetLabel(strings.Copy(label))
+    made
+}
+
+struct weakComposition {
+    base weakKeyframeItem
+    cell cells.Weak<compositionData>
+
+    fn Clone(self) weakComposition { weakComposition { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Get(self) Composition { Composition { base = self.base.Get() cell = self.cell.Get() } }
+}
+
+struct compositionData {
+    width i32
+    height i32
+    pixelAspect f64
+    fps f64
+    duration f64
+    startTimecode f64
+    background samples.Doubles
+    layers cells.List<KeyframeLayer>
+    workStart f64
+    workEnd f64
+    shutterAngle f64
+    shutterPhase f64
+    motionBlurSamples i32
+    motionBlurEnabled bool
+    hideShy bool
+    frameBlending bool
+    markers cells.List<Marker>
+    essential cells.List<EssentialProperty>
+    project weakProject
+    revision i32
+    changedEvent cells.Signal<KeyframeLayer>
+}
+
+struct Composition implements cells.Handle<Composition> {
+    base KeyframeItem
+    cell cells.Cell<compositionData>
+
+    fn Clone(self) Composition { Composition { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other Composition) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Weak(self) weakComposition { weakComposition { base = self.base.Weak() cell = self.cell.Weak() } }
+
+    fn Width(self) i32 { cells.Read(self.cell, fn(data compositionData) i32 { data.width }) }
+
+    fn SetWidth(self, value i32) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.width = value }) }
+
+    fn Height(self) i32 { cells.Read(self.cell, fn(data compositionData) i32 { data.height }) }
+
+    fn SetHeight(self, value i32) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.height = value }) }
+
+    fn PixelAspect(self) f64 { cells.Read(self.cell, fn(data compositionData) f64 { data.pixelAspect }) }
+
+    fn SetPixelAspect(self, value f64) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.pixelAspect = value }) }
+
+    fn Fps(self) f64 { cells.Read(self.cell, fn(data compositionData) f64 { data.fps }) }
+
+    fn SetFps(self, value f64) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.fps = value }) }
+
+    fn Duration(self) f64 { cells.Read(self.cell, fn(data compositionData) f64 { data.duration }) }
+
+    fn SetDuration(self, value f64) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.duration = value }) }
+
+    fn StartTimecode(self) f64 { cells.Read(self.cell, fn(data compositionData) f64 { data.startTimecode }) }
+
+    fn SetStartTimecode(self, value f64) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.startTimecode = value }) }
+
+    fn Background(self) samples.Doubles { cells.Read(self.cell, fn(data compositionData) samples.Doubles { data.background.Clone() }) }
+
+    fn SetBackground(self, value samples.Doubles) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.background = value.Clone() }) }
+
+    fn Layers(self) cells.List<KeyframeLayer> { cells.Read(self.cell, fn(data compositionData) cells.List<KeyframeLayer> { data.layers.Clone() }) }
+
+    fn SetLayers(self, value cells.List<KeyframeLayer>) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.layers = value.Clone() }) }
+
+    fn WorkStart(self) f64 { cells.Read(self.cell, fn(data compositionData) f64 { data.workStart }) }
+
+    fn SetWorkStart(self, value f64) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.workStart = value }) }
+
+    fn WorkEnd(self) f64 { cells.Read(self.cell, fn(data compositionData) f64 { data.workEnd }) }
+
+    fn SetWorkEnd(self, value f64) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.workEnd = value }) }
+
+    fn ShutterAngle(self) f64 { cells.Read(self.cell, fn(data compositionData) f64 { data.shutterAngle }) }
+
+    fn SetShutterAngle(self, value f64) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.shutterAngle = value }) }
+
+    fn ShutterPhase(self) f64 { cells.Read(self.cell, fn(data compositionData) f64 { data.shutterPhase }) }
+
+    fn SetShutterPhase(self, value f64) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.shutterPhase = value }) }
+
+    fn MotionBlurSamples(self) i32 { cells.Read(self.cell, fn(data compositionData) i32 { data.motionBlurSamples }) }
+
+    fn SetMotionBlurSamples(self, value i32) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.motionBlurSamples = value }) }
+
+    fn MotionBlurEnabled(self) bool { cells.Read(self.cell, fn(data compositionData) bool { data.motionBlurEnabled }) }
+
+    fn SetMotionBlurEnabled(self, value bool) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.motionBlurEnabled = value }) }
+
+    fn HideShy(self) bool { cells.Read(self.cell, fn(data compositionData) bool { data.hideShy }) }
+
+    fn SetHideShy(self, value bool) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.hideShy = value }) }
+
+    fn FrameBlending(self) bool { cells.Read(self.cell, fn(data compositionData) bool { data.frameBlending }) }
+
+    fn SetFrameBlending(self, value bool) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.frameBlending = value }) }
+
+    fn Markers(self) cells.List<Marker> { cells.Read(self.cell, fn(data compositionData) cells.List<Marker> { data.markers.Clone() }) }
+
+    fn SetMarkers(self, value cells.List<Marker>) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.markers = value.Clone() }) }
+
+    fn Essential(self) cells.List<EssentialProperty> { cells.Read(self.cell, fn(data compositionData) cells.List<EssentialProperty> { data.essential.Clone() }) }
+
+    fn SetEssential(self, value cells.List<EssentialProperty>) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.essential = value.Clone() }) }
+
+    fn Project(self) Project { cells.Read(self.cell, fn(data compositionData) Project { data.project.Get() }) }
+
+    fn SetProject(self, value Project) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.project = value.Weak() }) }
+
+    fn Revision(self) i32 { cells.Read(self.cell, fn(data compositionData) i32 { data.revision }) }
+
+    fn SetRevision(self, value i32) void { self.cell.Edit(fn(&data compositionData) void capture(value) { data.revision = value }) }
+
+    fn OnChanged(self, $handler fn(KeyframeLayer) void) u64 { cells.Read(self.cell, fn(data compositionData) cells.Signal<KeyframeLayer> { data.changedEvent.Clone() }).Connect($handler) }
+
+    fn EmitChanged(self, layer KeyframeLayer) void { cells.Read(self.cell, fn(data compositionData) cells.Signal<KeyframeLayer> { data.changedEvent.Clone() }).Emit(layer) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data compositionData) cells.Signal<KeyframeLayer> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data compositionData) cells.Signal<KeyframeLayer> { data.changedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn KindId(self) String {
+        return "composition"
+    }
+
+    fn WorkAreaEnd(self) f64 {
+        return self.Duration() if self.WorkEnd() < 0.0 else numeric.Min(self.WorkEnd(), self.Duration())
+    }
+
+    fn FrameCount(self) i32 {
+        return numeric.MaxInt(1, values.IntOfF64(numeric.Round(self.Duration() * self.Fps())))
+    }
+
+    fn FrameTime(self, frame i32) f64 {
+        return f64.From(frame) / self.Fps()
+    }
+
+    fn TimeFrame(self, t f64) i32 {
+        return values.IntOfF64(numeric.Floor(t * self.Fps() + 1e-6))
+    }
+
+    fn LayerChanged(self, layer KeyframeLayer) void {
+        self.SetRevision(self.Revision() + 1)
+        self.EmitChanged(layer)
+        if !self.Project().IsNull() {
+            self.Project().CompChanged(self, layer)
+        }
+    }
+
+    fn LayerById(self, id String) KeyframeLayer {
+        for l in self.Layers().Items() {
+            if l.IdValue() == id return l.Clone()
+        }
+        return NoKeyframeLayer()
+    }
+
+    fn LayerByName(self, name String) KeyframeLayer {
+        for l in self.Layers().Items() {
+            if l.Name() == name return l.Clone()
+        }
+        return NoKeyframeLayer()
+    }
+
+    fn IndexOf(self, l KeyframeLayer) i32 {
+        return self.Layers().IndexOf(l)
+    }
+
+    fn AddLayer(self, l KeyframeLayer, index i32) void {
+        l.SetComp(self.Clone())
+        self.Layers().Insert(numeric.ClampInt(index, 0, self.Layers().Size()), l.Clone())
+        self.LayerChanged(l)
+    }
+
+    fn RemoveLayer(self, l KeyframeLayer) void {
+        discard self.Layers().Remove(l)
+        for o in self.Layers().Items() {
+            if o.ParentId() == l.IdValue() {
+                o.SetParentId("")
+            }
+            if o.MatteId() == l.IdValue() {
+                o.SetMatteId("")
+                o.SetMatteMode(MatteMode.None)
+            }
+        }
+        self.LayerChanged(NoKeyframeLayer())
+    }
+
+    fn MoveLayer(self, l KeyframeLayer, index i32) void {
+        discard self.Layers().Remove(l)
+        self.Layers().Insert(numeric.ClampInt(index, 0, self.Layers().Size()), l.Clone())
+        self.LayerChanged(l)
+    }
+
+    fn ActiveCamera(self, t f64) KeyframeLayer {
+        for l in self.Layers().Items() {
+            if l.Kind() == LayerKind.Camera && l.Video() && l.ActiveAt(t) return l.Clone()
+        }
+        return NoKeyframeLayer()
+    }
+
+    fn AnySolo(self) bool {
+        for l in self.Layers().Items() {
+            if l.Solo() return true
+        }
+        return false
+    }
+
+    fn LayerVisible(self, l KeyframeLayer, t f64) bool {
+        if !l.Video() || !l.ActiveAt(t) return false
+        if l.Guide() return false
+        if self.AnySolo() && !l.Solo() && l.Kind().IsVisual() && !l.Adjustment() return false
+        return true
+    }
+
+    fn UniqueLayerName(self, baseName String) String {
+        if self.LayerByName(baseName).IsNull() return strings.Copy(baseName)
+        var n = 2
+        while !self.LayerByName(baseName + " " + format.I32(n)).IsNull() {
+            n += 1
+        }
+        return baseName + " " + format.I32(n)
+    }
+
+    fn ChildrenOf(self, parent KeyframeLayer) cells.List<KeyframeLayer> {
+        const r = cells.Handles<KeyframeLayer>()
+        for l in self.Layers().Items() {
+            if l.ParentId() == parent.IdValue() {
+                r.Add(l.Clone())
+            }
+        }
+        return r
+    }
+
+    fn WouldCycle(self, child KeyframeLayer, parent KeyframeLayer) bool {
+        var p = parent.Clone()
+        var guard = 0
+        while true {
+            var holds = !p.IsNull()
+            if holds {
+                const before = guard
+                guard += 1
+                holds = before < 64
+            }
+            if !holds break
+            if p.Same(child) return true
+            p = p.ParentLayer()
+        }
+        return false
+    }
+}
+
+fn NoComposition() Composition { Composition { base = NoKeyframeItem() cell = cells.NullCell<compositionData>() } }
+
+fn compositionFields() compositionData {
+
+    compositionData {
+        width = 1920
+        height = 1080
+        pixelAspect = 1.0
+        fps = 30.0
+        duration = 10.0
+        startTimecode = 0.0
+        background = samples.DoublesOf([0.0, 0.0, 0.0, 1.0])
+        layers = cells.Handles<KeyframeLayer>()
+        workStart = 0.0
+        workEnd = -1.0
+        shutterAngle = 180.0
+        shutterPhase = -90.0
+        motionBlurSamples = 16
+        motionBlurEnabled = true
+        hideShy = false
+        frameBlending = false
+        markers = cells.Handles<Marker>()
+        essential = cells.Handles<EssentialProperty>()
+        project = NoProject().Weak()
+        revision = 0
+        changedEvent = cells.NewSignal<KeyframeLayer>()
+    }
+}
+
+fn freshComposition() Composition {
+    const cell0 = cells.NewCell(compositionFields())
+    Composition { base = KeyframeItem { cell = cells.NewCell(keyframeItemFields()) sort = .Composition(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewComposition(name String, width i32, height i32, fps f64, duration f64) Composition {
+    const made = freshComposition()
+    made.base.SetName(strings.Copy(name))
+    made.SetWidth(width)
+    made.SetHeight(height)
+    made.SetFps(fps)
+    made.SetDuration(duration)
+    made
+}
+
+struct outputModuleData {
+    format String
+    path String
+    alpha bool
+    bitDepth i32
+    quality i32
+    bitrateKbps i32
+    includeAudio bool
+    audioFormat String
+    width i32
+    height i32
+    colorSpace String
+}
+
+struct OutputModule implements cells.Handle<OutputModule> {
+    cell cells.Cell<outputModuleData>
+
+    fn Clone(self) OutputModule { OutputModule { cell = self.cell.Clone() } }
+
+    fn Same(self, other OutputModule) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Format(self) String { cells.Read(self.cell, fn(data outputModuleData) String { strings.Copy(data.format) }) }
+
+    fn SetFormat(self, value String) void { self.cell.Edit(fn(&data outputModuleData) void capture(value) { data.format = strings.Copy(value) }) }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data outputModuleData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data outputModuleData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Alpha(self) bool { cells.Read(self.cell, fn(data outputModuleData) bool { data.alpha }) }
+
+    fn SetAlpha(self, value bool) void { self.cell.Edit(fn(&data outputModuleData) void capture(value) { data.alpha = value }) }
+
+    fn BitDepth(self) i32 { cells.Read(self.cell, fn(data outputModuleData) i32 { data.bitDepth }) }
+
+    fn SetBitDepth(self, value i32) void { self.cell.Edit(fn(&data outputModuleData) void capture(value) { data.bitDepth = value }) }
+
+    fn Quality(self) i32 { cells.Read(self.cell, fn(data outputModuleData) i32 { data.quality }) }
+
+    fn SetQuality(self, value i32) void { self.cell.Edit(fn(&data outputModuleData) void capture(value) { data.quality = value }) }
+
+    fn BitrateKbps(self) i32 { cells.Read(self.cell, fn(data outputModuleData) i32 { data.bitrateKbps }) }
+
+    fn SetBitrateKbps(self, value i32) void { self.cell.Edit(fn(&data outputModuleData) void capture(value) { data.bitrateKbps = value }) }
+
+    fn IncludeAudio(self) bool { cells.Read(self.cell, fn(data outputModuleData) bool { data.includeAudio }) }
+
+    fn SetIncludeAudio(self, value bool) void { self.cell.Edit(fn(&data outputModuleData) void capture(value) { data.includeAudio = value }) }
+
+    fn AudioFormat(self) String { cells.Read(self.cell, fn(data outputModuleData) String { strings.Copy(data.audioFormat) }) }
+
+    fn SetAudioFormat(self, value String) void { self.cell.Edit(fn(&data outputModuleData) void capture(value) { data.audioFormat = strings.Copy(value) }) }
+
+    fn Width(self) i32 { cells.Read(self.cell, fn(data outputModuleData) i32 { data.width }) }
+
+    fn SetWidth(self, value i32) void { self.cell.Edit(fn(&data outputModuleData) void capture(value) { data.width = value }) }
+
+    fn Height(self) i32 { cells.Read(self.cell, fn(data outputModuleData) i32 { data.height }) }
+
+    fn SetHeight(self, value i32) void { self.cell.Edit(fn(&data outputModuleData) void capture(value) { data.height = value }) }
+
+    fn ColorSpace(self) String { cells.Read(self.cell, fn(data outputModuleData) String { strings.Copy(data.colorSpace) }) }
+
+    fn SetColorSpace(self, value String) void { self.cell.Edit(fn(&data outputModuleData) void capture(value) { data.colorSpace = strings.Copy(value) }) }
+
+    fn Copy(self) OutputModule {
+        const o = NewOutputModule()
+        o.SetFormat(self.Format())
+        o.SetPath(self.Path())
+        o.SetAlpha(self.Alpha())
+        o.SetBitDepth(self.BitDepth())
+        o.SetQuality(self.Quality())
+        o.SetBitrateKbps(self.BitrateKbps())
+        o.SetIncludeAudio(self.IncludeAudio())
+        o.SetAudioFormat(self.AudioFormat())
+        o.SetWidth(self.Width())
+        o.SetHeight(self.Height())
+        o.SetColorSpace(self.ColorSpace())
+        return o
+    }
+}
+
+fn NoOutputModule() OutputModule { OutputModule { cell = cells.NullCell<outputModuleData>() } }
+
+fn outputModuleFields() outputModuleData {
+
+    outputModuleData {
+        format = "png-sequence"
+        path = ""
+        alpha = false
+        bitDepth = 8
+        quality = 85
+        bitrateKbps = 0
+        includeAudio = true
+        audioFormat = ""
+        width = 0
+        height = 0
+        colorSpace = ""
+    }
+}
+
+fn freshOutputModule() OutputModule {
+
+    OutputModule { cell = cells.NewCell(outputModuleFields()) }
+}
+
+fn NewOutputModule() OutputModule {
+    const made = freshOutputModule()
+    made
+}
+
+struct renderItemData {
+    id String
+    compId String
+    status RenderStatus
+    outputs cells.List<OutputModule>
+    start f64
+    end f64
+    resolution i32
+    motionBlur bool
+    error String
+    progress f64
+}
+
+struct RenderItem implements cells.Handle<RenderItem> {
+    cell cells.Cell<renderItemData>
+
+    fn Clone(self) RenderItem { RenderItem { cell = self.cell.Clone() } }
+
+    fn Same(self, other RenderItem) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data renderItemData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data renderItemData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn CompId(self) String { cells.Read(self.cell, fn(data renderItemData) String { strings.Copy(data.compId) }) }
+
+    fn SetCompId(self, value String) void { self.cell.Edit(fn(&data renderItemData) void capture(value) { data.compId = strings.Copy(value) }) }
+
+    fn Status(self) RenderStatus { cells.Read(self.cell, fn(data renderItemData) RenderStatus { data.status }) }
+
+    fn SetStatus(self, value RenderStatus) void { self.cell.Edit(fn(&data renderItemData) void capture(value) { data.status = value }) }
+
+    fn Outputs(self) cells.List<OutputModule> { cells.Read(self.cell, fn(data renderItemData) cells.List<OutputModule> { data.outputs.Clone() }) }
+
+    fn SetOutputs(self, value cells.List<OutputModule>) void { self.cell.Edit(fn(&data renderItemData) void capture(value) { data.outputs = value.Clone() }) }
+
+    fn Start(self) f64 { cells.Read(self.cell, fn(data renderItemData) f64 { data.start }) }
+
+    fn SetStart(self, value f64) void { self.cell.Edit(fn(&data renderItemData) void capture(value) { data.start = value }) }
+
+    fn End(self) f64 { cells.Read(self.cell, fn(data renderItemData) f64 { data.end }) }
+
+    fn SetEnd(self, value f64) void { self.cell.Edit(fn(&data renderItemData) void capture(value) { data.end = value }) }
+
+    fn Resolution(self) i32 { cells.Read(self.cell, fn(data renderItemData) i32 { data.resolution }) }
+
+    fn SetResolution(self, value i32) void { self.cell.Edit(fn(&data renderItemData) void capture(value) { data.resolution = value }) }
+
+    fn MotionBlur(self) bool { cells.Read(self.cell, fn(data renderItemData) bool { data.motionBlur }) }
+
+    fn SetMotionBlur(self, value bool) void { self.cell.Edit(fn(&data renderItemData) void capture(value) { data.motionBlur = value }) }
+
+    fn Error(self) String { cells.Read(self.cell, fn(data renderItemData) String { strings.Copy(data.error) }) }
+
+    fn SetError(self, value String) void { self.cell.Edit(fn(&data renderItemData) void capture(value) { data.error = strings.Copy(value) }) }
+
+    fn Progress(self) f64 { cells.Read(self.cell, fn(data renderItemData) f64 { data.progress }) }
+
+    fn SetProgress(self, value f64) void { self.cell.Edit(fn(&data renderItemData) void capture(value) { data.progress = value }) }
+}
+
+fn NoRenderItem() RenderItem { RenderItem { cell = cells.NullCell<renderItemData>() } }
+
+fn renderItemFields() renderItemData {
+
+    renderItemData {
+        id = KeyframeLayerNewId()
+        compId = ""
+        status = RenderStatus.Queued
+        outputs = cells.Handles<OutputModule>()
+        start = 0.0
+        end = -1.0
+        resolution = 1
+        motionBlur = true
+        error = ""
+        progress = 0.0
+    }
+}
+
+fn freshRenderItem() RenderItem {
+
+    RenderItem { cell = cells.NewCell(renderItemFields()) }
+}
+
+fn NewRenderItem(compId String) RenderItem {
+    const made = freshRenderItem()
+    made.SetCompId(strings.Copy(compId))
+    made
+}
+
+struct weakProject {
+    cell cells.Weak<projectData>
+
+    fn Clone(self) weakProject { weakProject { cell = self.cell.Clone() } }
+
+    fn Get(self) Project { Project { cell = self.cell.Get() } }
+}
+
+struct projectData {
+    items cells.List<KeyframeItem>
+    renderQueue cells.List<RenderItem>
+    bitDepth i32
+    workingSpace String
+    displaySpace String
+    ocioConfig String
+    linearBlending bool
+    path String
+    baseDir String
+    modified bool
+    expressionEngineVersion i32
+    changedEvent cells.Signal<projectChanged>
+    structureChangedEvent cells.Signal<bool>
+}
+
+struct Project implements cells.Handle<Project> {
+    cell cells.Cell<projectData>
+
+    fn Clone(self) Project { Project { cell = self.cell.Clone() } }
+
+    fn Same(self, other Project) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Weak(self) weakProject { weakProject { cell = self.cell.Weak() } }
+
+    fn Items(self) cells.List<KeyframeItem> { cells.Read(self.cell, fn(data projectData) cells.List<KeyframeItem> { data.items.Clone() }) }
+
+    fn SetItems(self, value cells.List<KeyframeItem>) void { self.cell.Edit(fn(&data projectData) void capture(value) { data.items = value.Clone() }) }
+
+    fn RenderQueue(self) cells.List<RenderItem> { cells.Read(self.cell, fn(data projectData) cells.List<RenderItem> { data.renderQueue.Clone() }) }
+
+    fn SetRenderQueue(self, value cells.List<RenderItem>) void { self.cell.Edit(fn(&data projectData) void capture(value) { data.renderQueue = value.Clone() }) }
+
+    fn BitDepth(self) i32 { cells.Read(self.cell, fn(data projectData) i32 { data.bitDepth }) }
+
+    fn SetBitDepth(self, value i32) void { self.cell.Edit(fn(&data projectData) void capture(value) { data.bitDepth = value }) }
+
+    fn WorkingSpace(self) String { cells.Read(self.cell, fn(data projectData) String { strings.Copy(data.workingSpace) }) }
+
+    fn SetWorkingSpace(self, value String) void { self.cell.Edit(fn(&data projectData) void capture(value) { data.workingSpace = strings.Copy(value) }) }
+
+    fn DisplaySpace(self) String { cells.Read(self.cell, fn(data projectData) String { strings.Copy(data.displaySpace) }) }
+
+    fn SetDisplaySpace(self, value String) void { self.cell.Edit(fn(&data projectData) void capture(value) { data.displaySpace = strings.Copy(value) }) }
+
+    fn OcioConfig(self) String { cells.Read(self.cell, fn(data projectData) String { strings.Copy(data.ocioConfig) }) }
+
+    fn SetOcioConfig(self, value String) void { self.cell.Edit(fn(&data projectData) void capture(value) { data.ocioConfig = strings.Copy(value) }) }
+
+    fn LinearBlending(self) bool { cells.Read(self.cell, fn(data projectData) bool { data.linearBlending }) }
+
+    fn SetLinearBlending(self, value bool) void { self.cell.Edit(fn(&data projectData) void capture(value) { data.linearBlending = value }) }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data projectData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data projectData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn BaseDir(self) String { cells.Read(self.cell, fn(data projectData) String { strings.Copy(data.baseDir) }) }
+
+    fn SetBaseDir(self, value String) void { self.cell.Edit(fn(&data projectData) void capture(value) { data.baseDir = strings.Copy(value) }) }
+
+    fn Modified(self) bool { cells.Read(self.cell, fn(data projectData) bool { data.modified }) }
+
+    fn SetModified(self, value bool) void { self.cell.Edit(fn(&data projectData) void capture(value) { data.modified = value }) }
+
+    fn ExpressionEngineVersion(self) i32 { cells.Read(self.cell, fn(data projectData) i32 { data.expressionEngineVersion }) }
+
+    fn SetExpressionEngineVersion(self, value i32) void { self.cell.Edit(fn(&data projectData) void capture(value) { data.expressionEngineVersion = value }) }
+
+    fn OnChanged(self, $handler fn(Composition, KeyframeLayer) void) u64 { cells.Read(self.cell, fn(data projectData) cells.Signal<projectChanged> { data.changedEvent.Clone() }).Connect(fn(value projectChanged) void capture($handler) { handler(value.comp, value.layer) }) }
+
+    fn EmitChanged(self, comp Composition, layer KeyframeLayer) void { cells.Read(self.cell, fn(data projectData) cells.Signal<projectChanged> { data.changedEvent.Clone() }).Emit(projectChanged { comp = comp.Clone() layer = layer.Clone() }) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data projectData) cells.Signal<projectChanged> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn OnStructureChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data projectData) cells.Signal<bool> { data.structureChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitStructureChanged(self) void { cells.Read(self.cell, fn(data projectData) cells.Signal<bool> { data.structureChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetStructureChanged(self, id u64) void { cells.Read(self.cell, fn(data projectData) cells.Signal<bool> { data.structureChangedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data projectData) cells.Signal<projectChanged> { data.changedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data projectData) cells.Signal<bool> { data.structureChangedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn CompChanged(self, c Composition, l KeyframeLayer) void {
+        self.SetModified(true)
+        self.EmitChanged(c, l)
+    }
+
+    fn AddItem(self, item KeyframeItem) void {
+        self.Items().Add(item.Clone())
+        const c = item.AsComposition()
+        if !c.IsNull() {
+            c.SetProject(self.Clone())
+        }
+        self.SetModified(true)
+        self.EmitStructureChanged()
+    }
+
+    fn RemoveItem(self, item KeyframeItem) void {
+        discard self.Items().Remove(item)
+        if item.IsFolder() {
+            const children = cells.Handles<KeyframeItem>()
+            for i in self.Items().Items() {
+                if i.FolderId() == item.IdValue() {
+                    children.Add(i.Clone())
+                }
+            }
+            for i2 in children.Items() {
+                self.RemoveItem(i2)
+            }
+        }
+        self.SetModified(true)
+        self.EmitStructureChanged()
+    }
+
+    fn ItemById(self, id String) KeyframeItem {
+        for i in self.Items().Items() {
+            if i.IdValue() == id return i.Clone()
+        }
+        return NoKeyframeItem()
+    }
+
+    fn CompById(self, id String) Composition {
+        return self.ItemById(id).AsComposition()
+    }
+
+    fn CompByName(self, name String) Composition {
+        for i in self.Items().Items() {
+            if i.IsComposition() && i.Name() == name return i.AsComposition()
+        }
+        return NoComposition()
+    }
+
+    fn FootageById(self, id String) Footage {
+        return self.ItemById(id).AsFootage()
+    }
+
+    fn Compositions(self) cells.List<Composition> {
+        const r = cells.Handles<Composition>()
+        for i in self.Items().Items() {
+            if i.IsComposition() {
+                r.Add(i.AsComposition())
+            }
+        }
+        return r
+    }
+
+    fn ChildrenOf(self, folderId String) cells.List<KeyframeItem> {
+        const r = cells.Handles<KeyframeItem>()
+        for i in self.Items().Items() {
+            if i.FolderId() == folderId {
+                r.Add(i.Clone())
+            }
+        }
+        return r
+    }
+
+    fn Search(self, query String) cells.List<KeyframeItem> {
+        const r = cells.Handles<KeyframeItem>()
+        const q = cells.Strip(values.Down(query))
+        for i in self.Items().Items() {
+            if q == "" || strings.Contains(values.Down(i.Name()), q) || strings.Contains(values.Down(i.Comment()), q) {
+                r.Add(i.Clone())
+            } else {
+                const f = i.AsFootage()
+                if !f.IsNull() && strings.Contains(values.Down(f.Path()), q) {
+                    r.Add(i.Clone())
+                }
+            }
+        }
+        return r
+    }
+
+    fn CompsUsing(self, itemId String) cells.List<Composition> {
+        const r = cells.Handles<Composition>()
+        for c in self.Compositions().Items() {
+            for l in c.Layers().Items() {
+                if l.SourceId() == itemId {
+                    r.Add(c.Clone())
+                    break
+                }
+            }
+        }
+        return r
+    }
+
+    fn PrecompCycle(self, host Composition, nested Composition) bool {
+        if host.Same(nested) return true
+        for l in nested.Layers().Items() {
+            if l.Kind() != LayerKind.Precomp continue
+            const c = self.CompById(l.SourceId())
+            if !c.IsNull() && self.PrecompCycle(host, c) return true
+        }
+        return false
+    }
+
+    fn ResolvePath(self, p String) String {
+        if p == "" || strings.StartsWith(p, "/") || self.BaseDir() == "" return strings.Copy(p)
+        return values.JoinPath([self.BaseDir(), strings.Copy(p)])
+    }
+}
+
+fn NoProject() Project { Project { cell = cells.NullCell<projectData>() } }
+
+fn projectFields() projectData {
+
+    projectData {
+        items = cells.Handles<KeyframeItem>()
+        renderQueue = cells.Handles<RenderItem>()
+        bitDepth = 32
+        workingSpace = "linear-srgb"
+        displaySpace = "srgb"
+        ocioConfig = ""
+        linearBlending = true
+        path = ""
+        baseDir = ""
+        modified = false
+        expressionEngineVersion = 1
+        changedEvent = cells.NewSignal<projectChanged>()
+        structureChangedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshProject() Project {
+
+    Project { cell = cells.NewCell(projectFields()) }
+}
+
+fn NewProject() Project {
+    const made = freshProject()
+    made
+}

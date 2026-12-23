@@ -1,0 +1,755 @@
+package keyframe
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import std.format
+import std.text as strings
+
+struct particleStateData {
+    x samples.Doubles
+    y samples.Doubles
+    vx samples.Doubles
+    vy samples.Doubles
+    age samples.Doubles
+    life samples.Doubles
+    id cells.List<i32>
+    count i32
+    emitted i32
+    emitAcc f64
+    time f64
+}
+
+struct ParticleState implements cells.Handle<ParticleState> {
+    cell cells.Cell<particleStateData>
+
+    fn Clone(self) ParticleState { ParticleState { cell = self.cell.Clone() } }
+
+    fn Same(self, other ParticleState) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn X(self) samples.Doubles { cells.Read(self.cell, fn(data particleStateData) samples.Doubles { data.x.Clone() }) }
+
+    fn SetX(self, value samples.Doubles) void { self.cell.Edit(fn(&data particleStateData) void capture(value) { data.x = value.Clone() }) }
+
+    fn Y(self) samples.Doubles { cells.Read(self.cell, fn(data particleStateData) samples.Doubles { data.y.Clone() }) }
+
+    fn SetY(self, value samples.Doubles) void { self.cell.Edit(fn(&data particleStateData) void capture(value) { data.y = value.Clone() }) }
+
+    fn Vx(self) samples.Doubles { cells.Read(self.cell, fn(data particleStateData) samples.Doubles { data.vx.Clone() }) }
+
+    fn SetVx(self, value samples.Doubles) void { self.cell.Edit(fn(&data particleStateData) void capture(value) { data.vx = value.Clone() }) }
+
+    fn Vy(self) samples.Doubles { cells.Read(self.cell, fn(data particleStateData) samples.Doubles { data.vy.Clone() }) }
+
+    fn SetVy(self, value samples.Doubles) void { self.cell.Edit(fn(&data particleStateData) void capture(value) { data.vy = value.Clone() }) }
+
+    fn Age(self) samples.Doubles { cells.Read(self.cell, fn(data particleStateData) samples.Doubles { data.age.Clone() }) }
+
+    fn SetAge(self, value samples.Doubles) void { self.cell.Edit(fn(&data particleStateData) void capture(value) { data.age = value.Clone() }) }
+
+    fn Life(self) samples.Doubles { cells.Read(self.cell, fn(data particleStateData) samples.Doubles { data.life.Clone() }) }
+
+    fn SetLife(self, value samples.Doubles) void { self.cell.Edit(fn(&data particleStateData) void capture(value) { data.life = value.Clone() }) }
+
+    fn IdValue(self) cells.List<i32> { cells.Read(self.cell, fn(data particleStateData) cells.List<i32> { data.id.Clone() }) }
+
+    fn SetIdValue(self, value cells.List<i32>) void { self.cell.Edit(fn(&data particleStateData) void capture(value) { data.id = value.Clone() }) }
+
+    fn Count(self) i32 { cells.Read(self.cell, fn(data particleStateData) i32 { data.count }) }
+
+    fn SetCount(self, value i32) void { self.cell.Edit(fn(&data particleStateData) void capture(value) { data.count = value }) }
+
+    fn Emitted(self) i32 { cells.Read(self.cell, fn(data particleStateData) i32 { data.emitted }) }
+
+    fn SetEmitted(self, value i32) void { self.cell.Edit(fn(&data particleStateData) void capture(value) { data.emitted = value }) }
+
+    fn EmitAcc(self) f64 { cells.Read(self.cell, fn(data particleStateData) f64 { data.emitAcc }) }
+
+    fn SetEmitAcc(self, value f64) void { self.cell.Edit(fn(&data particleStateData) void capture(value) { data.emitAcc = value }) }
+
+    fn Time(self) f64 { cells.Read(self.cell, fn(data particleStateData) f64 { data.time }) }
+
+    fn SetTime(self, value f64) void { self.cell.Edit(fn(&data particleStateData) void capture(value) { data.time = value }) }
+
+    fn Copy(self) ParticleState {
+        const s = NewParticleState()
+        s.SetX(self.X().Slice(0, self.Count()))
+        s.SetY(self.Y().Slice(0, self.Count()))
+        s.SetVx(self.Vx().Slice(0, self.Count()))
+        s.SetVy(self.Vy().Slice(0, self.Count()))
+        s.SetAge(self.Age().Slice(0, self.Count()))
+        s.SetLife(self.Life().Slice(0, self.Count()))
+        s.SetIdValue(self.IdValue().Slice(0, self.Count()))
+        s.SetCount(self.Count())
+        s.SetEmitted(self.Emitted())
+        s.SetEmitAcc(self.EmitAcc())
+        s.SetTime(self.Time())
+        return s
+    }
+
+    fn Push(self, px f64, py f64, pvx f64, pvy f64, plife f64, pid i32) void {
+        if self.Count() >= self.X().Size() {
+            const cap = numeric.MaxInt(64, self.X().Size() * 2)
+            self.X().Resize(cap, 0.0)
+            self.Y().Resize(cap, 0.0)
+            self.Vx().Resize(cap, 0.0)
+            self.Vy().Resize(cap, 0.0)
+            self.Age().Resize(cap, 0.0)
+            self.Life().Resize(cap, 0.0)
+            self.IdValue().Resize(cap, 0)
+        }
+        self.X().Set(self.Count(), px)
+        self.Y().Set(self.Count(), py)
+        self.Vx().Set(self.Count(), pvx)
+        self.Vy().Set(self.Count(), pvy)
+        self.Age().Set(self.Count(), 0.0)
+        self.Life().Set(self.Count(), plife)
+        self.IdValue().Set(self.Count(), pid)
+        self.SetCount(self.Count() + 1)
+    }
+}
+
+fn NoParticleState() ParticleState { ParticleState { cell = cells.NullCell<particleStateData>() } }
+
+fn particleStateFields() particleStateData {
+
+    particleStateData {
+        x = samples.NewDoubles(0)
+        y = samples.NewDoubles(0)
+        vx = samples.NewDoubles(0)
+        vy = samples.NewDoubles(0)
+        age = samples.NewDoubles(0)
+        life = samples.NewDoubles(0)
+        id = cells.Ints()
+        count = 0
+        emitted = 0
+        emitAcc = 0.0
+        time = 0.0
+    }
+}
+
+fn freshParticleState() ParticleState {
+
+    ParticleState { cell = cells.NewCell(particleStateFields()) }
+}
+
+fn NewParticleState() ParticleState {
+    const made = freshParticleState()
+    made
+}
+
+struct particleParamsData {
+    ex f64
+    ey f64
+    radius f64
+    rate f64
+    longevity f64
+    velocity f64
+    direction f64
+    spread f64
+    inherit f64
+    evx f64
+    evy f64
+    gravity f64
+    resistance f64
+    windX f64
+    windY f64
+    turbulence f64
+    turbulenceScale f64
+    floor bool
+    floorY f64
+    bounce f64
+    friction f64
+    seed i32
+    maxParticles i32
+}
+
+struct ParticleParams implements cells.Handle<ParticleParams> {
+    cell cells.Cell<particleParamsData>
+
+    fn Clone(self) ParticleParams { ParticleParams { cell = self.cell.Clone() } }
+
+    fn Same(self, other ParticleParams) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Ex(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.ex }) }
+
+    fn SetEx(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.ex = value }) }
+
+    fn Ey(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.ey }) }
+
+    fn SetEy(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.ey = value }) }
+
+    fn Radius(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.radius }) }
+
+    fn SetRadius(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.radius = value }) }
+
+    fn Rate(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.rate }) }
+
+    fn SetRate(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.rate = value }) }
+
+    fn Longevity(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.longevity }) }
+
+    fn SetLongevity(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.longevity = value }) }
+
+    fn Velocity(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.velocity }) }
+
+    fn SetVelocity(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.velocity = value }) }
+
+    fn Direction(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.direction }) }
+
+    fn SetDirection(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.direction = value }) }
+
+    fn Spread(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.spread }) }
+
+    fn SetSpread(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.spread = value }) }
+
+    fn Inherit(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.inherit }) }
+
+    fn SetInherit(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.inherit = value }) }
+
+    fn Evx(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.evx }) }
+
+    fn SetEvx(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.evx = value }) }
+
+    fn Evy(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.evy }) }
+
+    fn SetEvy(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.evy = value }) }
+
+    fn Gravity(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.gravity }) }
+
+    fn SetGravity(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.gravity = value }) }
+
+    fn Resistance(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.resistance }) }
+
+    fn SetResistance(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.resistance = value }) }
+
+    fn WindX(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.windX }) }
+
+    fn SetWindX(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.windX = value }) }
+
+    fn WindY(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.windY }) }
+
+    fn SetWindY(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.windY = value }) }
+
+    fn Turbulence(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.turbulence }) }
+
+    fn SetTurbulence(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.turbulence = value }) }
+
+    fn TurbulenceScale(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.turbulenceScale }) }
+
+    fn SetTurbulenceScale(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.turbulenceScale = value }) }
+
+    fn Floor(self) bool { cells.Read(self.cell, fn(data particleParamsData) bool { data.floor }) }
+
+    fn SetFloor(self, value bool) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.floor = value }) }
+
+    fn FloorY(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.floorY }) }
+
+    fn SetFloorY(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.floorY = value }) }
+
+    fn Bounce(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.bounce }) }
+
+    fn SetBounce(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.bounce = value }) }
+
+    fn Friction(self) f64 { cells.Read(self.cell, fn(data particleParamsData) f64 { data.friction }) }
+
+    fn SetFriction(self, value f64) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.friction = value }) }
+
+    fn Seed(self) i32 { cells.Read(self.cell, fn(data particleParamsData) i32 { data.seed }) }
+
+    fn SetSeed(self, value i32) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.seed = value }) }
+
+    fn MaxParticles(self) i32 { cells.Read(self.cell, fn(data particleParamsData) i32 { data.maxParticles }) }
+
+    fn SetMaxParticles(self, value i32) void { self.cell.Edit(fn(&data particleParamsData) void capture(value) { data.maxParticles = value }) }
+}
+
+fn NoParticleParams() ParticleParams { ParticleParams { cell = cells.NullCell<particleParamsData>() } }
+
+fn particleParamsFields() particleParamsData {
+
+    particleParamsData {
+        ex = 0.0
+        ey = 0.0
+        radius = 0.0
+        rate = 0.0
+        longevity = 0.0
+        velocity = 0.0
+        direction = 0.0
+        spread = 0.0
+        inherit = 0.0
+        evx = 0.0
+        evy = 0.0
+        gravity = 0.0
+        resistance = 0.0
+        windX = 0.0
+        windY = 0.0
+        turbulence = 0.0
+        turbulenceScale = 0.0
+        floor = false
+        floorY = 0.0
+        bounce = 0.0
+        friction = 0.0
+        seed = 0
+        maxParticles = 20000
+    }
+}
+
+fn freshParticleParams() ParticleParams {
+
+    ParticleParams { cell = cells.NewCell(particleParamsFields()) }
+}
+
+fn NewParticleParams() ParticleParams {
+    const made = freshParticleParams()
+    made
+}
+
+struct cpuParticleBackendData {
+    made bool
+}
+
+struct CpuParticleBackend implements cells.Handle<CpuParticleBackend> {
+    base ParticleBackend
+    cell cells.Cell<cpuParticleBackendData>
+
+    fn Clone(self) CpuParticleBackend { CpuParticleBackend { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other CpuParticleBackend) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Step(self, s ParticleState, p ParticleParams, dt f64) void {
+        s.SetEmitAcc(s.EmitAcc() + p.Rate() * dt)
+        while s.EmitAcc() >= 1.0 && s.Count() < p.MaxParticles() {
+            s.SetEmitAcc(s.EmitAcc() - 1.0)
+            const before = s.Emitted()
+            s.SetEmitted(s.Emitted() + 1)
+            const pid = before
+            const a = Hash01(pid, p.Seed(), 1) * 2.0 * numeric.Pi()
+            const rr = numeric.Sqrt(Hash01(pid, p.Seed(), 2)) * p.Radius()
+            const dir = (p.Direction() - 90.0 + (Hash01(pid, p.Seed(), 3) - 0.5) * p.Spread()) * numeric.Pi() / 180.0
+            const sp = p.Velocity() * (0.5 + Hash01(pid, p.Seed(), 4))
+            const life = p.Longevity() * (0.75 + 0.5 * Hash01(pid, p.Seed(), 5))
+            s.Push(p.Ex() + numeric.Cos(a) * rr, p.Ey() + numeric.Sin(a) * rr, numeric.Cos(dir) * sp + p.Evx() * p.Inherit(), numeric.Sin(dir) * sp + p.Evy() * p.Inherit(), life, pid)
+        }
+        if s.EmitAcc() >= 1.0 {
+            s.SetEmitAcc(0.0)
+        }
+        var w = 0
+        var i = 0
+        while i < s.Count() {
+            const age = s.Age().At(i) + dt
+            if age >= s.Life().At(i) {
+                i += 1
+                continue
+            }
+            var ax = p.WindX() * p.Resistance()
+            var ay = p.Gravity() + p.WindY() * p.Resistance()
+            if p.Turbulence() > 0.0 {
+                const sc = numeric.Max(1.0, p.TurbulenceScale())
+                ax += Perlin3(s.X().At(i) / sc, s.Y().At(i) / sc, s.Time() * 0.5, p.Seed() + 11) * p.Turbulence()
+                ay += Perlin3(s.X().At(i) / sc + 17.3, s.Y().At(i) / sc - 4.1, s.Time() * 0.5, p.Seed() + 23) * p.Turbulence()
+            }
+            var vx = s.Vx().At(i) + ax * dt
+            var vy = s.Vy().At(i) + ay * dt
+            const damp = numeric.Exp(-p.Resistance() * dt)
+            vx *= damp
+            vy *= damp
+            const nx = s.X().At(i) + vx * dt
+            var ny = s.Y().At(i) + vy * dt
+            if p.Floor() && ny > p.FloorY() {
+                ny = p.FloorY() - (ny - p.FloorY()) * p.Bounce()
+                vy = -vy * p.Bounce()
+                vx *= 1.0 - p.Friction()
+            }
+            s.X().Set(w, nx)
+            s.Y().Set(w, ny)
+            s.Vx().Set(w, vx)
+            s.Vy().Set(w, vy)
+            s.Age().Set(w, age)
+            s.Life().Set(w, s.Life().At(i))
+            s.IdValue().Set(w, s.IdValue().At(i))
+            w += 1
+            i += 1
+        }
+        s.SetCount(w)
+        s.SetTime(s.Time() + dt)
+    }
+}
+
+fn NoCpuParticleBackend() CpuParticleBackend { CpuParticleBackend { base = NoParticleBackend() cell = cells.NullCell<cpuParticleBackendData>() } }
+
+fn cpuParticleBackendFields() cpuParticleBackendData {
+
+    cpuParticleBackendData {
+        made = true
+    }
+}
+
+fn freshCpuParticleBackend() CpuParticleBackend {
+    const cell0 = cells.NewCell(cpuParticleBackendFields())
+    CpuParticleBackend { base = ParticleBackend { cell = cells.NewCell(particleBackendFields()) sort = .CpuParticleBackend(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewCpuParticleBackend() CpuParticleBackend {
+    const made = freshCpuParticleBackend()
+    made
+}
+
+struct particleBackendData {
+    made bool
+}
+
+enum particleBackendSort {
+    Plain
+    CpuParticleBackend(cells.Cell<cpuParticleBackendData>)
+}
+
+methods particleBackendSort {
+    fn Clone(self) particleBackendSort {
+        match self {
+            Plain: .Plain
+            CpuParticleBackend(held): .CpuParticleBackend(held.Clone())
+        }
+    }
+
+    fn asCpuParticleBackend(self, node ParticleBackend) CpuParticleBackend {
+        match self {
+            CpuParticleBackend(held): CpuParticleBackend { base = node.Clone() cell = held.Clone() }
+            _: NoCpuParticleBackend()
+        }
+    }
+
+    fn isCpuParticleBackend(self) bool {
+        match self {
+            CpuParticleBackend(_held): true
+            _: false
+        }
+    }
+}
+
+struct ParticleBackend implements cells.Handle<ParticleBackend> {
+    cell cells.Cell<particleBackendData>
+    sort particleBackendSort
+
+    fn Clone(self) ParticleBackend { ParticleBackend { cell = self.cell.Clone() sort = self.sort.Clone() } }
+
+    fn Same(self, other ParticleBackend) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Step(self, s ParticleState, p ParticleParams, dt f64) void {
+        if self.IsCpuParticleBackend() {
+            self.AsCpuParticleBackend().Step(s, p, dt)
+            return
+        }
+        panic("abstract")
+    }
+
+    fn AsCpuParticleBackend(self) CpuParticleBackend { self.sort.asCpuParticleBackend(self) }
+
+    fn IsCpuParticleBackend(self) bool { self.sort.isCpuParticleBackend() }
+}
+
+fn NoParticleBackend() ParticleBackend { ParticleBackend { cell = cells.NullCell<particleBackendData>() sort = .Plain } }
+
+fn particleBackendFields() particleBackendData {
+
+    particleBackendData {
+        made = true
+    }
+}
+
+fn Substeps() i32 { 4 }
+
+@threadlocal
+var backendKept ParticleBackend = NoParticleBackend()
+
+fn Backend() ParticleBackend { backendKept.With(fn(value ParticleBackend) ParticleBackend { value.Clone() }) }
+
+fn SetBackend(fresh ParticleBackend) void {
+    backendKept.Edit(fn(&value ParticleBackend) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var particlesCacheKept cells.Map<String, cells.Map<i32, ParticleState>> = cells.NullMap<String, cells.Map<i32, ParticleState>>()
+
+fn ParticlesCache() cells.Map<String, cells.Map<i32, ParticleState>> { particlesCacheKept.With(fn(value cells.Map<String, cells.Map<i32, ParticleState>>) cells.Map<String, cells.Map<i32, ParticleState>> { value.Clone() }) }
+
+fn SetParticlesCache(fresh cells.Map<String, cells.Map<i32, ParticleState>>) void {
+    particlesCacheKept.Edit(fn(&value cells.Map<String, cells.Map<i32, ParticleState>>) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var simulatedStepsKept i32 = 0
+
+fn SimulatedSteps() i32 { simulatedStepsKept.With(fn(value i32) i32 { value }) }
+
+fn SetSimulatedSteps(fresh i32) void {
+    simulatedStepsKept.Edit(fn(&value i32) void capture(fresh) { value = fresh })
+}
+
+fn GetBackend() ParticleBackend {
+    if Backend().IsNull() {
+        SetBackend(NewCpuParticleBackend().base.Clone())
+    }
+    return Backend()
+}
+
+fn ParamsAt(layer KeyframeLayer, fx PropGroup, lt f64, fps f64) ParticleParams {
+    const p = NewParticleParams()
+    const pos = fx.Vec("position", lt)
+    p.SetEx(pos.At(0))
+    p.SetEy(pos.At(1))
+    p.SetRadius(fx.Num("radius", lt))
+    p.SetRate(fx.Num("birth-rate", lt) * 25.0)
+    p.SetLongevity(numeric.Max(0.01, fx.Num("longevity", lt)))
+    p.SetVelocity(fx.Num("velocity", lt))
+    p.SetDirection(fx.Num("direction", lt))
+    p.SetSpread(fx.Num("spread", lt))
+    p.SetInherit(fx.Num("inherit-velocity", lt) / 100.0)
+    const pp = fx.Prop("position")
+    if !pp.IsNull() && pp.Varies() {
+        const v = pp.VelocityAt(lt, 1e-3)
+        p.SetEvx(v.At(0))
+        p.SetEvy(v.At(1))
+    }
+    p.SetGravity(fx.Num("gravity", lt))
+    p.SetResistance(fx.Num("resistance", lt))
+    const wind = fx.Vec("wind", lt)
+    p.SetWindX(wind.At(0))
+    p.SetWindY(wind.At(1))
+    p.SetTurbulence(fx.Num("turbulence", lt))
+    p.SetTurbulenceScale(fx.Num("turbulence-scale", lt))
+    p.SetFloor(fx.Toggle("floor", lt))
+    p.SetFloorY(fx.Num("floor-y", lt))
+    p.SetBounce(fx.Num("bounce", lt) / 100.0)
+    p.SetFriction(fx.Num("friction", lt) / 100.0)
+    p.SetSeed(values.IntOfF64(fx.Num("seed", lt)))
+    p.SetMaxParticles(values.IntOfF64(fx.Num("max-particles", lt)))
+    return p
+}
+
+fn CacheKey(layer KeyframeLayer, fx PropGroup) String {
+    return layer.IdValue() + "|" + fx.base.Key() + "|" + format.I32(layer.Revision())
+}
+
+fn Simulate(layer KeyframeLayer, fx PropGroup, lt f64, fps f64) ParticleState {
+    if ParticlesCache().IsNull() {
+        SetParticlesCache(cells.TextMap<cells.Map<i32, ParticleState>>(fn(value cells.Map<i32, ParticleState>) cells.Map<i32, ParticleState> { value.Clone() }))
+    }
+    const key = CacheKey(layer, fx)
+    var frames = values.ValueOr<cells.Map<i32, ParticleState>>(ParticlesCache().Get(key), cells.NullMap<i32, ParticleState>())
+    if frames.IsNull() {
+        const stale = cells.Texts()
+        for k in ParticlesCache().Keys().Items() {
+            if strings.StartsWith(k, layer.IdValue() + "|" + fx.base.Key() + "|") {
+                stale.Add(strings.Copy(k))
+            }
+        }
+        for k2 in stale.Items() {
+            discard ParticlesCache().Unset(k2)
+        }
+        frames = cells.IntMap<ParticleState>(fn(value ParticleState) ParticleState { value.Clone() })
+        ParticlesCache().Set(strings.Copy(key), frames.Clone())
+    }
+    const startLt = layer.LayerTime(layer.InPoint())
+    const target = values.IntOfF64(numeric.Floor((lt - startLt) * fps + 1e-6))
+    if target < 0 return NewParticleState()
+    var from = -1
+    var s = NoParticleState()
+    for f in range(target, 0 - 1, -1) {
+        if frames.Has(f) {
+            from = f
+            s = values.ValueOr<ParticleState>(frames.Get(f), NoParticleState()).Copy()
+            break
+        }
+    }
+    if s.IsNull() {
+        s = NewParticleState()
+        from = 0
+        s.SetTime(startLt)
+    }
+    const be = GetBackend()
+    const dt = 1.0 / (fps * f64.From(Substeps()))
+    for f in range(from, target, 1) {
+        for k in range(0, Substeps(), 1) {
+            const tt = startLt + (f64.From(f) + f64.From(k) / f64.From(Substeps())) / fps
+            be.Step(s, ParamsAt(layer, fx, tt, fps), dt)
+            SetSimulatedSteps(SimulatedSteps() + 1)
+        }
+        if frames.Size() < 600 {
+            frames.Set(f + 1, s.Copy())
+        }
+    }
+    if !frames.Has(target) {
+        frames.Set(target, s.Copy())
+    }
+    return s
+}
+
+fn ClearCache() void {
+    if !ParticlesCache().IsNull() {
+        ParticlesCache().Clear()
+    }
+}
+
+fn ParticlesRegister() void {
+    EffectRegistryAdd(NewEffectDef("particle-world", i18n.Tr("Particle World"), i18n.Tr("Simulation"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("birth-rate", i18n.Tr("Birth Rate"), 2.0).Range(0.0, 1000.0).UiRange(0.0, 20.0))
+        discard g.AddProp(Scalar("longevity", i18n.Tr("Longevity (sec)"), 1.5).Range(0.01, 100.0).UiRange(0.1, 10.0))
+        discard g.AddProp(Point("position", i18n.Tr("Producer Position"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("radius", i18n.Tr("Producer Radius"), 10.0).Range(0.0, 10000.0).UiRange(0.0, 200.0))
+        discard g.AddProp(Scalar("velocity", i18n.Tr("Velocity"), 200.0).Range(0.0, 100000.0).UiRange(0.0, 1000.0))
+        discard g.AddProp(Angle("direction", i18n.Tr("Direction"), 0.0))
+        discard g.AddProp(Angle("spread", i18n.Tr("Spread"), 360.0).Range(0.0, 360.0))
+        discard g.AddProp(Percent("inherit-velocity", i18n.Tr("Inherit Velocity %"), 0.0).Range(-1000.0, 1000.0))
+        discard g.AddProp(Scalar("gravity", i18n.Tr("Gravity"), 300.0).Range(-100000.0, 100000.0).UiRange(-2000.0, 2000.0))
+        discard g.AddProp(Scalar("resistance", i18n.Tr("Resistance"), 0.0).Range(0.0, 100.0).UiRange(0.0, 10.0))
+        discard g.AddProp(Vec("wind", i18n.Tr("Wind"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("turbulence", i18n.Tr("Turbulence"), 0.0).Range(0.0, 100000.0).UiRange(0.0, 2000.0))
+        discard g.AddProp(Scalar("turbulence-scale", i18n.Tr("Turbulence Scale"), 100.0).Range(1.0, 10000.0).UiRange(10.0, 1000.0))
+        discard g.AddProp(Toggle("floor", i18n.Tr("Floor Collision"), false))
+        discard g.AddProp(Scalar("floor-y", i18n.Tr("Floor Position"), 1000.0).UiRange(0.0, 4000.0))
+        discard g.AddProp(Percent("bounce", i18n.Tr("Bounciness"), 50.0).Range(0.0, 100.0))
+        discard g.AddProp(Percent("friction", i18n.Tr("Friction"), 10.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("type", i18n.Tr("Particle Type"), cells.TextsOf([i18n.Tr("Dot"), i18n.Tr("Faded Sphere"), i18n.Tr("Square"), i18n.Tr("Star"), i18n.Tr("Textured Layer")]), 1))
+        discard g.AddProp(LayerRef("texture", i18n.Tr("Texture Layer")))
+        discard g.AddProp(Scalar("birth-size", i18n.Tr("Birth Size"), 8.0).Range(0.0, 10000.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Scalar("death-size", i18n.Tr("Death Size"), 2.0).Range(0.0, 10000.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Color("birth-color", i18n.Tr("Birth Color"), samples.DoublesOf([1.0, 0.85, 0.3, 1.0])))
+        discard g.AddProp(Color("death-color", i18n.Tr("Death Color"), samples.DoublesOf([0.8, 0.1, 0.05, 1.0])))
+        discard g.AddProp(Percent("opacity", i18n.Tr("Max Opacity"), 100.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("transfer", i18n.Tr("Transfer Mode"), cells.TextsOf([i18n.Tr("Composite"), i18n.Tr("Add"), i18n.Tr("Screen")]), 0))
+        discard g.AddProp(Scalar("seed", i18n.Tr("Random Seed"), 1.0).Range(0.0, 100000.0))
+        discard g.AddProp(Scalar("max-particles", i18n.Tr("Max Particles"), 20000.0).Range(1.0, 200000.0))
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
+        const s = Simulate(ctx.Layer(), fx, t, ctx.Comp().Fps())
+        RenderParticles(ctx, fx, t, s)
+    }), NoEffectMargin()))
+}
+
+fn RenderParticles(ctx EffectContext, fx PropGroup, t f64, s ParticleState) void {
+    const img = ctx.Buf().Img()
+    const gen = rasters.NewFloatImage(img.Width(), img.Height())
+    var typeValue = fx.Choice("type", t)
+    const bs = fx.Num("birth-size", t)
+    const ds = fx.Num("death-size", t)
+    const bc = fx.Vec("birth-color", t)
+    const dc = fx.Vec("death-color", t)
+    const op = fx.Num("opacity", t) / 100.0
+    var sprite = NoLayerBuffer()
+    if typeValue == 4 {
+        const tl = ctx.LayerParam(fx, "texture")
+        if !tl.IsNull() {
+            sprite = ctx.Renderer().LayerBufferUntil(tl, ctx.CompTime(), ctx.Settings(), ctx.Depth() + 1, 2147483647, 1.0, false)
+        }
+        if sprite.IsNull() {
+            typeValue = 1
+        }
+    }
+    var i = 0
+    while i < s.Count() {
+        const f = numeric.Clamp(s.Age().At(i) / s.Life().At(i), 0.0, 1.0) if s.Life().At(i) > 0.0 else 1.0
+        const size = ctx.Px(bs + (ds - bs) * f)
+        const r = bc.At(0) + (dc.At(0) - bc.At(0)) * f
+        const g = bc.At(1) + (dc.At(1) - bc.At(1)) * f
+        const b = bc.At(2) + (dc.At(2) - bc.At(2)) * f
+        const a = op * (bc.At(3) + (dc.At(3) - bc.At(3)) * f)
+        var px = 0.0
+        var py = 0.0
+        ctx.Buf().ToPixel(s.X().At(i), s.Y().At(i), &px, &py)
+        const rad = numeric.Max(0.5, size / 2.0)
+        const x0 = values.IntOfF64(numeric.Floor(px - rad - 1.0))
+        const x1 = values.IntOfF64(numeric.Ceil(px + rad + 1.0))
+        const y0 = values.IntOfF64(numeric.Floor(py - rad - 1.0))
+        const y1 = values.IntOfF64(numeric.Ceil(py + rad + 1.0))
+        if x1 < 0 || y1 < 0 || x0 >= img.Width() || y0 >= img.Height() {
+            i += 1
+            continue
+        }
+        var y = numeric.MaxInt(0, y0)
+        while y < numeric.MinInt(img.Height(), y1) {
+            var x = numeric.MaxInt(0, x0)
+            while x < numeric.MinInt(img.Width(), x1) {
+                const dx = f64.From(x) + 0.5 - px
+                const dy = f64.From(y) + 0.5 - py
+                const d = numeric.Hypot(dx, dy)
+                var cov = 0.0
+                var cr = r
+                var cg = g
+                var cb = b
+                if typeValue == 0 {
+                    cov = numeric.Clamp(rad + 0.5 - d, 0.0, 1.0)
+                }
+                if typeValue == 2 {
+                    cov = numeric.Clamp(rad + 0.5 - numeric.Abs(dx), 0.0, 1.0) * numeric.Clamp(rad + 0.5 - numeric.Abs(dy), 0.0, 1.0)
+                }
+                if typeValue == 3 {
+                    const ang = numeric.Atan2(dy, dx)
+                    const sr = rad * (0.45 + 0.55 * (numeric.Cos(ang * 5.0) * 0.5 + 0.5))
+                    cov = numeric.Clamp(sr + 0.5 - d, 0.0, 1.0)
+                }
+                if typeValue == 4 {
+                    while true {
+                        const sx = (dx / rad * 0.5 + 0.5) * f64.From(sprite.Img().Width())
+                        const sy = (dy / rad * 0.5 + 0.5) * f64.From(sprite.Img().Height())
+                        if sx < 0.0 || sy < 0.0 || sx > f64.From(sprite.Img().Width()) || sy > f64.From(sprite.Img().Height()) {
+                            cov = 0.0
+                            break
+                        }
+                        var pr = 0.0
+                        var pg = 0.0
+                        var pb = 0.0
+                        var pa = 0.0
+                        SamplePremul(sprite.Img(), sx, sy, &pr, &pg, &pb, &pa)
+                        cov = pa
+                        if pa > 1e-5 {
+                            cr = values.Single(pr / pa) * r
+                            cg = values.Single(pg / pa) * g
+                            cb = values.Single(pb / pa) * b
+                        }
+                        break
+                    }
+                }
+                if typeValue != 0 && typeValue != 2 && typeValue != 3 && typeValue != 4 {
+                    const u = d / rad
+                    cov = 0.0 if u >= 1.0 else (1.0 - u * u) * (1.0 - u * u)
+                }
+                const k = cov * a
+                if k <= 0.0 {
+                    x += 1
+                    continue
+                }
+                const o = gen.Offset(x, y)
+                const inv = values.Single(1.0 - k)
+                gen.Data().Set(values.IntOfU64(o), values.Single(values.Single(cr * k) + values.Single(gen.Data().At(values.IntOfU64(o)) * inv)))
+                gen.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(values.Single(cg * k) + values.Single(gen.Data().At(values.IntOfU64(values.AddU64(o, 1))) * inv)))
+                gen.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(values.Single(cb * k) + values.Single(gen.Data().At(values.IntOfU64(values.AddU64(o, 2))) * inv)))
+                gen.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(values.Single(k) + values.Single(gen.Data().At(values.IntOfU64(values.AddU64(o, 3))) * inv)))
+                x += 1
+            }
+            y += 1
+        }
+        i += 1
+    }
+    const transfer = fx.Choice("transfer", t)
+    const mode = rasters.BlendMode.LinearDodge if transfer == 1 else (rasters.BlendMode.Screen if transfer == 2 else rasters.BlendMode.Normal)
+    Blend(img, NewCompImage(gen, 0, 0), mode, true, false)
+}
