@@ -1,0 +1,403 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.jsondoc
+import keyframe
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct projectPanelRequestItemMenu {
+    item keyframe.KeyframeItem
+    anchor sit.WidgetRef
+    x f64
+    y f64
+}
+
+struct projectPanelData {
+    doc KeyframeDocument
+    list Option<sit.ListBox>
+    footageEmpty Option<sinty.WelcomePage>
+    query String
+    rowItems cells.Map<sit.ListBoxRow, keyframe.KeyframeItem>
+    selectedItem keyframe.KeyframeItem
+    itemActivatedEvent cells.Signal<keyframe.KeyframeItem>
+    requestImportEvent cells.Signal<bool>
+    requestNewCompEvent cells.Signal<bool>
+    requestItemMenuEvent cells.Signal<projectPanelRequestItemMenu>
+}
+
+struct ProjectPanel implements cells.Handle<ProjectPanel> {
+    native Option<sinty.AppSidebar>
+    cell cells.Cell<projectPanelData>
+
+    fn Clone(self) ProjectPanel { ProjectPanel { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other ProjectPanel) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.AppSidebar { values.Must(self.native) }
+
+    fn Doc(self) KeyframeDocument { cells.Read(self.cell, fn(data projectPanelData) KeyframeDocument { data.doc.Clone() }) }
+
+    fn SetDoc(self, value KeyframeDocument) void { self.cell.Edit(fn(&data projectPanelData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn List(self) sit.ListBox { cells.Read(self.cell, fn(data projectPanelData) sit.ListBox { values.Must(data.list) }) }
+
+    fn SetList(self, value sit.ListBox) void { self.cell.Edit(fn(&data projectPanelData) void capture(value) { data.list = .Some(value) }) }
+
+    fn FootageEmpty(self) sinty.WelcomePage { cells.Read(self.cell, fn(data projectPanelData) sinty.WelcomePage { values.Must(data.footageEmpty) }) }
+
+    fn SetFootageEmpty(self, value sinty.WelcomePage) void { self.cell.Edit(fn(&data projectPanelData) void capture(value) { data.footageEmpty = .Some(value) }) }
+
+    fn Query(self) String { cells.Read(self.cell, fn(data projectPanelData) String { strings.Copy(data.query) }) }
+
+    fn SetQuery(self, value String) void { self.cell.Edit(fn(&data projectPanelData) void capture(value) { data.query = strings.Copy(value) }) }
+
+    fn RowItems(self) cells.Map<sit.ListBoxRow, keyframe.KeyframeItem> { cells.Read(self.cell, fn(data projectPanelData) cells.Map<sit.ListBoxRow, keyframe.KeyframeItem> { data.rowItems.Clone() }) }
+
+    fn SetRowItems(self, value cells.Map<sit.ListBoxRow, keyframe.KeyframeItem>) void { self.cell.Edit(fn(&data projectPanelData) void capture(value) { data.rowItems = value.Clone() }) }
+
+    fn SelectedItem(self) keyframe.KeyframeItem { cells.Read(self.cell, fn(data projectPanelData) keyframe.KeyframeItem { data.selectedItem.Clone() }) }
+
+    fn SetSelectedItem(self, value keyframe.KeyframeItem) void { self.cell.Edit(fn(&data projectPanelData) void capture(value) { data.selectedItem = value.Clone() }) }
+
+    fn OnItemActivated(self, $handler fn(keyframe.KeyframeItem) void) u64 { cells.Read(self.cell, fn(data projectPanelData) cells.Signal<keyframe.KeyframeItem> { data.itemActivatedEvent.Clone() }).Connect($handler) }
+
+    fn EmitItemActivated(self, item keyframe.KeyframeItem) void { cells.Read(self.cell, fn(data projectPanelData) cells.Signal<keyframe.KeyframeItem> { data.itemActivatedEvent.Clone() }).Emit(item) }
+
+    fn ForgetItemActivated(self, id u64) void { cells.Read(self.cell, fn(data projectPanelData) cells.Signal<keyframe.KeyframeItem> { data.itemActivatedEvent.Clone() }).Disconnect(id) }
+
+    fn OnRequestImport(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data projectPanelData) cells.Signal<bool> { data.requestImportEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitRequestImport(self) void { cells.Read(self.cell, fn(data projectPanelData) cells.Signal<bool> { data.requestImportEvent.Clone() }).Emit(true) }
+
+    fn ForgetRequestImport(self, id u64) void { cells.Read(self.cell, fn(data projectPanelData) cells.Signal<bool> { data.requestImportEvent.Clone() }).Disconnect(id) }
+
+    fn OnRequestNewComp(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data projectPanelData) cells.Signal<bool> { data.requestNewCompEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitRequestNewComp(self) void { cells.Read(self.cell, fn(data projectPanelData) cells.Signal<bool> { data.requestNewCompEvent.Clone() }).Emit(true) }
+
+    fn ForgetRequestNewComp(self, id u64) void { cells.Read(self.cell, fn(data projectPanelData) cells.Signal<bool> { data.requestNewCompEvent.Clone() }).Disconnect(id) }
+
+    fn OnRequestItemMenu(self, $handler fn(keyframe.KeyframeItem, sit.WidgetRef, f64, f64) void) u64 { cells.Read(self.cell, fn(data projectPanelData) cells.Signal<projectPanelRequestItemMenu> { data.requestItemMenuEvent.Clone() }).Connect(fn(value projectPanelRequestItemMenu) void capture($handler) { handler(value.item, value.anchor, value.x, value.y) }) }
+
+    fn EmitRequestItemMenu(self, item keyframe.KeyframeItem, anchor sit.WidgetRef, x f64, y f64) void { cells.Read(self.cell, fn(data projectPanelData) cells.Signal<projectPanelRequestItemMenu> { data.requestItemMenuEvent.Clone() }).Emit(projectPanelRequestItemMenu { item = item.Clone() anchor = anchor x = x y = y }) }
+
+    fn ForgetRequestItemMenu(self, id u64) void { cells.Read(self.cell, fn(data projectPanelData) cells.Signal<projectPanelRequestItemMenu> { data.requestItemMenuEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data projectPanelData) cells.Signal<keyframe.KeyframeItem> { data.itemActivatedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data projectPanelData) cells.Signal<bool> { data.requestImportEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data projectPanelData) cells.Signal<bool> { data.requestNewCompEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data projectPanelData) cells.Signal<projectPanelRequestItemMenu> { data.requestItemMenuEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Rebuild(self) void {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.List().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.List().Remove(values.Must(c))
+        }
+        self.RowItems().Clear()
+        if cells.Strip(self.Query()) != "" {
+            for it in self.Doc().Project().Search(self.Query()).Items() {
+                self.AddRow(it, 0)
+            }
+            self.FootageEmpty().Root.SetVisible(false)
+            if self.RowItems().Size() == 0 {
+                const sp = sinty.NewStatusPage("", "", "")
+                sp.SetIconName("dev.sinty.keyframe")
+                sp.SetTitle(Tr("No Results"))
+                sp.SetDescription(Tr("No composition or footage matches the search."))
+                sp.SetCompact(true)
+                self.AppendStatic(sp.AsWidget())
+            }
+            return
+        }
+        const comps = cells.Handles<keyframe.KeyframeItem>()
+        for it in self.Doc().Project().ChildrenOf("").Items() {
+            if it.Iskeyframe.Composition() {
+                comps.Add(it.Clone())
+            }
+        }
+        comps.Sort(fn(a keyframe.KeyframeItem, b keyframe.KeyframeItem) i32 {
+            strings.Compare(values.Down(a.Name()), values.Down(b.Name()))
+        })
+        if comps.Size() > 0 {
+            self.AppendStatic(sinty.NewSidebarSectionLabel(Tr("Compositions")).AsWidget())
+            for it2 in comps.Items() {
+                self.AddRow(it2, 0)
+            }
+        }
+        const before = self.RowItems().Size()
+        const mediaLabel = sinty.NewSidebarSectionLabel(Tr("Footage"))
+        self.AppendStatic(mediaLabel.AsWidget())
+        self.AddChildren("", 0, true)
+        const hasMedia = self.RowItems().Size() > before
+        values.Must(mediaLabel.GetParent()).SetVisible(hasMedia)
+        self.FootageEmpty().Root.SetVisible(!hasMedia)
+    }
+
+    fn AppendStatic(self, w sit.WidgetRef) void {
+        const row = sit.NewListBoxRow()
+        row.SetChild(w)
+        row.SetSelectable(false)
+        row.SetActivatable(false)
+        row.SetFocusable(false)
+        self.List().Append(row)
+    }
+
+    fn AddChildren(self, folderId String, depth i32, skipComps bool) void {
+        var items = self.Doc().Project().ChildrenOf(folderId)
+        if skipComps {
+            const kept = cells.Handles<keyframe.KeyframeItem>()
+            for i in items.Items() {
+                if !i.Iskeyframe.Composition() {
+                    kept.Add(i.Clone())
+                }
+            }
+            items = kept.Clone()
+        }
+        items.Sort(fn(a keyframe.KeyframeItem, b keyframe.KeyframeItem) i32 {
+            const fa = a.Iskeyframe.Folder()
+            const fb = b.Iskeyframe.Folder()
+            if fa != fb {
+                return -1 if fa else 1
+            }
+            return strings.Compare(values.Down(a.Name()), values.Down(b.Name()))
+        })
+        for it in items.Items() {
+            self.AddRow(it, depth)
+            if it.Iskeyframe.Folder() && it.Askeyframe.Folder().Expanded() {
+                self.AddChildren(it.IdValue(), depth + 1, false)
+            }
+        }
+    }
+
+    fn IconFor(self, it keyframe.KeyframeItem) String {
+        if it.Iskeyframe.Folder() return "folder-symbolic"
+        if it.Iskeyframe.Composition() return "keyframe-composition-symbolic"
+        const f = it.Askeyframe.Footage()
+        if f.IsNull() return "text-x-generic-symbolic"
+        const subject = f.Kind()
+        match subject {
+            Image: {
+                return "image-x-generic-symbolic"
+            }
+            Sequence: {
+                return "view-paged-symbolic"
+            }
+            Audio: {
+                return "audio-x-generic-symbolic"
+            }
+            Vector: {
+                return "keyframe-shape-symbolic"
+            }
+            Model: {
+                return "keyframe-cube-symbolic"
+            }
+            _: {
+                return "video-x-generic-symbolic"
+            }
+        }
+    }
+
+    fn SubtitleFor(self, it keyframe.KeyframeItem) String {
+        const c = it.Askeyframe.Composition()
+        if !c.IsNull() return format.I32(c.Width()) + " x " + format.I32(c.Height()) + ", " + values.General(c.Fps(), 3) + " fps, " + Format(c.Duration(), c.Fps())
+        const f = it.Askeyframe.Footage()
+        if !f.IsNull() {
+            if f.Kind() == keyframe.FootageKind.Audio return i18n.Fill1(Tr("Audio, %.1f s"), values.Fixed(f.Duration(), 1))
+            if f.Width() > 0 {
+                return format.I32(f.Width()) + " x " + format.I32(f.Height()) + (", " + values.Fixed(f.Duration(), 1) + " s" if f.Duration() > 0.0 else "")
+            }
+            return values.BaseName(f.Path())
+        }
+        const d = it.Askeyframe.Folder()
+        if !d.IsNull() return i18n.Fill1(TrN("%d item", "%d items", self.Doc().Project().ChildrenOf(d.base.IdValue()).Size()), format.I32(self.Doc().Project().ChildrenOf(d.base.IdValue()).Size()))
+        return ""
+    }
+
+    fn AddRow(self, it keyframe.KeyframeItem, depth i32) void {
+        const row = sit.NewListBoxRow()
+        const box = sit.NewBox(sit.Orientation.Horizontal, 8)
+        box.SetMarginStart(6 + depth * 14)
+        box.SetMarginTop(4)
+        box.SetMarginBottom(4)
+        const icon = sit.NewImageFromIconName(self.IconFor(it))
+        box.Append(icon)
+        const textsValue = sit.NewBox(sit.Orientation.Vertical, 0)
+        const name = sit.NewLabel(it.Name())
+        name.SetXalign(0)
+        name.SetEllipsize(sit.EllipsizeMode.Middle)
+        textsValue.Append(name)
+        const sub = sit.NewLabel(self.SubtitleFor(it))
+        sub.SetXalign(0)
+        sub.SetEllipsize(sit.EllipsizeMode.End)
+        sub.AddCssClass("dim-label")
+        sub.AddCssClass("caption")
+        textsValue.Append(sub)
+        textsValue.SetHexpand(true)
+        box.Append(textsValue)
+        const f = it.Askeyframe.Footage()
+        if !f.IsNull() && f.Path() != "" && f.Kind() != keyframe.FootageKind.Sequence && !values.FileExists(f.Path()) {
+            const warn = sit.NewImageFromIconName("dialog-warning-symbolic")
+            warn.SetTooltipText(Tr("Missing file"))
+            box.Append(warn)
+        }
+        row.SetChild(box)
+        row.SetTooltipText(f.Path() if !f.IsNull() else it.Name())
+        const ds = sit.NewDragSource()
+        ds.SetActions(sit.DragActionCopy() | sit.DragActionMove())
+        const id = it.IdValue()
+        const id2 = strings.Copy(id)
+        discard ds.OnPrepare(fn(x f64, y f64) Option<sit.ContentProvider> capture($id2) {
+            .Some(sit.NewContentProviderForValue(strings.Copy(id2)))
+        })
+        row.AddController(ds)
+        const rc = sit.NewGestureClick()
+        rc.SetButton(3)
+        const owner = self.Clone()
+        const it2 = it.Clone()
+        discard rc.OnPressed(fn(n i32, x f64, y f64) void capture($owner, row, $it2) {
+            owner.List().SelectRow(row)
+            owner.SetSelectedItem(it2.Clone())
+            owner.EmitRequestItemMenu(it2, row.AsWidget(), x, y)
+        })
+        row.AddController(rc)
+        self.RowItems().Set(row, it.Clone())
+        self.List().Append(row)
+    }
+}
+
+fn NoProjectPanel() ProjectPanel { ProjectPanel { native = .None cell = cells.NullCell<projectPanelData>() } }
+
+fn projectPanelFields() projectPanelData {
+
+    projectPanelData {
+        doc = NoKeyframeDocument()
+        list = .None
+        footageEmpty = .None
+        query = ""
+        rowItems = cells.NewMap<sit.ListBoxRow, keyframe.KeyframeItem>(fn(value sit.ListBoxRow) sit.ListBoxRow { value }, fn(left sit.ListBoxRow, right sit.ListBoxRow) bool { left.Same(right) }, fn(value sit.ListBoxRow) u64 { value.Id() }, fn(value keyframe.KeyframeItem) keyframe.KeyframeItem { value.Clone() })
+        selectedItem = keyframe.NoKeyframeItem()
+        itemActivatedEvent = cells.NewSignal<keyframe.KeyframeItem>()
+        requestImportEvent = cells.NewSignal<bool>()
+        requestNewCompEvent = cells.NewSignal<bool>()
+        requestItemMenuEvent = cells.NewSignal<projectPanelRequestItemMenu>()
+    }
+}
+
+fn freshProjectPanel() ProjectPanel {
+    const base = unported("src_ui_project_panel.vala", "base widget Singularity.Widgets.AppSidebar")
+    ProjectPanel { native = .Some(base) cell = cells.NewCell(projectPanelFields()) }
+}
+
+fn NewProjectPanel(doc KeyframeDocument) ProjectPanel {
+    const made = freshProjectPanel()
+    unported("20", "base constructor")
+    made.SetDoc(doc.Clone())
+    const owner = made.Clone()
+    discard made.base().AddBubbleIcon("list-add-symbolic", Tr("Import Footage (Ctrl+I)"), fn() void capture($owner) {
+        owner.EmitRequestImport()
+    })
+    const owner2 = made.Clone()
+    discard made.base().AddBubbleIcon("document-new-symbolic", Tr("New Composition (Ctrl+N)"), fn() void capture($owner2) {
+        owner2.EmitRequestNewComp()
+    })
+    const doc3 = doc.Clone()
+    const owner4 = made.Clone()
+    discard made.base().AddBubbleIcon("folder-new-symbolic", Tr("New Folder"), fn() void capture($doc3, $owner4) {
+        const owner3 = owner4.Clone()
+        const doc2 = doc3.Clone()
+        doc3.Edit(Tr("New Folder"), NewDocumentCallback(fn() void capture($owner3, $doc2) {
+            const f = keyframe.NewFolder(Tr("Folder"))
+            if owner3.SelectedItem().Iskeyframe.Folder() {
+                f.base.SetFolderId(owner3.SelectedItem().IdValue())
+            }
+            doc2.Project().AddItem(f.base)
+        }))
+    })
+    const owner5 = made.Clone()
+    discard made.base().AddBubbleSearch(Tr("Search Project"), fn(t String) void capture($owner5) {
+        owner5.SetQuery(strings.Copy(t))
+        owner5.Rebuild()
+    })
+    made.SetList(sit.NewListBox())
+    made.List().SetSelectionMode(sit.SelectionMode.Single)
+    made.List().AddCssClass("navigation-sidebar")
+    const owner6 = made.Clone()
+    discard made.List().OnRowActivated(fn(row sit.ListBoxRow) void capture($owner6) {
+        const it = values.ValueOr<keyframe.KeyframeItem>(owner6.RowItems().Get(row), keyframe.NoKeyframeItem())
+        if it.IsNull() return
+        if it.Iskeyframe.Folder() {
+            it.Askeyframe.Folder().SetExpanded(!it.Askeyframe.Folder().Expanded())
+            owner6.Rebuild()
+            return
+        }
+        owner6.EmitItemActivated(it)
+    })
+    const owner7 = made.Clone()
+    discard made.List().OnRowSelected(fn(row sit.ListBoxRow) void capture($owner7) {
+        owner7.SetSelectedItem(values.ValueOr<keyframe.KeyframeItem>(owner7.RowItems().Get(row), keyframe.NoKeyframeItem()) if !row.IsNull() else keyframe.NoKeyframeItem())
+    })
+    made.base().Content.Append(made.List())
+    made.SetFootageEmpty(sinty.NewWelcomePage("", "", ""))
+    made.FootageEmpty().SetSection(true)
+    made.FootageEmpty().SetCompact(true)
+    made.FootageEmpty().SetEmbedded(true)
+    made.FootageEmpty().SetTitle(Tr("No Footage Yet"))
+    made.FootageEmpty().SetSubtitle(Tr("Bring in video, audio, pictures or vector art to animate in your compositions."))
+    const owner8 = made.Clone()
+    made.FootageEmpty().AddAction("video-x-generic", Tr("Import Footage"), Tr("Video, audio, pictures and SVG files"), fn() void capture($owner8) {
+        owner8.EmitRequestImport()
+    })
+    const owner9 = made.Clone()
+    made.FootageEmpty().AddAction("x-office-presentation", Tr("New Composition"), Tr("Another timeline in this project"), fn() void capture($owner9) {
+        owner9.EmitRequestNewComp()
+    })
+    made.FootageEmpty().Root.SetMarginStart(6)
+    made.FootageEmpty().Root.SetMarginEnd(6)
+    made.FootageEmpty().Root.SetValign(sit.Align.Start)
+    made.FootageEmpty().Root.SetVexpand(false)
+    made.base().Content.Append(made.FootageEmpty().Root)
+    const drop = sit.NewDropTarget(jsondoc.ValueKind.Text, sit.DragActionMove())
+    const owner10 = made.Clone()
+    const doc5 = doc.Clone()
+    discard drop.OnDrop(fn(val sit.ContentValue, x f64, y f64) bool capture($owner10, $doc5) {
+        const targetRow = owner10.List().GetRowAtY(values.IntOfF64(y))
+        const target = values.ValueOr<keyframe.KeyframeItem>(owner10.RowItems().Get(values.Must(targetRow)), keyframe.NoKeyframeItem()) if !targetRow.IsNone() else keyframe.NoKeyframeItem()
+        const it = doc5.Project().ItemById(val)
+        if it.IsNull() return false
+        const folder = values.NewTextVar("")
+        if target.Iskeyframe.Folder() {
+            folder.Set(target.IdValue())
+        } else {
+            if !target.IsNull() {
+                folder.Set(target.FolderId())
+            }
+        }
+        if strings.Equal(folder.Get(), it.IdValue()) return false
+        const it2 = it.Clone()
+        const folder2 = folder.Clone()
+        const doc4 = doc5.Clone()
+        doc5.Edit(Tr("Move to Folder"), NewDocumentCallback(fn() void capture($it2, $folder2, $doc4) {
+            it2.SetFolderId(folder2.Get())
+            doc4.Project().EmitStructureChanged()
+        }))
+        return true
+    })
+    made.List().AddController(drop)
+    const owner11 = made.Clone()
+    discard doc.OnStructureChanged(fn() void capture($owner11) { discard owner11.Rebuild() })
+    made.Rebuild()
+    made
+}

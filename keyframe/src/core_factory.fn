@@ -1,7 +1,6 @@
 package keyframe
 
 import sinty.cells
-import sinty.i18n
 import sinty.numeric
 import sinty.samples
 import std.format
@@ -44,30 +43,30 @@ fn LayerRef(key String, name String) Property {
 }
 
 fn TransformGroup(anchor samples.Doubles, position samples.Doubles) PropGroup {
-    const g = NewPropGroup("transform", "transform", i18n.Tr("Transform"))
-    discard g.AddProp(Point("anchor", i18n.Tr("Anchor Point"), anchor))
-    discard g.AddProp(Point("position", i18n.Tr("Position"), position))
-    discard g.AddProp(Vec("scale", i18n.Tr("Scale"), samples.DoublesOf([100.0, 100.0, 100.0])))
-    discard g.AddProp(Vec("orientation", i18n.Tr("Orientation"), samples.DoublesOf([0.0, 0.0, 0.0])))
-    discard g.AddProp(Angle("rotation-x", i18n.Tr("X Rotation"), 0.0))
-    discard g.AddProp(Angle("rotation-y", i18n.Tr("Y Rotation"), 0.0))
-    discard g.AddProp(Angle("rotation", i18n.Tr("Rotation"), 0.0))
-    discard g.AddProp(Scalar("skew", i18n.Tr("Skew"), 0.0).Range(-85.0, 85.0))
-    discard g.AddProp(Angle("skew-axis", i18n.Tr("Skew Axis"), 0.0))
-    discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+    const g = NewPropGroup("transform", "transform", Tr("Transform"))
+    discard g.AddProp(Point("anchor", Tr("Anchor Point"), anchor))
+    discard g.AddProp(Point("position", Tr("Position"), position))
+    discard g.AddProp(Vec("scale", Tr("Scale"), samples.DoublesOf([100.0, 100.0, 100.0])))
+    discard g.AddProp(Vec("orientation", Tr("Orientation"), samples.DoublesOf([0.0, 0.0, 0.0])))
+    discard g.AddProp(Angle("rotation-x", Tr("X Rotation"), 0.0))
+    discard g.AddProp(Angle("rotation-y", Tr("Y Rotation"), 0.0))
+    discard g.AddProp(Angle("rotation", Tr("Rotation"), 0.0))
+    discard g.AddProp(Scalar("skew", Tr("Skew"), 0.0).Range(-85.0, 85.0))
+    discard g.AddProp(Angle("skew-axis", Tr("Skew Axis"), 0.0))
+    discard g.AddProp(Percent("opacity", Tr("Opacity"), 100.0).Range(0.0, 100.0))
     return g
 }
 
 fn MaterialGroup() PropGroup {
-    const g = NewPropGroup("material", "material", i18n.Tr("Material Options"))
-    discard g.AddProp(Toggle("accepts-lights", i18n.Tr("Accepts Lights"), true))
-    discard g.AddProp(Toggle("accepts-shadows", i18n.Tr("Accepts Shadows"), true))
-    discard g.AddProp(Choice("casts-shadows", i18n.Tr("Casts Shadows"), cells.TextsOf([i18n.Tr("Off"), i18n.Tr("On"), i18n.Tr("Only")]), 0))
-    discard g.AddProp(Percent("ambient", i18n.Tr("Ambient"), 100.0).Range(0.0, 100.0))
-    discard g.AddProp(Percent("diffuse", i18n.Tr("Diffuse"), 50.0).Range(0.0, 100.0))
-    discard g.AddProp(Percent("specular", i18n.Tr("Specular Intensity"), 50.0).Range(0.0, 100.0))
-    discard g.AddProp(Percent("shininess", i18n.Tr("Specular Shininess"), 5.0).Range(0.0, 100.0))
-    discard g.AddProp(Percent("metal", i18n.Tr("Metal"), 100.0).Range(0.0, 100.0))
+    const g = NewPropGroup("material", "material", Tr("Material Options"))
+    discard g.AddProp(Toggle("accepts-lights", Tr("Accepts Lights"), true))
+    discard g.AddProp(Toggle("accepts-shadows", Tr("Accepts Shadows"), true))
+    discard g.AddProp(Choice("casts-shadows", Tr("Casts Shadows"), cells.TextsOf([Tr("Off"), Tr("On"), Tr("Only")]), 0))
+    discard g.AddProp(Percent("ambient", Tr("Ambient"), 100.0).Range(0.0, 100.0))
+    discard g.AddProp(Percent("diffuse", Tr("Diffuse"), 50.0).Range(0.0, 100.0))
+    discard g.AddProp(Percent("specular", Tr("Specular Intensity"), 50.0).Range(0.0, 100.0))
+    discard g.AddProp(Percent("shininess", Tr("Specular Shininess"), 5.0).Range(0.0, 100.0))
+    discard g.AddProp(Percent("metal", Tr("Metal"), 100.0).Range(0.0, 100.0))
     return g
 }
 
@@ -76,15 +75,15 @@ fn BaseLayer(comp Composition, kind LayerKind, name String, anchor samples.Doubl
     l.SetInPoint(0.0)
     l.SetOutPoint(comp.Duration())
     l.SetComp(comp.Clone())
-    discard l.Root().AddGroup(NewPropGroup("masks", "masks", i18n.Tr("Masks")))
+    discard l.Root().AddGroup(NewPropGroup("masks", "masks", Tr("Masks")))
     discard l.Root().AddGroup(TransformGroup(anchor, position))
-    discard l.Root().AddGroup(NewPropGroup("effects", "effects", i18n.Tr("Effects")))
+    discard l.Root().AddGroup(NewPropGroup("effects", "effects", Tr("Effects")))
     discard l.Root().AddGroup(MaterialGroup())
-    const remap = Scalar("time-remap", i18n.Tr("Time Remap"), 0.0)
+    const remap = Scalar("time-remap", Tr("Time Remap"), 0.0)
     remap.SetUnit("s")
     discard l.Root().AddProp(remap)
-    const audio = NewPropGroup("audio", "audio", i18n.Tr("Audio"))
-    discard audio.AddProp(Vec("levels", i18n.Tr("Audio Levels"), samples.DoublesOf([0.0, 0.0])).UiRange(-48.0, 12.0))
+    const audio = NewPropGroup("audio", "audio", Tr("Audio"))
+    discard audio.AddProp(Vec("levels", Tr("Audio Levels"), samples.DoublesOf([0.0, 0.0])).UiRange(-48.0, 12.0))
     discard l.Root().AddGroup(audio)
     return l
 }
@@ -100,49 +99,49 @@ fn FactorySolid(comp Composition, name String, rgba samples.Doubles, w i32, h i3
 }
 
 fn Adjustment(comp Composition) KeyframeLayer {
-    const l = FactorySolid(comp, i18n.Tr("Adjustment Layer"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 0, 0)
+    const l = FactorySolid(comp, Tr("Adjustment Layer"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 0, 0)
     l.SetAdjustment(true)
     return l
 }
 
 fn NullLayer(comp Composition) KeyframeLayer {
-    const l = BaseLayer(comp, LayerKind.Null, i18n.Tr("Null"), samples.DoublesOf([50.0, 50.0, 0.0]), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0]))
+    const l = BaseLayer(comp, LayerKind.Null, Tr("Null"), samples.DoublesOf([50.0, 50.0, 0.0]), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0]))
     l.SetSolidWidth(100)
     l.SetSolidHeight(100)
     return l
 }
 
 fn ShapeLayer(comp Composition, name String) KeyframeLayer {
-    const l = BaseLayer(comp, LayerKind.Shape, i18n.Tr("Shape Layer") if name == "" else strings.Copy(name), samples.DoublesOf([0.0, 0.0, 0.0]), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0]))
-    l.Root().Insert(1, NewPropGroup("contents", "contents", i18n.Tr("Contents")).base)
+    const l = BaseLayer(comp, LayerKind.Shape, Tr("Shape Layer") if name == "" else strings.Copy(name), samples.DoublesOf([0.0, 0.0, 0.0]), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0]))
+    l.Root().Insert(1, NewPropGroup("contents", "contents", Tr("Contents")).base)
     return l
 }
 
 fn TextLayer(comp Composition, text String) KeyframeLayer {
     var label = cells.Substring(text, 0, 24) if cells.Length(text) > 24 else strings.Copy(text)
     if cells.Strip(label) == "" {
-        label = i18n.Tr("Text")
+        label = Tr("Text")
     }
     const l = BaseLayer(comp, LayerKind.Text, label, samples.DoublesOf([0.0, 0.0, 0.0]), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0]))
     const doc = NewTextDocument()
     doc.SetText(strings.Copy(text))
     doc.SetSize(numeric.Max(12.0, f64.From(comp.Height()) / 12.0))
     doc.SetJustify(1)
-    const tg = NewPropGroup("text", "text", i18n.Tr("Text"))
-    discard tg.AddProp(NewPropertyWithText("source-text", i18n.Tr("Source Text"), doc))
-    const po = NewPropGroup("text.path", "path-options", i18n.Tr("Path Options"))
+    const tg = NewPropGroup("text", "text", Tr("Text"))
+    discard tg.AddProp(NewPropertyWithText("source-text", Tr("Source Text"), doc))
+    const po = NewPropGroup("text.path", "path-options", Tr("Path Options"))
     po.Attrs().Set("mask", "")
-    discard po.AddProp(Toggle("reverse", i18n.Tr("Reverse Path"), false))
-    discard po.AddProp(Toggle("perpendicular", i18n.Tr("Perpendicular To Path"), true))
-    discard po.AddProp(Toggle("force-alignment", i18n.Tr("Force Alignment"), false))
-    discard po.AddProp(Scalar("first-margin", i18n.Tr("First Margin"), 0.0))
-    discard po.AddProp(Scalar("last-margin", i18n.Tr("Last Margin"), 0.0))
+    discard po.AddProp(Toggle("reverse", Tr("Reverse Path"), false))
+    discard po.AddProp(Toggle("perpendicular", Tr("Perpendicular To Path"), true))
+    discard po.AddProp(Toggle("force-alignment", Tr("Force Alignment"), false))
+    discard po.AddProp(Scalar("first-margin", Tr("First Margin"), 0.0))
+    discard po.AddProp(Scalar("last-margin", Tr("Last Margin"), 0.0))
     discard tg.AddGroup(po)
-    const more = NewPropGroup("text.more", "more-options", i18n.Tr("More Options"))
-    discard more.AddProp(Choice("grouping", i18n.Tr("Anchor Point Grouping"), cells.TextsOf([i18n.Tr("Character"), i18n.Tr("Word"), i18n.Tr("Line"), i18n.Tr("All")]), 0))
-    discard more.AddProp(Vec("grouping-alignment", i18n.Tr("Grouping Alignment"), samples.DoublesOf([0.0, 0.0])))
+    const more = NewPropGroup("text.more", "more-options", Tr("More Options"))
+    discard more.AddProp(Choice("grouping", Tr("Anchor Point Grouping"), cells.TextsOf([Tr("Character"), Tr("Word"), Tr("Line"), Tr("All")]), 0))
+    discard more.AddProp(Vec("grouping-alignment", Tr("Grouping Alignment"), samples.DoublesOf([0.0, 0.0])))
     discard tg.AddGroup(more)
-    discard tg.AddGroup(NewPropGroup("text.animators", "animators", i18n.Tr("Animators")))
+    discard tg.AddGroup(NewPropGroup("text.animators", "animators", Tr("Animators")))
     l.Root().Insert(1, tg.base)
     return l
 }
@@ -162,10 +161,10 @@ fn FootageLayer(comp Composition, f Footage) KeyframeLayer {
     }
     if f.Kind() == FootageKind.Model {
         l.SetThreeD(true)
-        const mg = NewPropGroup("model", "model", i18n.Tr("Model"))
-        discard mg.AddProp(Vec("model-scale", i18n.Tr("Model Scale"), samples.DoublesOf([100.0])))
-        discard mg.AddProp(Color("tint", i18n.Tr("Tint"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
-        discard mg.AddProp(Choice("shading", i18n.Tr("Shading"), cells.TextsOf([i18n.Tr("Lit"), i18n.Tr("Flat")]), 0))
+        const mg = NewPropGroup("model", "model", Tr("Model"))
+        discard mg.AddProp(Vec("model-scale", Tr("Model Scale"), samples.DoublesOf([100.0])))
+        discard mg.AddProp(Color("tint", Tr("Tint"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard mg.AddProp(Choice("shading", Tr("Shading"), cells.TextsOf([Tr("Lit"), Tr("Flat")]), 0))
         l.Root().Insert(1, mg.base)
         l.Transform().Prop("anchor").SetValue(samples.DoublesOf([0.0, 0.0, 0.0]))
     }
@@ -184,133 +183,133 @@ fn PrecompLayer(comp Composition, nested Composition) KeyframeLayer {
 fn Camera(comp Composition, focalMm f64) KeyframeLayer {
     const film = 36.0
     const zoom = f64.From(comp.Width()) * focalMm / film
-    const l = NewKeyframeLayer(LayerKind.Camera, comp.UniqueLayerName(i18n.Tr("Camera")))
+    const l = NewKeyframeLayer(LayerKind.Camera, comp.UniqueLayerName(Tr("Camera")))
     l.SetInPoint(0.0)
     l.SetOutPoint(comp.Duration())
     l.SetComp(comp.Clone())
     l.SetThreeD(true)
-    const t = NewPropGroup("transform", "transform", i18n.Tr("Transform"))
-    discard t.AddProp(Point("point-of-interest", i18n.Tr("Point of Interest"), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0])))
-    discard t.AddProp(Point("position", i18n.Tr("Position"), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, -zoom])))
-    discard t.AddProp(Vec("orientation", i18n.Tr("Orientation"), samples.DoublesOf([0.0, 0.0, 0.0])))
-    discard t.AddProp(Angle("rotation-x", i18n.Tr("X Rotation"), 0.0))
-    discard t.AddProp(Angle("rotation-y", i18n.Tr("Y Rotation"), 0.0))
-    discard t.AddProp(Angle("rotation", i18n.Tr("Z Rotation"), 0.0))
-    discard t.AddProp(Point("anchor", i18n.Tr("Anchor Point"), samples.DoublesOf([0.0, 0.0, 0.0])))
-    discard t.AddProp(Vec("scale", i18n.Tr("Scale"), samples.DoublesOf([100.0, 100.0, 100.0])))
-    discard t.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0))
+    const t = NewPropGroup("transform", "transform", Tr("Transform"))
+    discard t.AddProp(Point("point-of-interest", Tr("Point of Interest"), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0])))
+    discard t.AddProp(Point("position", Tr("Position"), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, -zoom])))
+    discard t.AddProp(Vec("orientation", Tr("Orientation"), samples.DoublesOf([0.0, 0.0, 0.0])))
+    discard t.AddProp(Angle("rotation-x", Tr("X Rotation"), 0.0))
+    discard t.AddProp(Angle("rotation-y", Tr("Y Rotation"), 0.0))
+    discard t.AddProp(Angle("rotation", Tr("Z Rotation"), 0.0))
+    discard t.AddProp(Point("anchor", Tr("Anchor Point"), samples.DoublesOf([0.0, 0.0, 0.0])))
+    discard t.AddProp(Vec("scale", Tr("Scale"), samples.DoublesOf([100.0, 100.0, 100.0])))
+    discard t.AddProp(Percent("opacity", Tr("Opacity"), 100.0))
     discard l.Root().AddGroup(t)
-    const c = NewPropGroup("camera", "camera", i18n.Tr("Camera Options"))
-    discard c.AddProp(Scalar("zoom", i18n.Tr("Zoom"), zoom).Range(1.0, 100000.0))
-    discard c.AddProp(Toggle("dof", i18n.Tr("Depth of Field"), false))
-    discard c.AddProp(Scalar("focus-distance", i18n.Tr("Focus Distance"), zoom).Range(1.0, 100000.0))
-    discard c.AddProp(Scalar("aperture", i18n.Tr("Aperture"), 25.0).Range(0.0, 2000.0))
-    discard c.AddProp(Percent("blur-level", i18n.Tr("Blur Level"), 100.0).Range(0.0, 1000.0))
+    const c = NewPropGroup("camera", "camera", Tr("Camera Options"))
+    discard c.AddProp(Scalar("zoom", Tr("Zoom"), zoom).Range(1.0, 100000.0))
+    discard c.AddProp(Toggle("dof", Tr("Depth of Field"), false))
+    discard c.AddProp(Scalar("focus-distance", Tr("Focus Distance"), zoom).Range(1.0, 100000.0))
+    discard c.AddProp(Scalar("aperture", Tr("Aperture"), 25.0).Range(0.0, 2000.0))
+    discard c.AddProp(Percent("blur-level", Tr("Blur Level"), 100.0).Range(0.0, 1000.0))
     c.Attrs().Set("one-node", "false")
     discard l.Root().AddGroup(c)
-    discard l.Root().AddGroup(NewPropGroup("effects", "effects", i18n.Tr("Effects")))
+    discard l.Root().AddGroup(NewPropGroup("effects", "effects", Tr("Effects")))
     return l
 }
 
 fn Light(comp Composition, typeValue LightType) KeyframeLayer {
-    const names = cells.TextsOf([i18n.Tr("Parallel Light"), i18n.Tr("Spot Light"), i18n.Tr("Point Light"), i18n.Tr("Ambient Light")])
+    const names = cells.TextsOf([Tr("Parallel Light"), Tr("Spot Light"), Tr("Point Light"), Tr("Ambient Light")])
     const l = NewKeyframeLayer(LayerKind.Light, comp.UniqueLayerName(names.At(typeValue.Value())))
     l.SetInPoint(0.0)
     l.SetOutPoint(comp.Duration())
     l.SetComp(comp.Clone())
     l.SetThreeD(true)
-    const t = NewPropGroup("transform", "transform", i18n.Tr("Transform"))
-    discard t.AddProp(Point("point-of-interest", i18n.Tr("Point of Interest"), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0])))
-    discard t.AddProp(Point("position", i18n.Tr("Position"), samples.DoublesOf([f64.From(comp.Width()) / 2.0 - 200.0, f64.From(comp.Height()) / 2.0 - 200.0, -400.0])))
-    discard t.AddProp(Vec("orientation", i18n.Tr("Orientation"), samples.DoublesOf([0.0, 0.0, 0.0])))
-    discard t.AddProp(Angle("rotation-x", i18n.Tr("X Rotation"), 0.0))
-    discard t.AddProp(Angle("rotation-y", i18n.Tr("Y Rotation"), 0.0))
-    discard t.AddProp(Angle("rotation", i18n.Tr("Z Rotation"), 0.0))
-    discard t.AddProp(Point("anchor", i18n.Tr("Anchor Point"), samples.DoublesOf([0.0, 0.0, 0.0])))
-    discard t.AddProp(Vec("scale", i18n.Tr("Scale"), samples.DoublesOf([100.0, 100.0, 100.0])))
-    discard t.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0))
+    const t = NewPropGroup("transform", "transform", Tr("Transform"))
+    discard t.AddProp(Point("point-of-interest", Tr("Point of Interest"), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0])))
+    discard t.AddProp(Point("position", Tr("Position"), samples.DoublesOf([f64.From(comp.Width()) / 2.0 - 200.0, f64.From(comp.Height()) / 2.0 - 200.0, -400.0])))
+    discard t.AddProp(Vec("orientation", Tr("Orientation"), samples.DoublesOf([0.0, 0.0, 0.0])))
+    discard t.AddProp(Angle("rotation-x", Tr("X Rotation"), 0.0))
+    discard t.AddProp(Angle("rotation-y", Tr("Y Rotation"), 0.0))
+    discard t.AddProp(Angle("rotation", Tr("Z Rotation"), 0.0))
+    discard t.AddProp(Point("anchor", Tr("Anchor Point"), samples.DoublesOf([0.0, 0.0, 0.0])))
+    discard t.AddProp(Vec("scale", Tr("Scale"), samples.DoublesOf([100.0, 100.0, 100.0])))
+    discard t.AddProp(Percent("opacity", Tr("Opacity"), 100.0))
     discard l.Root().AddGroup(t)
-    const g = NewPropGroup("light", "light", i18n.Tr("Light Options"))
+    const g = NewPropGroup("light", "light", Tr("Light Options"))
     g.Attrs().Set("type", format.I32(typeValue.Value()))
-    discard g.AddProp(Percent("intensity", i18n.Tr("Intensity"), 100.0).Range(-1000.0, 1000.0))
-    discard g.AddProp(Color("color", i18n.Tr("Color"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
-    discard g.AddProp(Angle("cone-angle", i18n.Tr("Cone Angle"), 90.0).Range(0.0, 180.0))
-    discard g.AddProp(Percent("cone-feather", i18n.Tr("Cone Feather"), 50.0).Range(0.0, 100.0))
-    discard g.AddProp(Choice("falloff", i18n.Tr("Falloff"), cells.TextsOf([i18n.Tr("None"), i18n.Tr("Smooth"), i18n.Tr("Inverse Square Clamped")]), 0))
-    discard g.AddProp(Scalar("radius", i18n.Tr("Radius"), 500.0).Range(0.0, 100000.0))
-    discard g.AddProp(Scalar("falloff-distance", i18n.Tr("Falloff Distance"), 500.0).Range(0.0, 100000.0))
-    discard g.AddProp(Toggle("casts-shadows", i18n.Tr("Casts Shadows"), false))
-    discard g.AddProp(Percent("shadow-darkness", i18n.Tr("Shadow Darkness"), 100.0).Range(0.0, 100.0))
-    discard g.AddProp(Scalar("shadow-diffusion", i18n.Tr("Shadow Diffusion"), 0.0).Range(0.0, 1000.0))
+    discard g.AddProp(Percent("intensity", Tr("Intensity"), 100.0).Range(-1000.0, 1000.0))
+    discard g.AddProp(Color("color", Tr("Color"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+    discard g.AddProp(Angle("cone-angle", Tr("Cone Angle"), 90.0).Range(0.0, 180.0))
+    discard g.AddProp(Percent("cone-feather", Tr("Cone Feather"), 50.0).Range(0.0, 100.0))
+    discard g.AddProp(Choice("falloff", Tr("Falloff"), cells.TextsOf([Tr("None"), Tr("Smooth"), Tr("Inverse Square Clamped")]), 0))
+    discard g.AddProp(Scalar("radius", Tr("Radius"), 500.0).Range(0.0, 100000.0))
+    discard g.AddProp(Scalar("falloff-distance", Tr("Falloff Distance"), 500.0).Range(0.0, 100000.0))
+    discard g.AddProp(Toggle("casts-shadows", Tr("Casts Shadows"), false))
+    discard g.AddProp(Percent("shadow-darkness", Tr("Shadow Darkness"), 100.0).Range(0.0, 100.0))
+    discard g.AddProp(Scalar("shadow-diffusion", Tr("Shadow Diffusion"), 0.0).Range(0.0, 1000.0))
     discard l.Root().AddGroup(g)
     return l
 }
 
 fn ShapeTransform() PropGroup {
-    const g = NewPropGroup("shape.transform", "transform", i18n.Tr("Transform"))
-    discard g.AddProp(Point("anchor", i18n.Tr("Anchor Point"), samples.DoublesOf([0.0, 0.0])))
-    discard g.AddProp(Point("position", i18n.Tr("Position"), samples.DoublesOf([0.0, 0.0])))
-    discard g.AddProp(Vec("scale", i18n.Tr("Scale"), samples.DoublesOf([100.0, 100.0])))
-    discard g.AddProp(Scalar("skew", i18n.Tr("Skew"), 0.0).Range(-85.0, 85.0))
-    discard g.AddProp(Angle("skew-axis", i18n.Tr("Skew Axis"), 0.0))
-    discard g.AddProp(Angle("rotation", i18n.Tr("Rotation"), 0.0))
-    discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+    const g = NewPropGroup("shape.transform", "transform", Tr("Transform"))
+    discard g.AddProp(Point("anchor", Tr("Anchor Point"), samples.DoublesOf([0.0, 0.0])))
+    discard g.AddProp(Point("position", Tr("Position"), samples.DoublesOf([0.0, 0.0])))
+    discard g.AddProp(Vec("scale", Tr("Scale"), samples.DoublesOf([100.0, 100.0])))
+    discard g.AddProp(Scalar("skew", Tr("Skew"), 0.0).Range(-85.0, 85.0))
+    discard g.AddProp(Angle("skew-axis", Tr("Skew Axis"), 0.0))
+    discard g.AddProp(Angle("rotation", Tr("Rotation"), 0.0))
+    discard g.AddProp(Percent("opacity", Tr("Opacity"), 100.0).Range(0.0, 100.0))
     return g
 }
 
 fn ShapeGroup(name String) PropGroup {
     const g = NewPropGroup("shape.group", "group", name)
-    discard g.AddGroup(NewPropGroup("shape.contents", "contents", i18n.Tr("Contents")))
+    discard g.AddGroup(NewPropGroup("shape.contents", "contents", Tr("Contents")))
     discard g.AddGroup(ShapeTransform())
     g.Attrs().Set("blend", "normal")
     return g
 }
 
 fn Rect(w f64, h f64, roundness f64) PropGroup {
-    const g = NewPropGroup("shape.rect", "rectangle", i18n.Tr("Rectangle Path"))
-    discard g.AddProp(Vec("size", i18n.Tr("Size"), samples.DoublesOf([w, h])))
-    discard g.AddProp(Point("position", i18n.Tr("Position"), samples.DoublesOf([0.0, 0.0])))
-    discard g.AddProp(Scalar("roundness", i18n.Tr("Roundness"), roundness).Range(0.0, 100000.0).UiRange(0.0, 500.0))
+    const g = NewPropGroup("shape.rect", "rectangle", Tr("Rectangle Path"))
+    discard g.AddProp(Vec("size", Tr("Size"), samples.DoublesOf([w, h])))
+    discard g.AddProp(Point("position", Tr("Position"), samples.DoublesOf([0.0, 0.0])))
+    discard g.AddProp(Scalar("roundness", Tr("Roundness"), roundness).Range(0.0, 100000.0).UiRange(0.0, 500.0))
     g.Attrs().Set("direction", "1")
     return g
 }
 
 fn Ellipse(w f64, h f64) PropGroup {
-    const g = NewPropGroup("shape.ellipse", "ellipse", i18n.Tr("Ellipse Path"))
-    discard g.AddProp(Vec("size", i18n.Tr("Size"), samples.DoublesOf([w, h])))
-    discard g.AddProp(Point("position", i18n.Tr("Position"), samples.DoublesOf([0.0, 0.0])))
+    const g = NewPropGroup("shape.ellipse", "ellipse", Tr("Ellipse Path"))
+    discard g.AddProp(Vec("size", Tr("Size"), samples.DoublesOf([w, h])))
+    discard g.AddProp(Point("position", Tr("Position"), samples.DoublesOf([0.0, 0.0])))
     g.Attrs().Set("direction", "1")
     return g
 }
 
 fn Star(polygon bool, points i32, outer f64, inner f64) PropGroup {
-    const g = NewPropGroup("shape.star", "polygon" if polygon else "star", i18n.Tr("Polygon Path") if polygon else i18n.Tr("Polystar Path"))
+    const g = NewPropGroup("shape.star", "polygon" if polygon else "star", Tr("Polygon Path") if polygon else Tr("Polystar Path"))
     g.Attrs().Set("star", "false" if polygon else "true")
     g.Attrs().Set("direction", "1")
-    discard g.AddProp(Scalar("points", i18n.Tr("Points"), f64.From(points)).Range(3.0, 100.0))
-    discard g.AddProp(Point("position", i18n.Tr("Position"), samples.DoublesOf([0.0, 0.0])))
-    discard g.AddProp(Angle("rotation", i18n.Tr("Rotation"), 0.0))
-    discard g.AddProp(Scalar("inner-radius", i18n.Tr("Inner Radius"), inner).Range(0.0, 100000.0).UiRange(0.0, 1000.0))
-    discard g.AddProp(Scalar("outer-radius", i18n.Tr("Outer Radius"), outer).Range(0.0, 100000.0).UiRange(0.0, 1000.0))
-    discard g.AddProp(Percent("inner-roundness", i18n.Tr("Inner Roundness"), 0.0).Range(-1000.0, 1000.0).UiRange(-100.0, 100.0))
-    discard g.AddProp(Percent("outer-roundness", i18n.Tr("Outer Roundness"), 0.0).Range(-1000.0, 1000.0).UiRange(-100.0, 100.0))
+    discard g.AddProp(Scalar("points", Tr("Points"), f64.From(points)).Range(3.0, 100.0))
+    discard g.AddProp(Point("position", Tr("Position"), samples.DoublesOf([0.0, 0.0])))
+    discard g.AddProp(Angle("rotation", Tr("Rotation"), 0.0))
+    discard g.AddProp(Scalar("inner-radius", Tr("Inner Radius"), inner).Range(0.0, 100000.0).UiRange(0.0, 1000.0))
+    discard g.AddProp(Scalar("outer-radius", Tr("Outer Radius"), outer).Range(0.0, 100000.0).UiRange(0.0, 1000.0))
+    discard g.AddProp(Percent("inner-roundness", Tr("Inner Roundness"), 0.0).Range(-1000.0, 1000.0).UiRange(-100.0, 100.0))
+    discard g.AddProp(Percent("outer-roundness", Tr("Outer Roundness"), 0.0).Range(-1000.0, 1000.0).UiRange(-100.0, 100.0))
     return g
 }
 
 fn PathShape(p BezPath) PropGroup {
-    const g = NewPropGroup("shape.path", "path", i18n.Tr("Path"))
-    discard g.AddProp(NewPropertyWithPath("path", i18n.Tr("Path"), p))
+    const g = NewPropGroup("shape.path", "path", Tr("Path"))
+    discard g.AddProp(NewPropertyWithPath("path", Tr("Path"), p))
     g.Attrs().Set("direction", "1")
     return g
 }
 
 fn Fill(rgba samples.Doubles) PropGroup {
-    const g = NewPropGroup("shape.fill", "fill", i18n.Tr("Fill"))
+    const g = NewPropGroup("shape.fill", "fill", Tr("Fill"))
     g.Attrs().Set("rule", "nonzero")
     g.Attrs().Set("composite", "below")
     g.Attrs().Set("blend", "normal")
-    discard g.AddProp(Color("color", i18n.Tr("Color"), rgba))
-    discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+    discard g.AddProp(Color("color", Tr("Color"), rgba))
+    discard g.AddProp(Percent("opacity", Tr("Opacity"), 100.0).Range(0.0, 100.0))
     return g
 }
 
@@ -319,132 +318,132 @@ fn AddStrokeProps(g PropGroup, width f64) void {
     g.Attrs().Set("join", "miter")
     g.Attrs().Set("composite", "below")
     g.Attrs().Set("blend", "normal")
-    discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
-    discard g.AddProp(Scalar("width", i18n.Tr("Stroke Width"), width).Range(0.0, 100000.0).UiRange(0.0, 200.0))
-    discard g.AddProp(Scalar("miter-limit", i18n.Tr("Miter Limit"), 4.0).Range(1.0, 100.0))
-    discard g.AddProp(Scalar("dash", i18n.Tr("Dash"), 0.0).Range(0.0, 100000.0).UiRange(0.0, 200.0))
-    discard g.AddProp(Scalar("gap", i18n.Tr("Gap"), 0.0).Range(0.0, 100000.0).UiRange(0.0, 200.0))
-    discard g.AddProp(Scalar("dash-offset", i18n.Tr("Offset"), 0.0))
-    discard g.AddProp(Scalar("taper-start", i18n.Tr("Start Length"), 0.0).Range(0.0, 100.0))
-    discard g.AddProp(Scalar("taper-end", i18n.Tr("End Length"), 0.0).Range(0.0, 100.0))
-    discard g.AddProp(Percent("taper-start-width", i18n.Tr("Start Width"), 0.0).Range(0.0, 100.0))
-    discard g.AddProp(Percent("taper-end-width", i18n.Tr("End Width"), 0.0).Range(0.0, 100.0))
+    discard g.AddProp(Percent("opacity", Tr("Opacity"), 100.0).Range(0.0, 100.0))
+    discard g.AddProp(Scalar("width", Tr("Stroke Width"), width).Range(0.0, 100000.0).UiRange(0.0, 200.0))
+    discard g.AddProp(Scalar("miter-limit", Tr("Miter Limit"), 4.0).Range(1.0, 100.0))
+    discard g.AddProp(Scalar("dash", Tr("Dash"), 0.0).Range(0.0, 100000.0).UiRange(0.0, 200.0))
+    discard g.AddProp(Scalar("gap", Tr("Gap"), 0.0).Range(0.0, 100000.0).UiRange(0.0, 200.0))
+    discard g.AddProp(Scalar("dash-offset", Tr("Offset"), 0.0))
+    discard g.AddProp(Scalar("taper-start", Tr("Start Length"), 0.0).Range(0.0, 100.0))
+    discard g.AddProp(Scalar("taper-end", Tr("End Length"), 0.0).Range(0.0, 100.0))
+    discard g.AddProp(Percent("taper-start-width", Tr("Start Width"), 0.0).Range(0.0, 100.0))
+    discard g.AddProp(Percent("taper-end-width", Tr("End Width"), 0.0).Range(0.0, 100.0))
 }
 
 fn Stroke(rgba samples.Doubles, width f64) PropGroup {
-    const g = NewPropGroup("shape.stroke", "stroke", i18n.Tr("Stroke"))
-    discard g.AddProp(Color("color", i18n.Tr("Color"), rgba))
+    const g = NewPropGroup("shape.stroke", "stroke", Tr("Stroke"))
+    discard g.AddProp(Color("color", Tr("Color"), rgba))
     AddStrokeProps(g, width)
     return g
 }
 
 fn AddGradientProps(g PropGroup) void {
     g.Attrs().Set("gradient", "linear")
-    discard g.AddProp(Vec("stops", i18n.Tr("Colors"), samples.DoublesOf([0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0])))
-    discard g.AddProp(Point("start", i18n.Tr("Start Point"), samples.DoublesOf([-100.0, 0.0])))
-    discard g.AddProp(Point("end", i18n.Tr("End Point"), samples.DoublesOf([100.0, 0.0])))
-    discard g.AddProp(Percent("highlight-length", i18n.Tr("Highlight Length"), 0.0).Range(-100.0, 100.0))
-    discard g.AddProp(Angle("highlight-angle", i18n.Tr("Highlight Angle"), 0.0))
+    discard g.AddProp(Vec("stops", Tr("Colors"), samples.DoublesOf([0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0])))
+    discard g.AddProp(Point("start", Tr("Start Point"), samples.DoublesOf([-100.0, 0.0])))
+    discard g.AddProp(Point("end", Tr("End Point"), samples.DoublesOf([100.0, 0.0])))
+    discard g.AddProp(Percent("highlight-length", Tr("Highlight Length"), 0.0).Range(-100.0, 100.0))
+    discard g.AddProp(Angle("highlight-angle", Tr("Highlight Angle"), 0.0))
 }
 
 fn GradientFill() PropGroup {
-    const g = NewPropGroup("shape.gradient-fill", "gradient-fill", i18n.Tr("Gradient Fill"))
+    const g = NewPropGroup("shape.gradient-fill", "gradient-fill", Tr("Gradient Fill"))
     g.Attrs().Set("rule", "nonzero")
     g.Attrs().Set("composite", "below")
     g.Attrs().Set("blend", "normal")
     AddGradientProps(g)
-    discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+    discard g.AddProp(Percent("opacity", Tr("Opacity"), 100.0).Range(0.0, 100.0))
     return g
 }
 
 fn GradientStroke(width f64) PropGroup {
-    const g = NewPropGroup("shape.gradient-stroke", "gradient-stroke", i18n.Tr("Gradient Stroke"))
+    const g = NewPropGroup("shape.gradient-stroke", "gradient-stroke", Tr("Gradient Stroke"))
     AddGradientProps(g)
     AddStrokeProps(g, width)
     return g
 }
 
 fn Merge() PropGroup {
-    const g = NewPropGroup("shape.merge", "merge", i18n.Tr("Merge Paths"))
+    const g = NewPropGroup("shape.merge", "merge", Tr("Merge Paths"))
     g.Attrs().Set("mode", "add")
     return g
 }
 
 fn Repeater(copies i32) PropGroup {
-    const g = NewPropGroup("shape.repeater", "repeater", i18n.Tr("Repeater"))
+    const g = NewPropGroup("shape.repeater", "repeater", Tr("Repeater"))
     g.Attrs().Set("composite", "below")
-    discard g.AddProp(Scalar("copies", i18n.Tr("Copies"), f64.From(copies)).Range(0.0, 1000.0).UiRange(0.0, 50.0))
-    discard g.AddProp(Scalar("offset", i18n.Tr("Offset"), 0.0).UiRange(-20.0, 20.0))
-    const t = NewPropGroup("shape.repeater-transform", "transform", i18n.Tr("Transform"))
-    discard t.AddProp(Point("anchor", i18n.Tr("Anchor Point"), samples.DoublesOf([0.0, 0.0])))
-    discard t.AddProp(Point("position", i18n.Tr("Position"), samples.DoublesOf([100.0, 0.0])))
-    discard t.AddProp(Vec("scale", i18n.Tr("Scale"), samples.DoublesOf([100.0, 100.0])))
-    discard t.AddProp(Angle("rotation", i18n.Tr("Rotation"), 0.0))
-    discard t.AddProp(Percent("start-opacity", i18n.Tr("Start Opacity"), 100.0).Range(0.0, 100.0))
-    discard t.AddProp(Percent("end-opacity", i18n.Tr("End Opacity"), 100.0).Range(0.0, 100.0))
+    discard g.AddProp(Scalar("copies", Tr("Copies"), f64.From(copies)).Range(0.0, 1000.0).UiRange(0.0, 50.0))
+    discard g.AddProp(Scalar("offset", Tr("Offset"), 0.0).UiRange(-20.0, 20.0))
+    const t = NewPropGroup("shape.repeater-transform", "transform", Tr("Transform"))
+    discard t.AddProp(Point("anchor", Tr("Anchor Point"), samples.DoublesOf([0.0, 0.0])))
+    discard t.AddProp(Point("position", Tr("Position"), samples.DoublesOf([100.0, 0.0])))
+    discard t.AddProp(Vec("scale", Tr("Scale"), samples.DoublesOf([100.0, 100.0])))
+    discard t.AddProp(Angle("rotation", Tr("Rotation"), 0.0))
+    discard t.AddProp(Percent("start-opacity", Tr("Start Opacity"), 100.0).Range(0.0, 100.0))
+    discard t.AddProp(Percent("end-opacity", Tr("End Opacity"), 100.0).Range(0.0, 100.0))
     discard g.AddGroup(t)
     return g
 }
 
 fn FactoryTrim() PropGroup {
-    const g = NewPropGroup("shape.trim", "trim", i18n.Tr("Trim Paths"))
+    const g = NewPropGroup("shape.trim", "trim", Tr("Trim Paths"))
     g.Attrs().Set("mode", "simultaneous")
-    discard g.AddProp(Percent("start", i18n.Tr("Start"), 0.0).Range(0.0, 100.0))
-    discard g.AddProp(Percent("end", i18n.Tr("End"), 100.0).Range(0.0, 100.0))
-    discard g.AddProp(Angle("offset", i18n.Tr("Offset"), 0.0))
+    discard g.AddProp(Percent("start", Tr("Start"), 0.0).Range(0.0, 100.0))
+    discard g.AddProp(Percent("end", Tr("End"), 100.0).Range(0.0, 100.0))
+    discard g.AddProp(Angle("offset", Tr("Offset"), 0.0))
     return g
 }
 
 fn FactoryRoundCorners(radius f64) PropGroup {
-    const g = NewPropGroup("shape.round", "round-corners", i18n.Tr("Round Corners"))
-    discard g.AddProp(Scalar("radius", i18n.Tr("Radius"), radius).Range(0.0, 100000.0).UiRange(0.0, 200.0))
+    const g = NewPropGroup("shape.round", "round-corners", Tr("Round Corners"))
+    discard g.AddProp(Scalar("radius", Tr("Radius"), radius).Range(0.0, 100000.0).UiRange(0.0, 200.0))
     return g
 }
 
 fn WigglePaths() PropGroup {
-    const g = NewPropGroup("shape.wiggle", "wiggle-paths", i18n.Tr("Wiggle Paths"))
-    discard g.AddProp(Scalar("size", i18n.Tr("Size"), 10.0).Range(0.0, 100000.0).UiRange(0.0, 200.0))
-    discard g.AddProp(Scalar("detail", i18n.Tr("Detail"), 10.0).Range(0.0, 100000.0).UiRange(0.0, 200.0))
-    discard g.AddProp(Choice("points", i18n.Tr("Points"), cells.TextsOf([i18n.Tr("Corner"), i18n.Tr("Smooth")]), 1))
-    discard g.AddProp(Scalar("wiggles", i18n.Tr("Wiggles/Second"), 2.0).Range(0.0, 1000.0).UiRange(0.0, 20.0))
-    discard g.AddProp(Percent("correlation", i18n.Tr("Correlation"), 50.0).Range(0.0, 100.0))
-    discard g.AddProp(Angle("temporal-phase", i18n.Tr("Temporal Phase"), 0.0))
-    discard g.AddProp(Angle("spatial-phase", i18n.Tr("Spatial Phase"), 0.0))
-    discard g.AddProp(Scalar("seed", i18n.Tr("Random Seed"), 0.0).Range(0.0, 100000.0))
+    const g = NewPropGroup("shape.wiggle", "wiggle-paths", Tr("Wiggle Paths"))
+    discard g.AddProp(Scalar("size", Tr("Size"), 10.0).Range(0.0, 100000.0).UiRange(0.0, 200.0))
+    discard g.AddProp(Scalar("detail", Tr("Detail"), 10.0).Range(0.0, 100000.0).UiRange(0.0, 200.0))
+    discard g.AddProp(Choice("points", Tr("Points"), cells.TextsOf([Tr("Corner"), Tr("Smooth")]), 1))
+    discard g.AddProp(Scalar("wiggles", Tr("Wiggles/Second"), 2.0).Range(0.0, 1000.0).UiRange(0.0, 20.0))
+    discard g.AddProp(Percent("correlation", Tr("Correlation"), 50.0).Range(0.0, 100.0))
+    discard g.AddProp(Angle("temporal-phase", Tr("Temporal Phase"), 0.0))
+    discard g.AddProp(Angle("spatial-phase", Tr("Spatial Phase"), 0.0))
+    discard g.AddProp(Scalar("seed", Tr("Random Seed"), 0.0).Range(0.0, 100000.0))
     return g
 }
 
 fn FactoryZigzag() PropGroup {
-    const g = NewPropGroup("shape.zigzag", "zig-zag", i18n.Tr("Zig Zag"))
-    discard g.AddProp(Scalar("size", i18n.Tr("Size"), 10.0).Range(0.0, 100000.0).UiRange(0.0, 100.0))
-    discard g.AddProp(Scalar("ridges", i18n.Tr("Ridges per segment"), 5.0).Range(0.0, 1000.0).UiRange(0.0, 50.0))
-    discard g.AddProp(Choice("points", i18n.Tr("Points"), cells.TextsOf([i18n.Tr("Corner"), i18n.Tr("Smooth")]), 0))
+    const g = NewPropGroup("shape.zigzag", "zig-zag", Tr("Zig Zag"))
+    discard g.AddProp(Scalar("size", Tr("Size"), 10.0).Range(0.0, 100000.0).UiRange(0.0, 100.0))
+    discard g.AddProp(Scalar("ridges", Tr("Ridges per segment"), 5.0).Range(0.0, 1000.0).UiRange(0.0, 50.0))
+    discard g.AddProp(Choice("points", Tr("Points"), cells.TextsOf([Tr("Corner"), Tr("Smooth")]), 0))
     return g
 }
 
 fn OffsetPaths() PropGroup {
-    const g = NewPropGroup("shape.offset", "offset-paths", i18n.Tr("Offset Paths"))
+    const g = NewPropGroup("shape.offset", "offset-paths", Tr("Offset Paths"))
     g.Attrs().Set("join", "miter")
-    discard g.AddProp(Scalar("amount", i18n.Tr("Amount"), 10.0).UiRange(-100.0, 100.0))
-    discard g.AddProp(Scalar("miter-limit", i18n.Tr("Miter Limit"), 4.0).Range(1.0, 100.0))
+    discard g.AddProp(Scalar("amount", Tr("Amount"), 10.0).UiRange(-100.0, 100.0))
+    discard g.AddProp(Scalar("miter-limit", Tr("Miter Limit"), 4.0).Range(1.0, 100.0))
     return g
 }
 
 fn FactoryPuckerBloat() PropGroup {
-    const g = NewPropGroup("shape.pucker", "pucker-bloat", i18n.Tr("Pucker & Bloat"))
-    discard g.AddProp(Percent("amount", i18n.Tr("Amount"), 0.0).Range(-100.0, 100.0))
+    const g = NewPropGroup("shape.pucker", "pucker-bloat", Tr("Pucker & Bloat"))
+    discard g.AddProp(Percent("amount", Tr("Amount"), 0.0).Range(-100.0, 100.0))
     return g
 }
 
 fn FactoryTwist() PropGroup {
-    const g = NewPropGroup("shape.twist", "twist", i18n.Tr("Twist"))
-    discard g.AddProp(Angle("angle", i18n.Tr("Angle"), 0.0))
-    discard g.AddProp(Point("center", i18n.Tr("Center"), samples.DoublesOf([0.0, 0.0])))
+    const g = NewPropGroup("shape.twist", "twist", Tr("Twist"))
+    discard g.AddProp(Angle("angle", Tr("Angle"), 0.0))
+    discard g.AddProp(Point("center", Tr("Center"), samples.DoublesOf([0.0, 0.0])))
     return g
 }
 
 fn ShapeItem(typeValue String) PropGroup {
-    if typeValue == "shape.group" return ShapeGroup(i18n.Tr("Group"))
+    if typeValue == "shape.group" return ShapeGroup(Tr("Group"))
     if typeValue == "shape.rect" return Rect(200.0, 200.0, 0.0)
     if typeValue == "shape.ellipse" return Ellipse(200.0, 200.0)
     if typeValue == "shape.star" return Star(false, 5, 100.0, 50.0)
@@ -467,90 +466,90 @@ fn ShapeItem(typeValue String) PropGroup {
 }
 
 fn Mask(path BezPath, mode String) PropGroup {
-    const g = NewPropGroup("mask", "mask", i18n.Tr("Mask"))
+    const g = NewPropGroup("mask", "mask", Tr("Mask"))
     g.Attrs().Set("mode", strings.Copy(mode))
     g.Attrs().Set("inverted", "false")
     g.Attrs().Set("color", "4")
-    discard g.AddProp(NewPropertyWithPath("path", i18n.Tr("Mask Path"), path))
-    discard g.AddProp(Vec("feather", i18n.Tr("Mask Feather"), samples.DoublesOf([0.0, 0.0])).Range(0.0, 10000.0).UiRange(0.0, 200.0))
-    discard g.AddProp(Percent("opacity", i18n.Tr("Mask Opacity"), 100.0).Range(0.0, 100.0))
-    discard g.AddProp(Scalar("expansion", i18n.Tr("Mask Expansion"), 0.0).UiRange(-200.0, 200.0))
-    discard g.AddProp(Toggle("variable-feather", i18n.Tr("Variable Feather"), false))
+    discard g.AddProp(NewPropertyWithPath("path", Tr("Mask Path"), path))
+    discard g.AddProp(Vec("feather", Tr("Mask Feather"), samples.DoublesOf([0.0, 0.0])).Range(0.0, 10000.0).UiRange(0.0, 200.0))
+    discard g.AddProp(Percent("opacity", Tr("Mask Opacity"), 100.0).Range(0.0, 100.0))
+    discard g.AddProp(Scalar("expansion", Tr("Mask Expansion"), 0.0).UiRange(-200.0, 200.0))
+    discard g.AddProp(Toggle("variable-feather", Tr("Variable Feather"), false))
     return g
 }
 
 fn TextAnimator(name String) PropGroup {
     const g = NewPropGroup("text.animator", "animator", name)
-    discard g.AddGroup(NewPropGroup("text.selectors", "selectors", i18n.Tr("Selectors")))
-    discard g.AddGroup(NewPropGroup("text.properties", "properties", i18n.Tr("Properties")))
+    discard g.AddGroup(NewPropGroup("text.selectors", "selectors", Tr("Selectors")))
+    discard g.AddGroup(NewPropGroup("text.properties", "properties", Tr("Properties")))
     return g
 }
 
 fn RangeSelector() PropGroup {
-    const g = NewPropGroup("text.selector.range", "range-selector", i18n.Tr("Range Selector"))
+    const g = NewPropGroup("text.selector.range", "range-selector", Tr("Range Selector"))
     g.Attrs().Set("units", "percent")
     g.Attrs().Set("based-on", "characters")
     g.Attrs().Set("mode", "add")
     g.Attrs().Set("shape", "square")
     g.Attrs().Set("randomize", "false")
-    discard g.AddProp(Percent("start", i18n.Tr("Start"), 0.0).Range(-10000.0, 10000.0).UiRange(0.0, 100.0))
-    discard g.AddProp(Percent("end", i18n.Tr("End"), 100.0).Range(-10000.0, 10000.0).UiRange(0.0, 100.0))
-    discard g.AddProp(Percent("offset", i18n.Tr("Offset"), 0.0).UiRange(-100.0, 100.0))
-    discard g.AddProp(Percent("amount", i18n.Tr("Amount"), 100.0).Range(-100.0, 100.0))
-    discard g.AddProp(Percent("smoothness", i18n.Tr("Smoothness"), 100.0).Range(0.0, 100.0))
-    discard g.AddProp(Percent("ease-high", i18n.Tr("Ease High"), 0.0).Range(-100.0, 100.0))
-    discard g.AddProp(Percent("ease-low", i18n.Tr("Ease Low"), 0.0).Range(-100.0, 100.0))
-    discard g.AddProp(Scalar("seed", i18n.Tr("Random Seed"), 0.0).Range(0.0, 100000.0))
+    discard g.AddProp(Percent("start", Tr("Start"), 0.0).Range(-10000.0, 10000.0).UiRange(0.0, 100.0))
+    discard g.AddProp(Percent("end", Tr("End"), 100.0).Range(-10000.0, 10000.0).UiRange(0.0, 100.0))
+    discard g.AddProp(Percent("offset", Tr("Offset"), 0.0).UiRange(-100.0, 100.0))
+    discard g.AddProp(Percent("amount", Tr("Amount"), 100.0).Range(-100.0, 100.0))
+    discard g.AddProp(Percent("smoothness", Tr("Smoothness"), 100.0).Range(0.0, 100.0))
+    discard g.AddProp(Percent("ease-high", Tr("Ease High"), 0.0).Range(-100.0, 100.0))
+    discard g.AddProp(Percent("ease-low", Tr("Ease Low"), 0.0).Range(-100.0, 100.0))
+    discard g.AddProp(Scalar("seed", Tr("Random Seed"), 0.0).Range(0.0, 100000.0))
     return g
 }
 
 fn WigglySelector() PropGroup {
-    const g = NewPropGroup("text.selector.wiggly", "wiggly-selector", i18n.Tr("Wiggly Selector"))
+    const g = NewPropGroup("text.selector.wiggly", "wiggly-selector", Tr("Wiggly Selector"))
     g.Attrs().Set("mode", "intersect")
     g.Attrs().Set("based-on", "characters")
-    discard g.AddProp(Percent("max", i18n.Tr("Max Amount"), 100.0).Range(-100.0, 100.0))
-    discard g.AddProp(Percent("min", i18n.Tr("Min Amount"), -100.0).Range(-100.0, 100.0))
-    discard g.AddProp(Scalar("wiggles", i18n.Tr("Wiggles/Second"), 2.0).Range(0.0, 1000.0).UiRange(0.0, 20.0))
-    discard g.AddProp(Percent("correlation", i18n.Tr("Correlation"), 50.0).Range(0.0, 100.0))
-    discard g.AddProp(Angle("temporal-phase", i18n.Tr("Temporal Phase"), 0.0))
-    discard g.AddProp(Angle("spatial-phase", i18n.Tr("Spatial Phase"), 0.0))
-    discard g.AddProp(Toggle("lock-dimensions", i18n.Tr("Lock Dimensions"), false))
-    discard g.AddProp(Scalar("seed", i18n.Tr("Random Seed"), 0.0).Range(0.0, 100000.0))
+    discard g.AddProp(Percent("max", Tr("Max Amount"), 100.0).Range(-100.0, 100.0))
+    discard g.AddProp(Percent("min", Tr("Min Amount"), -100.0).Range(-100.0, 100.0))
+    discard g.AddProp(Scalar("wiggles", Tr("Wiggles/Second"), 2.0).Range(0.0, 1000.0).UiRange(0.0, 20.0))
+    discard g.AddProp(Percent("correlation", Tr("Correlation"), 50.0).Range(0.0, 100.0))
+    discard g.AddProp(Angle("temporal-phase", Tr("Temporal Phase"), 0.0))
+    discard g.AddProp(Angle("spatial-phase", Tr("Spatial Phase"), 0.0))
+    discard g.AddProp(Toggle("lock-dimensions", Tr("Lock Dimensions"), false))
+    discard g.AddProp(Scalar("seed", Tr("Random Seed"), 0.0).Range(0.0, 100000.0))
     return g
 }
 
 fn ExpressionSelector() PropGroup {
-    const g = NewPropGroup("text.selector.expression", "expression-selector", i18n.Tr("Expression Selector"))
+    const g = NewPropGroup("text.selector.expression", "expression-selector", Tr("Expression Selector"))
     g.Attrs().Set("based-on", "characters")
-    const amount = Percent("amount", i18n.Tr("Amount"), 100.0).Range(-100.0, 100.0)
+    const amount = Percent("amount", Tr("Amount"), 100.0).Range(-100.0, 100.0)
     amount.SetExpression("selectorValue * textIndex / textTotal")
     discard g.AddProp(amount)
     return g
 }
 
 fn AnimatorProperty(key String) Property {
-    if key == "anchor" return Point("anchor", i18n.Tr("Anchor Point"), samples.DoublesOf([0.0, 0.0]))
-    if key == "position" return Point("position", i18n.Tr("Position"), samples.DoublesOf([0.0, 0.0]))
-    if key == "scale" return Vec("scale", i18n.Tr("Scale"), samples.DoublesOf([100.0, 100.0]))
-    if key == "skew" return Scalar("skew", i18n.Tr("Skew"), 0.0).Range(-85.0, 85.0)
-    if key == "rotation" return Angle("rotation", i18n.Tr("Rotation"), 0.0)
-    if key == "opacity" return Percent("opacity", i18n.Tr("Opacity"), 0.0).Range(0.0, 100.0)
+    if key == "anchor" return Point("anchor", Tr("Anchor Point"), samples.DoublesOf([0.0, 0.0]))
+    if key == "position" return Point("position", Tr("Position"), samples.DoublesOf([0.0, 0.0]))
+    if key == "scale" return Vec("scale", Tr("Scale"), samples.DoublesOf([100.0, 100.0]))
+    if key == "skew" return Scalar("skew", Tr("Skew"), 0.0).Range(-85.0, 85.0)
+    if key == "rotation" return Angle("rotation", Tr("Rotation"), 0.0)
+    if key == "opacity" return Percent("opacity", Tr("Opacity"), 0.0).Range(0.0, 100.0)
     if key == "fill-color" {
-        return Color("fill-color", i18n.Tr("Fill Color"), samples.DoublesOf([1.0, 0.0, 0.0, 1.0]))
+        return Color("fill-color", Tr("Fill Color"), samples.DoublesOf([1.0, 0.0, 0.0, 1.0]))
     }
     if key == "stroke-color" {
-        return Color("stroke-color", i18n.Tr("Stroke Color"), samples.DoublesOf([0.0, 0.0, 1.0, 1.0]))
+        return Color("stroke-color", Tr("Stroke Color"), samples.DoublesOf([0.0, 0.0, 1.0, 1.0]))
     }
-    if key == "stroke-width" return Scalar("stroke-width", i18n.Tr("Stroke Width"), 2.0).Range(0.0, 1000.0)
-    if key == "tracking" return Scalar("tracking", i18n.Tr("Tracking Amount"), 0.0).UiRange(-200.0, 1000.0)
+    if key == "stroke-width" return Scalar("stroke-width", Tr("Stroke Width"), 2.0).Range(0.0, 1000.0)
+    if key == "tracking" return Scalar("tracking", Tr("Tracking Amount"), 0.0).UiRange(-200.0, 1000.0)
     if key == "line-spacing" {
-        return Vec("line-spacing", i18n.Tr("Line Spacing"), samples.DoublesOf([0.0, 0.0]))
+        return Vec("line-spacing", Tr("Line Spacing"), samples.DoublesOf([0.0, 0.0]))
     }
     if key == "character-offset" {
-        return Scalar("character-offset", i18n.Tr("Character Offset"), 0.0).UiRange(-50.0, 50.0)
+        return Scalar("character-offset", Tr("Character Offset"), 0.0).UiRange(-50.0, 50.0)
     }
     if key == "blur" {
-        return Vec("blur", i18n.Tr("Blur"), samples.DoublesOf([0.0, 0.0])).Range(0.0, 10000.0).UiRange(0.0, 100.0)
+        return Vec("blur", Tr("Blur"), samples.DoublesOf([0.0, 0.0])).Range(0.0, 10000.0).UiRange(0.0, 100.0)
     }
     return NoProperty()
 }

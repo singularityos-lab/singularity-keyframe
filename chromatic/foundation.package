@@ -1,0 +1,14 @@
+format foundation.package/v1
+name chromatic
+version 0.1.0
+language 1
+fcs strict
+native_library c
+native_name keyframe_chromatic_aberration
+target linux
+source src
+dependency sinty.i18n 0.1.6 path ../../libsinty-own/repo/i18n
+dependency sinty.numeric 0.1.4 path ../../libsinty-own/repo/numeric
+dependency sinty.samples 0.1.0 path ../../libsinty-own/repo/samples
+dependency sinty.values 0.1.0 path ../../libsinty-own/repo/values
+dependency texts ^0.1.15 registry foundation

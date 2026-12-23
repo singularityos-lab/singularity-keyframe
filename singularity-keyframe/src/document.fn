@@ -1,0 +1,995 @@
+package main
+
+import sinty.appcore
+import sinty
+import sinty.cells
+import sinty.fibers
+import keyframe
+import sinty.numeric
+import sinty.rasters
+import sinty.values
+import sit
+import std.text as strings
+import texts
+
+struct renderServiceFrameReady {
+    req RenderRequest
+    img rasters.FloatImage
+}
+
+struct renderServicePrefetchProgress {
+    compId String
+    frame i32
+}
+
+struct renderRequestData {
+    compId String
+    time f64
+    settings keyframe.RenderSettings
+    serial u32
+}
+
+struct RenderRequest implements cells.Handle<RenderRequest> {
+    cell cells.Cell<renderRequestData>
+
+    fn Clone(self) RenderRequest { RenderRequest { cell = self.cell.Clone() } }
+
+    fn Same(self, other RenderRequest) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn CompId(self) String { cells.Read(self.cell, fn(data renderRequestData) String { strings.Copy(data.compId) }) }
+
+    fn SetCompId(self, value String) void { self.cell.Edit(fn(&data renderRequestData) void capture(value) { data.compId = strings.Copy(value) }) }
+
+    fn Time(self) f64 { cells.Read(self.cell, fn(data renderRequestData) f64 { data.time }) }
+
+    fn SetTime(self, value f64) void { self.cell.Edit(fn(&data renderRequestData) void capture(value) { data.time = value }) }
+
+    fn Settings(self) keyframe.RenderSettings { cells.Read(self.cell, fn(data renderRequestData) keyframe.RenderSettings { data.settings.Clone() }) }
+
+    fn SetSettings(self, value keyframe.RenderSettings) void { self.cell.Edit(fn(&data renderRequestData) void capture(value) { data.settings = value.Clone() }) }
+
+    fn Serial(self) u32 { cells.Read(self.cell, fn(data renderRequestData) u32 { data.serial }) }
+
+    fn SetSerial(self, value u32) void { self.cell.Edit(fn(&data renderRequestData) void capture(value) { data.serial = value }) }
+}
+
+fn NoRenderRequest() RenderRequest { RenderRequest { cell = cells.NullCell<renderRequestData>() } }
+
+fn renderRequestFields() renderRequestData {
+
+    renderRequestData {
+        compId = ""
+        time = 0.0
+        settings = keyframe.NoRenderSettings()
+        serial = 0
+    }
+}
+
+fn freshRenderRequest() RenderRequest {
+
+    RenderRequest { cell = cells.NewCell(renderRequestFields()) }
+}
+
+fn NewRenderRequest() RenderRequest {
+    const made = freshRenderRequest()
+    made
+}
+
+struct renderServiceData {
+    live keyframe.WeakProject
+    renderer keyframe.KeyframeRenderer
+    bell cells.Bell
+    pending RenderRequest
+    prefetch cells.List<RenderRequest>
+    running bool
+    snapshotText String
+    copyRevision i32
+    revision i32
+    serial u32
+    lastMs f64
+    arrivals cells.List<arrival>
+    frameReadyEvent cells.Signal<renderServiceFrameReady>
+    prefetchProgressEvent cells.Signal<renderServicePrefetchProgress>
+}
+
+/// Something the render thread finished, on its way to the interface.
+struct arrivalData {
+    req RenderRequest
+    img rasters.FloatImage
+    compId String
+    frame i32
+}
+
+struct arrival implements cells.Handle<arrival> {
+    cell cells.Cell<arrivalData>
+
+    fn Clone(self) arrival { arrival { cell = self.cell.Clone() } }
+
+    fn Same(self, other arrival) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+/// What the render thread does next, taken in one visit of the service.
+struct renderTurn {
+    req RenderRequest
+    ahead bool
+    running bool
+    text String
+    revision i32
+}
+
+@threadlocal
+var renderServices cells.Map<String, RenderService> = cells.TextMap<RenderService>(fn(value RenderService) RenderService { value.Clone() })
+
+fn deliverArrivals(id String) void {
+    const found = renderServices.Edit(fn(&all cells.Map<String, RenderService>) Option<RenderService> capture(id) { all.Get(id) }) else { return }
+    found.deliver()
+}
+
+/// Renders the frames the interface asks for on its own thread, one at a time.
+struct RenderService implements cells.Handle<RenderService> {
+    cell cells.Cell<renderServiceData>
+
+    fn Clone(self) RenderService { RenderService { cell = self.cell.Clone() } }
+
+    fn Same(self, other RenderService) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn live(self) keyframe.Project { cells.Read(self.cell, fn(data renderServiceData) keyframe.Project { data.live.Get() }) }
+
+    fn Renderer(self) keyframe.KeyframeRenderer { cells.Read(self.cell, fn(data renderServiceData) keyframe.KeyframeRenderer { data.renderer.Clone() }) }
+
+    fn LastMs(self) f64 { cells.Read(self.cell, fn(data renderServiceData) f64 { data.lastMs }) }
+
+    fn bell(self) cells.Bell { cells.Read(self.cell, fn(data renderServiceData) cells.Bell { data.bell.Clone() }) }
+
+    fn revision(self) i32 { cells.Read(self.cell, fn(data renderServiceData) i32 { data.revision }) }
+
+    fn prefetching(self) bool { cells.Read(self.cell, fn(data renderServiceData) bool { data.prefetch.Size() > 0 }) }
+
+    fn OnFrameReady(self, $handler fn(RenderRequest, rasters.FloatImage) void) u64 { cells.Read(self.cell, fn(data renderServiceData) cells.Signal<renderServiceFrameReady> { data.frameReadyEvent.Clone() }).Connect(fn(value renderServiceFrameReady) void capture($handler) { handler(value.req, value.img) }) }
+
+    fn EmitFrameReady(self, req RenderRequest, img rasters.FloatImage) void { cells.Read(self.cell, fn(data renderServiceData) cells.Signal<renderServiceFrameReady> { data.frameReadyEvent.Clone() }).Emit(renderServiceFrameReady { req = req.Clone() img = img.Clone() }) }
+
+    fn ForgetFrameReady(self, id u64) void { cells.Read(self.cell, fn(data renderServiceData) cells.Signal<renderServiceFrameReady> { data.frameReadyEvent.Clone() }).Disconnect(id) }
+
+    fn OnPrefetchProgress(self, $handler fn(String, i32) void) u64 { cells.Read(self.cell, fn(data renderServiceData) cells.Signal<renderServicePrefetchProgress> { data.prefetchProgressEvent.Clone() }).Connect(fn(value renderServicePrefetchProgress) void capture($handler) { handler(value.compId, value.frame) }) }
+
+    fn EmitPrefetchProgress(self, compId String, frame i32) void { cells.Read(self.cell, fn(data renderServiceData) cells.Signal<renderServicePrefetchProgress> { data.prefetchProgressEvent.Clone() }).Emit(renderServicePrefetchProgress { compId = strings.Copy(compId) frame = frame }) }
+
+    fn ForgetPrefetchProgress(self, id u64) void { cells.Read(self.cell, fn(data renderServiceData) cells.Signal<renderServicePrefetchProgress> { data.prefetchProgressEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        self.ForgetFrameReady(id)
+        self.ForgetPrefetchProgress(id)
+    }
+
+    fn Touch(self) void { self.cell.Edit(fn(&data renderServiceData) void { data.revision = data.revision + 1 }) }
+
+    fn Stop(self) void {
+        self.cell.Edit(fn(&data renderServiceData) void { data.running = false })
+        self.bell().Ring()
+        const id = texts.FormatUnsigned(self.Id(), 10)
+        renderServices.Edit(fn(&all cells.Map<String, RenderService>) void capture(id) { discard all.Unset(id) })
+    }
+
+    fn refreshCopy(self) void {
+        const text = keyframe.Snapshot(self.live())
+        self.cell.Edit(fn(&data renderServiceData) void capture(text) {
+            data.snapshotText = strings.Copy(text)
+            data.copyRevision = data.revision
+        })
+    }
+
+    fn changed(self) void {
+        self.Touch()
+        if self.prefetching() { self.refreshCopy() }
+    }
+
+    fn Request(self, compId String, time f64, settings keyframe.RenderSettings) u32 {
+        self.refreshCopy()
+        const r = NewRenderRequest()
+        r.SetCompId(compId)
+        r.SetTime(time)
+        r.SetSettings(settings.Copy())
+        const serial = cells.Read(self.cell, fn(data renderServiceData) u32 { values.AddU32(data.serial, 1) })
+        r.SetSerial(serial)
+        self.cell.Edit(fn(&data renderServiceData) void capture(r, serial) {
+            data.serial = serial
+            data.pending = r.Clone()
+        })
+        self.bell().Ring()
+        serial
+    }
+
+    fn StartPrefetch(self, compId String, times cells.List<f64>, settings keyframe.RenderSettings) void {
+        self.refreshCopy()
+        const wanted = cells.Handles<RenderRequest>()
+        for t in times.Items() {
+            const r = NewRenderRequest()
+            r.SetCompId(compId)
+            r.SetTime(t)
+            r.SetSettings(settings.Copy())
+            r.SetSerial(0)
+            wanted.Add(r.Clone())
+        }
+        self.cell.Edit(fn(&data renderServiceData) void capture(wanted) { data.prefetch = wanted.Clone() })
+        self.bell().Ring()
+    }
+
+    fn StopPrefetch(self) void {
+        self.cell.Edit(fn(&data renderServiceData) void { data.prefetch = cells.Handles<RenderRequest>() })
+    }
+
+    /// Waits for the next frame to make.
+    fn nextTurn(self) renderTurn {
+        const bell = self.bell()
+        while true {
+            const found = self.takeTurn()
+            if !found.running || !found.req.IsNull() { return found }
+            bell.Wait()
+        }
+    }
+
+    fn takeTurn(self) renderTurn {
+        var turn = renderTurn { req = NoRenderRequest() ahead = false running = false text = "" revision = 0 }
+        self.cell.Edit(fn(&data renderServiceData) void capture(&turn) {
+            turn.running = data.running
+            if !data.running return
+            if !data.pending.IsNull() {
+                turn.req = data.pending.Clone()
+                data.pending = NoRenderRequest()
+            } else {
+                if data.prefetch.Size() == 0 return
+                turn.req = data.prefetch.RemoveAt(0)
+                turn.ahead = true
+            }
+            turn.text = strings.Copy(data.snapshotText)
+            turn.revision = data.copyRevision
+        })
+        turn
+    }
+
+    fn arrive(self, dispatcher sit.UiDispatcher, one arrivalData) void {
+        const made = arrival { cell = cells.NewCell(arrivalData { req = one.req.Clone() img = one.img.Clone() compId = strings.Copy(one.compId) frame = one.frame }) }
+        self.cell.Edit(fn(&data renderServiceData) void capture(made) { data.arrivals.Add(made.Clone()) })
+        const id = texts.FormatUnsigned(self.Id(), 10)
+        dispatcher.Post(fn() void capture($id) { deliverArrivals(id) })
+    }
+
+    fn deliver(self) void {
+        const waiting = self.cell.Edit(fn(&data renderServiceData) cells.List<arrival> { replace data.arrivals with cells.Handles<arrival>() })
+        for one in waiting.Items() {
+            const req = cells.Read(one.cell, fn(data arrivalData) RenderRequest { data.req.Clone() })
+            if req.IsNull() {
+                const compId = cells.Read(one.cell, fn(data arrivalData) String { strings.Copy(data.compId) })
+                self.EmitPrefetchProgress(compId, cells.Read(one.cell, fn(data arrivalData) i32 { data.frame }))
+            } else {
+                self.EmitFrameReady(req, cells.Read(one.cell, fn(data arrivalData) rasters.FloatImage { data.img.Clone() }))
+            }
+        }
+    }
+
+    fn loop(self, dispatcher sit.UiDispatcher) void {
+        keyframe.EffectRegistryEnsure()
+        discard keyframe.EffectPluginsLoadAll()
+        keyframe.ExpressionsInstall()
+        const renderer = self.Renderer()
+        var seenRevision = -2
+        var local = keyframe.NoProject()
+        while true {
+            const turn = self.nextTurn()
+            if !turn.running return
+            const req = turn.req.Clone()
+            if local.IsNull() || turn.revision != seenRevision {
+                const live = self.live()
+                if live.IsNull() continue
+                const got = keyframe.Restore(turn.text, live.BaseDir()) else { continue }
+                local = got.Clone()
+                local.SetBaseDir(live.BaseDir())
+                local.SetBitDepth(live.BitDepth())
+                renderer.SetProject(local.Clone())
+                renderer.Media().ApplyProject(local)
+                seenRevision = turn.revision
+            }
+            const comp = local.CompById(req.CompId())
+            if comp.IsNull() continue
+            const id = comp.base.IdValue()
+            const frame = values.IntOfF64(numeric.Round(req.Time() * comp.Fps()))
+            if turn.ahead && renderer.Cache().Contains(id, frame, req.Settings().Key()) {
+                self.arrive(dispatcher, arrivalData { req = NoRenderRequest() img = rasters.NoFloatImage() compId = strings.Copy(id) frame = frame })
+                continue
+            }
+            const began = values.MonotonicMicros()
+            const img = renderer.Render(comp, req.Time(), req.Settings())
+            const spent = f64.From(values.MonotonicMicros() - began) / 1000.0
+            self.cell.Edit(fn(&data renderServiceData) void capture(spent) { data.lastMs = spent })
+            if turn.revision != self.revision() { renderer.Cache().InvalidateRange(id, req.Time(), req.Time()) }
+            if turn.ahead {
+                self.arrive(dispatcher, arrivalData { req = NoRenderRequest() img = rasters.NoFloatImage() compId = strings.Copy(id) frame = frame })
+            } else {
+                self.arrive(dispatcher, arrivalData { req = req.Clone() img = img.Clone() compId = "" frame = 0 })
+            }
+        }
+    }
+}
+
+fn NoRenderService() RenderService { RenderService { cell = cells.NullCell<renderServiceData>() } }
+
+fn NewRenderService(live keyframe.Project) RenderService {
+    const made = RenderService { cell = cells.NewCell(renderServiceData {
+        live = live.Weak()
+        renderer = keyframe.NewKeyframeRenderer(keyframe.NewProject())
+        bell = cells.NewBell()
+        pending = NoRenderRequest()
+        prefetch = cells.Handles<RenderRequest>()
+        running = true
+        snapshotText = ""
+        copyRevision = -1
+        revision = 0
+        serial = 0
+        lastMs = 0.0
+        arrivals = cells.Handles<arrival>()
+        frameReadyEvent = cells.NewSignal<renderServiceFrameReady>()
+        prefetchProgressEvent = cells.NewSignal<renderServicePrefetchProgress>()
+    }) }
+    const owner = made.Clone()
+    const source = live.Weak()
+    discard live.OnChanged(fn(c keyframe.Composition, l keyframe.KeyframeLayer) void capture($owner, $source) {
+        owner.changed()
+        const project = source.Get()
+        if !c.IsNull() && !project.IsNull() { owner.Renderer().Cache().Invalidate(project, c, l) }
+    })
+    const owner2 = made.Clone()
+    discard live.OnStructureChanged(fn() void capture($owner2) {
+        owner2.changed()
+        owner2.Renderer().Cache().Clear()
+    })
+    const id = texts.FormatUnsigned(made.Id(), 10)
+    const listed = made.Clone()
+    renderServices.Edit(fn(&all cells.Map<String, RenderService>) void capture(id, listed) { all.Set(strings.Copy(id), listed.Clone()) })
+    const worker = made.Clone()
+    const dispatcher = sit.GetUiDispatcher()
+    discard sinty.RunInThread(fn() void capture($worker, $dispatcher) { worker.loop(dispatcher) }, fn() void {})
+    made
+}
+
+struct documentCallbackData {
+    run fn() void
+}
+
+struct DocumentCallback implements cells.Handle<DocumentCallback> {
+    cell cells.Cell<documentCallbackData>
+
+    fn Clone(self) DocumentCallback { DocumentCallback { cell = self.cell.Clone() } }
+
+    fn Same(self, other DocumentCallback) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) void { self.cell.With(fn(data documentCallbackData) void { runDocumentCallback(data.run) }) }
+}
+
+fn NoDocumentCallback() DocumentCallback { DocumentCallback { cell = cells.NullCell<documentCallbackData>() } }
+
+fn NewDocumentCallback($run fn() void) DocumentCallback { DocumentCallback { cell = cells.NewCell<documentCallbackData>(documentCallbackData { run = run }) } }
+
+fn runDocumentCallback(call fn() void) void { call() }
+
+struct keyframeDocumentData {
+    selection cells.List<keyframe.KeyframeLayer>
+    activeProperty keyframe.Property
+    selectedKeys cells.List<keyframe.Keyframe>
+    keyOwner cells.Map<keyframe.Keyframe, keyframe.Property>
+    serviceValue RenderService
+    undoStack cells.List<String>
+    redoStack cells.List<String>
+    pendingSnapshot Option<String>
+    lastAction String
+    playTimer u32
+    playStartUs i64
+    playStartTime f64
+    loopPlayback bool
+    mergeKey String
+    mergeTime i64
+    previewDownsample i32
+    roiEnabled bool
+    roiX f64
+    roiY f64
+    roiW f64
+    roiH f64
+    autoDownsample i32
+    project keyframe.Project
+    comp keyframe.Composition
+    time f64
+    playing bool
+    compSwitchedEvent cells.Signal<bool>
+    timeChangedEvent cells.Signal<bool>
+    selectionChangedEvent cells.Signal<bool>
+    contentChangedEvent cells.Signal<bool>
+    structureChangedEvent cells.Signal<bool>
+    historyChangedEvent cells.Signal<bool>
+    playbackChangedEvent cells.Signal<bool>
+    serviceChangedEvent cells.Signal<bool>
+}
+
+struct KeyframeDocument implements cells.Handle<KeyframeDocument> {
+    cell cells.Cell<keyframeDocumentData>
+
+    fn Clone(self) KeyframeDocument { KeyframeDocument { cell = self.cell.Clone() } }
+
+    fn Same(self, other KeyframeDocument) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Selection(self) cells.List<keyframe.KeyframeLayer> { cells.Read(self.cell, fn(data keyframeDocumentData) cells.List<keyframe.KeyframeLayer> { data.selection.Clone() }) }
+
+    fn SetSelection(self, value cells.List<keyframe.KeyframeLayer>) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.selection = value.Clone() }) }
+
+    fn ActiveProperty(self) keyframe.Property { cells.Read(self.cell, fn(data keyframeDocumentData) keyframe.Property { data.activeProperty.Clone() }) }
+
+    fn SetActiveProperty(self, value keyframe.Property) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.activeProperty = value.Clone() }) }
+
+    fn SelectedKeys(self) cells.List<keyframe.Keyframe> { cells.Read(self.cell, fn(data keyframeDocumentData) cells.List<keyframe.Keyframe> { data.selectedKeys.Clone() }) }
+
+    fn SetSelectedKeys(self, value cells.List<keyframe.Keyframe>) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.selectedKeys = value.Clone() }) }
+
+    fn KeyOwner(self) cells.Map<keyframe.Keyframe, keyframe.Property> { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Map<keyframe.Keyframe, keyframe.Property> { data.keyOwner.Clone() }) }
+
+    fn SetKeyOwner(self, value cells.Map<keyframe.Keyframe, keyframe.Property>) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.keyOwner = value.Clone() }) }
+
+    fn Service(self) RenderService { cells.Read(self.cell, fn(data keyframeDocumentData) RenderService { data.serviceValue.Clone() }) }
+
+    fn SetService(self, value RenderService) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.serviceValue = value.Clone() }) }
+
+    fn UndoStack(self) cells.List<String> { cells.Read(self.cell, fn(data keyframeDocumentData) cells.List<String> { data.undoStack.Clone() }) }
+
+    fn SetUndoStack(self, value cells.List<String>) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.undoStack = value.Clone() }) }
+
+    fn RedoStack(self) cells.List<String> { cells.Read(self.cell, fn(data keyframeDocumentData) cells.List<String> { data.redoStack.Clone() }) }
+
+    fn SetRedoStack(self, value cells.List<String>) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.redoStack = value.Clone() }) }
+
+    fn PendingSnapshot(self) Option<String> { cells.Read(self.cell, fn(data keyframeDocumentData) Option<String> { cells.CopyOption(data.pendingSnapshot) }) }
+
+    fn SetPendingSnapshot(self, value Option<String>) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.pendingSnapshot = cells.CopyOption(value) }) }
+
+    fn LastAction(self) String { cells.Read(self.cell, fn(data keyframeDocumentData) String { strings.Copy(data.lastAction) }) }
+
+    fn SetLastAction(self, value String) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.lastAction = strings.Copy(value) }) }
+
+    fn PlayTimer(self) u32 { cells.Read(self.cell, fn(data keyframeDocumentData) u32 { data.playTimer }) }
+
+    fn SetPlayTimer(self, value u32) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.playTimer = value }) }
+
+    fn PlayStartUs(self) i64 { cells.Read(self.cell, fn(data keyframeDocumentData) i64 { data.playStartUs }) }
+
+    fn SetPlayStartUs(self, value i64) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.playStartUs = value }) }
+
+    fn PlayStartTime(self) f64 { cells.Read(self.cell, fn(data keyframeDocumentData) f64 { data.playStartTime }) }
+
+    fn SetPlayStartTime(self, value f64) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.playStartTime = value }) }
+
+    fn LoopPlayback(self) bool { cells.Read(self.cell, fn(data keyframeDocumentData) bool { data.loopPlayback }) }
+
+    fn SetLoopPlayback(self, value bool) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.loopPlayback = value }) }
+
+    fn MergeKey(self) String { cells.Read(self.cell, fn(data keyframeDocumentData) String { strings.Copy(data.mergeKey) }) }
+
+    fn SetMergeKey(self, value String) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.mergeKey = strings.Copy(value) }) }
+
+    fn MergeTime(self) i64 { cells.Read(self.cell, fn(data keyframeDocumentData) i64 { data.mergeTime }) }
+
+    fn SetMergeTime(self, value i64) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.mergeTime = value }) }
+
+    fn PreviewDownsample(self) i32 { cells.Read(self.cell, fn(data keyframeDocumentData) i32 { data.previewDownsample }) }
+
+    fn SetPreviewDownsample(self, value i32) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.previewDownsample = value }) }
+
+    fn RoiEnabled(self) bool { cells.Read(self.cell, fn(data keyframeDocumentData) bool { data.roiEnabled }) }
+
+    fn SetRoiEnabled(self, value bool) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.roiEnabled = value }) }
+
+    fn RoiX(self) f64 { cells.Read(self.cell, fn(data keyframeDocumentData) f64 { data.roiX }) }
+
+    fn SetRoiX(self, value f64) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.roiX = value }) }
+
+    fn RoiY(self) f64 { cells.Read(self.cell, fn(data keyframeDocumentData) f64 { data.roiY }) }
+
+    fn SetRoiY(self, value f64) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.roiY = value }) }
+
+    fn RoiW(self) f64 { cells.Read(self.cell, fn(data keyframeDocumentData) f64 { data.roiW }) }
+
+    fn SetRoiW(self, value f64) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.roiW = value }) }
+
+    fn RoiH(self) f64 { cells.Read(self.cell, fn(data keyframeDocumentData) f64 { data.roiH }) }
+
+    fn SetRoiH(self, value f64) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.roiH = value }) }
+
+    fn AutoDownsample(self) i32 { cells.Read(self.cell, fn(data keyframeDocumentData) i32 { data.autoDownsample }) }
+
+    fn SetAutoDownsample(self, value i32) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.autoDownsample = value }) }
+
+    fn Project(self) keyframe.Project { cells.Read(self.cell, fn(data keyframeDocumentData) keyframe.Project { data.project.Clone() }) }
+
+    fn SetProject(self, value keyframe.Project) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.project = value.Clone() }) }
+
+    fn Comp(self) keyframe.Composition { cells.Read(self.cell, fn(data keyframeDocumentData) keyframe.Composition { data.comp.Clone() }) }
+
+    fn SetComp(self, value keyframe.Composition) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.comp = value.Clone() }) }
+
+    fn Time(self) f64 { cells.Read(self.cell, fn(data keyframeDocumentData) f64 { data.time }) }
+
+    fn SetTime(self, value f64) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.time = value }) }
+
+    fn Playing(self) bool { cells.Read(self.cell, fn(data keyframeDocumentData) bool { data.playing }) }
+
+    fn SetPlaying(self, value bool) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.playing = value }) }
+
+    fn OnCompSwitched(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.compSwitchedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitCompSwitched(self) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.compSwitchedEvent.Clone() }).Emit(true) }
+
+    fn ForgetCompSwitched(self, id u64) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.compSwitchedEvent.Clone() }).Disconnect(id) }
+
+    fn OnTimeChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.timeChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitTimeChanged(self) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.timeChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetTimeChanged(self, id u64) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.timeChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnSelectionChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitSelectionChanged(self) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetSelectionChanged(self, id u64) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnContentChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.contentChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitContentChanged(self) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.contentChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetContentChanged(self, id u64) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.contentChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnStructureChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.structureChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitStructureChanged(self) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.structureChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetStructureChanged(self, id u64) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.structureChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnHistoryChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.historyChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitHistoryChanged(self) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.historyChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetHistoryChanged(self, id u64) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.historyChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnPlaybackChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.playbackChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitPlaybackChanged(self) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.playbackChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetPlaybackChanged(self, id u64) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.playbackChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnServiceChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.serviceChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitServiceChanged(self) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.serviceChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetServiceChanged(self, id u64) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.serviceChangedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.compSwitchedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.timeChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.contentChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.structureChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.historyChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.playbackChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.serviceChangedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn BindProject(self, p keyframe.Project) void {
+        self.SetProject(p.Clone())
+        if !self.Service().IsNull() {
+            self.Service().Stop()
+        }
+        self.SetService(NewRenderService(p))
+        const owner = self.Clone()
+        discard p.OnChanged(fn(c keyframe.Composition, l keyframe.KeyframeLayer) void capture($owner) {
+            owner.EmitContentChanged()
+        })
+        const owner2 = self.Clone()
+        discard p.OnStructureChanged(fn() void capture($owner2) {
+            owner2.EmitStructureChanged()
+        })
+        self.EmitServiceChanged()
+    }
+
+    fn Close(self) void {
+        self.Stop()
+        self.Service().Stop()
+        self.Service().Renderer().Media().Close()
+    }
+
+    fn OpenComp(self, c keyframe.Composition) void {
+        self.SetComp(c.Clone())
+        self.Selection().Clear()
+        self.SelectedKeys().Clear()
+        self.SetActiveProperty(keyframe.NoProperty())
+        if !c.IsNull() {
+            self.SetTime(numeric.Clamp(self.Time(), 0.0, numeric.Max(0.0, c.Duration() - 1.0 / c.Fps())))
+        }
+        self.EmitCompSwitched()
+        self.EmitSelectionChanged()
+        self.EmitTimeChanged()
+    }
+
+    fn Seek(self, t f64) void {
+        if self.Comp().IsNull() return
+        const frame = numeric.Round(t * self.Comp().Fps())
+        const nt = numeric.Clamp(frame / self.Comp().Fps(), 0.0, numeric.Max(0.0, self.Comp().Duration() - 1.0 / self.Comp().Fps()))
+        if numeric.Abs(nt - self.Time()) < 1e-9 return
+        self.SetTime(nt)
+        self.EmitTimeChanged()
+    }
+
+    fn StepFrames(self, n i32) void {
+        if self.Comp().IsNull() return
+        self.Seek(self.Time() + f64.From(n) / self.Comp().Fps())
+    }
+
+    fn Frame(self) i32 {
+        return values.IntOfF64(numeric.Round(self.Time() * self.Comp().Fps())) if !self.Comp().IsNull() else 0
+    }
+
+    fn SelectLayer(self, l keyframe.KeyframeLayer, extend bool) void {
+        if !extend {
+            self.Selection().Clear()
+        }
+        if !l.IsNull() {
+            if extend && self.Selection().Contains(l) {
+                discard self.Selection().Remove(l)
+            } else {
+                if !self.Selection().Contains(l) {
+                    self.Selection().Add(l.Clone())
+                }
+            }
+        }
+        self.EmitSelectionChanged()
+    }
+
+    fn Primary(self) keyframe.KeyframeLayer {
+        return self.Selection().At(0) if self.Selection().Size() > 0 else keyframe.NoKeyframeLayer()
+    }
+
+    fn SelectKey(self, p keyframe.Property, k keyframe.Keyframe, extend bool) void {
+        if !extend {
+            self.SelectedKeys().Clear()
+            self.KeyOwner().Clear()
+        }
+        if !self.SelectedKeys().Contains(k) {
+            self.SelectedKeys().Add(k.Clone())
+            self.KeyOwner().Set(k.Clone(), p.Clone())
+        } else {
+            if extend {
+                discard self.SelectedKeys().Remove(k)
+                discard self.KeyOwner().Unset(k)
+            }
+        }
+        self.SetActiveProperty(p.Clone())
+        self.EmitSelectionChanged()
+    }
+
+    fn ClearKeys(self) void {
+        self.SelectedKeys().Clear()
+        self.KeyOwner().Clear()
+        self.EmitSelectionChanged()
+    }
+
+    fn BeginEdit(self, label String) void {
+        if !self.PendingSnapshot().IsNone() return
+        self.SetPendingSnapshot(.Some(keyframe.Snapshot(self.Project())))
+        self.SetLastAction(strings.Copy(label))
+    }
+
+    fn EndEdit(self) void {
+        if self.PendingSnapshot().IsNone() return
+        const now = keyframe.Snapshot(self.Project())
+        if !cells.IsText(self.PendingSnapshot(), now) {
+            self.UndoStack().Add(cells.OrEmpty(self.PendingSnapshot()))
+            if self.UndoStack().Size() > 200 {
+                discard self.UndoStack().RemoveAt(0)
+            }
+            self.RedoStack().Clear()
+            self.Project().SetModified(true)
+        }
+        self.SetPendingSnapshot(.None)
+        self.Service().Touch()
+        self.EmitHistoryChanged()
+    }
+
+    fn Edit(self, label String, actionValue DocumentCallback) void {
+        self.BeginEdit(label)
+        actionValue.Call()
+        self.EndEdit()
+        self.EmitContentChanged()
+    }
+
+    fn EditMerged(self, key String, label String, actionValue DocumentCallback) void {
+        const now = values.MonotonicMicros()
+        const merge = key == self.MergeKey() && now - self.MergeTime() < 1500000 && self.UndoStack().Size() > 0
+        self.SetMergeKey(strings.Copy(key))
+        self.SetMergeTime(now)
+        if merge {
+            actionValue.Call()
+            self.Project().SetModified(true)
+            self.Service().Touch()
+            self.EmitContentChanged()
+            self.EmitHistoryChanged()
+            return
+        }
+        self.Edit(label, actionValue)
+    }
+
+    fn CanUndo(self) bool {
+        return self.UndoStack().Size() > 0
+    }
+
+    fn CanRedo(self) bool {
+        return self.RedoStack().Size() > 0
+    }
+
+    fn Undo(self) void {
+        if self.UndoStack().Size() == 0 return
+        const current = keyframe.Snapshot(self.Project())
+        const prev = self.UndoStack().RemoveAt(self.UndoStack().Size() - 1)
+        self.RedoStack().Add(strings.Copy(current))
+        self.Restore(prev)
+    }
+
+    fn Redo(self) void {
+        if self.RedoStack().Size() == 0 return
+        const current = keyframe.Snapshot(self.Project())
+        const next = self.RedoStack().RemoveAt(self.RedoStack().Size() - 1)
+        self.UndoStack().Add(strings.Copy(current))
+        self.Restore(next)
+    }
+
+    fn Restore(self, snap String) void {
+        const compId Option<String> = .Some(self.Comp().base.IdValue()) if !self.Comp().IsNull() else .None
+        const selIds = cells.Texts()
+        for l in self.Selection().Items() {
+            selIds.Add(l.IdValue())
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = keyframe.Restore(snap, self.Project().BaseDir()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const p = got.Clone()
+            p.SetPath(self.Project().Path())
+            p.SetBaseDir(self.Project().BaseDir())
+            p.SetModified(true)
+            self.BindProject(p)
+            break
+        }
+        match failure {
+            Some(e): {
+                return
+            }
+            None: {}
+        }
+        self.SetComp(self.Project().CompById(cells.OrEmpty(compId)) if !compId.IsNone() else keyframe.NoComposition())
+        self.Selection().Clear()
+        if !self.Comp().IsNull() {
+            for id in selIds.Items() {
+                const l2 = self.Comp().LayerById(id)
+                if !l2.IsNull() {
+                    self.Selection().Add(l2.Clone())
+                }
+            }
+        }
+        self.SelectedKeys().Clear()
+        self.KeyOwner().Clear()
+        self.SetActiveProperty(keyframe.NoProperty())
+        self.EmitStructureChanged()
+        self.EmitCompSwitched()
+        self.EmitSelectionChanged()
+        self.EmitContentChanged()
+        self.EmitHistoryChanged()
+        self.EmitTimeChanged()
+    }
+
+    fn SaveState(self) appcore.Variant {
+        const ids = appcore.NewVariantBuilder("as")
+        for l in self.Selection().Items() {
+            ids.AddValue(appcore.VariantString(l.IdValue()))
+        }
+        return appcore.VariantTuple(appcore.VariantsOf([appcore.VariantString(self.Comp().base.IdValue() if !self.Comp().IsNull() else ""), ids.End(), appcore.VariantDouble(self.Time()), appcore.VariantStrv(self.UndoStack().Copy()), appcore.VariantStrv(self.RedoStack().Copy())]))
+    }
+
+    fn RestoreState(self, stateValue appcore.Variant) void {
+        var compId Option<String> = .None
+        var ids = appcore.NoVariant()
+        var undo = appcore.NoVariant()
+        var redo = appcore.NoVariant()
+        var t = 0.0
+        compId = .Some(stateValue.GetChildValue(0).GetString())
+        ids = stateValue.GetChildValue(1).Clone()
+        t = stateValue.GetChildValue(2).GetDouble()
+        undo = stateValue.GetChildValue(3).Clone()
+        redo = stateValue.GetChildValue(4).Clone()
+        self.UndoStack().Clear()
+        for snap in undo.GetStrv().Items() {
+            self.UndoStack().Add(strings.Copy(snap))
+        }
+        self.RedoStack().Clear()
+        for snap2 in redo.GetStrv().Items() {
+            self.RedoStack().Add(strings.Copy(snap2))
+        }
+        const c = self.Project().CompById(cells.OrEmpty(compId))
+        if !c.IsNull() && !c.Same(self.Comp()) {
+            self.OpenComp(c)
+        }
+        self.Seek(t)
+        self.Selection().Clear()
+        if !self.Comp().IsNull() {
+            for id in ids.GetStrv().Items() {
+                const l = self.Comp().LayerById(id)
+                if !l.IsNull() {
+                    self.Selection().Add(l.Clone())
+                }
+            }
+        }
+        self.EmitSelectionChanged()
+        self.EmitHistoryChanged()
+    }
+
+    fn ReplaceProject(self, p keyframe.Project) void {
+        self.UndoStack().Clear()
+        self.RedoStack().Clear()
+        self.BindProject(p)
+        self.OpenComp(p.Compositions().At(0) if p.Compositions().Size() > 0 else keyframe.NoComposition())
+        self.EmitStructureChanged()
+        self.EmitHistoryChanged()
+    }
+
+    fn Play(self) void {
+        if self.Comp().IsNull() || self.Playing() return
+        self.SetPlaying(true)
+        self.SetPlayStartUs(values.MonotonicMicros())
+        self.SetPlayStartTime(self.Time())
+        const times = cells.Reals()
+        const end = self.Comp().WorkAreaEnd()
+        var t = self.Comp().WorkStart()
+        while t < end - 1e-9 {
+            times.Add(t)
+            t += 1.0 / self.Comp().Fps()
+        }
+        self.Service().StartPrefetch(self.Comp().base.IdValue(), times, self.CurrentSettings())
+        const owner = self.Clone()
+        self.SetPlayTimer(sit.AddTimeout(0, values.UintOfF64(1000.0 / self.Comp().Fps()), fn() bool capture($owner) {
+            if owner.Comp().IsNull() return false
+            const elapsed = values.RealOfI64(values.MonotonicMicros() - owner.PlayStartUs()) / 1000000.0
+            var t2 = owner.PlayStartTime() + elapsed
+            const start = owner.Comp().WorkStart()
+            const endT = owner.Comp().WorkAreaEnd()
+            if t2 >= endT {
+                if !owner.LoopPlayback() {
+                    owner.Stop()
+                    return false
+                }
+                owner.SetPlayStartUs(values.MonotonicMicros())
+                owner.SetPlayStartTime(start)
+                t2 = start
+            }
+            const f = values.IntOfF64(numeric.Round(t2 * owner.Comp().Fps()))
+            if !owner.Service().Renderer().Cache().Contains(owner.Comp().base.IdValue(), f, owner.CurrentSettings().Key()) {
+                owner.SetPlayStartUs(values.MonotonicMicros())
+                owner.SetPlayStartTime(owner.Time())
+                return true
+            }
+            owner.Seek(t2)
+            return true
+        }))
+        self.EmitPlaybackChanged()
+    }
+
+    fn Stop(self) void {
+        if !self.Playing() return
+        self.SetPlaying(false)
+        if self.PlayTimer() != 0 {
+            discard sit.RemoveSource(self.PlayTimer())
+        }
+        self.SetPlayTimer(0)
+        self.Service().StopPrefetch()
+        self.EmitPlaybackChanged()
+    }
+
+    fn TogglePlay(self) void {
+        if self.Playing() {
+            self.Stop()
+        } else {
+            self.Play()
+        }
+    }
+
+    fn CurrentSettings(self) keyframe.RenderSettings {
+        const s = keyframe.NewRenderSettings()
+        s.SetDownsample(self.PreviewDownsample() if self.PreviewDownsample() > 0 else self.AutoDownsample())
+        s.SetIncludeGuides(true)
+        if self.RoiEnabled() && self.RoiW() > 4.0 && self.RoiH() > 4.0 {
+            s.SetRoi(true)
+            s.SetRoiX(self.RoiX())
+            s.SetRoiY(self.RoiY())
+            s.SetRoiW(self.RoiW())
+            s.SetRoiH(self.RoiH())
+        }
+        return s
+    }
+}
+
+fn NoKeyframeDocument() KeyframeDocument { KeyframeDocument { cell = cells.NullCell<keyframeDocumentData>() } }
+
+fn keyframeDocumentFields() keyframeDocumentData {
+
+    keyframeDocumentData {
+        selection = cells.Handles<keyframe.KeyframeLayer>()
+        activeProperty = keyframe.NoProperty()
+        selectedKeys = cells.Handles<keyframe.Keyframe>()
+        keyOwner = cells.NewMap<keyframe.Keyframe, keyframe.Property>(fn(value keyframe.Keyframe) keyframe.Keyframe { value.Clone() }, fn(left keyframe.Keyframe, right keyframe.Keyframe) bool { left.Same(right) }, fn(value keyframe.Keyframe) u64 { value.Id() }, fn(value keyframe.Property) keyframe.Property { value.Clone() })
+        serviceValue = NoRenderService()
+        undoStack = cells.Texts()
+        redoStack = cells.Texts()
+        pendingSnapshot = .None
+        lastAction = ""
+        playTimer = 0
+        playStartUs = 0
+        playStartTime = 0.0
+        loopPlayback = true
+        mergeKey = ""
+        mergeTime = 0
+        previewDownsample = 0
+        roiEnabled = false
+        roiX = 0.0
+        roiY = 0.0
+        roiW = 0.0
+        roiH = 0.0
+        autoDownsample = 1
+        project = keyframe.NoProject()
+        comp = keyframe.NoComposition()
+        time = 0.0
+        playing = false
+        compSwitchedEvent = cells.NewSignal<bool>()
+        timeChangedEvent = cells.NewSignal<bool>()
+        selectionChangedEvent = cells.NewSignal<bool>()
+        contentChangedEvent = cells.NewSignal<bool>()
+        structureChangedEvent = cells.NewSignal<bool>()
+        historyChangedEvent = cells.NewSignal<bool>()
+        playbackChangedEvent = cells.NewSignal<bool>()
+        serviceChangedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshKeyframeDocument() KeyframeDocument {
+
+    KeyframeDocument { cell = cells.NewCell(keyframeDocumentFields()) }
+}
+
+fn NewKeyframeDocument(project keyframe.Project) KeyframeDocument {
+    const made = freshKeyframeDocument()
+    made.BindProject(project)
+    made
+}

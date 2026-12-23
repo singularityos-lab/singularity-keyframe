@@ -1,38 +1,37 @@
 package keyframe
 
 import sinty.cells
-import sinty.i18n
 import sinty.samples
 
 fn EffectsControlsRegister() void {
-    EffectRegistryAdd(Control("slider-control", i18n.Tr("Slider Control"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("slider", i18n.Tr("Slider"), 0.0).UiRange(0.0, 100.0))
+    EffectRegistryAdd(Control("slider-control", Tr("Slider Control"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("slider", Tr("Slider"), 0.0).UiRange(0.0, 100.0))
     })))
-    EffectRegistryAdd(Control("checkbox-control", i18n.Tr("Checkbox Control"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Toggle("checkbox", i18n.Tr("Checkbox"), false))
+    EffectRegistryAdd(Control("checkbox-control", Tr("Checkbox Control"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Toggle("checkbox", Tr("Checkbox"), false))
     })))
-    EffectRegistryAdd(Control("color-control", i18n.Tr("Color Control"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Color("color", i18n.Tr("Color"), samples.DoublesOf([1.0, 0.0, 0.0, 1.0])))
+    EffectRegistryAdd(Control("color-control", Tr("Color Control"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("color", Tr("Color"), samples.DoublesOf([1.0, 0.0, 0.0, 1.0])))
     })))
-    EffectRegistryAdd(Control("point-control", i18n.Tr("Point Control"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Point("point", i18n.Tr("Point"), samples.DoublesOf([0.0, 0.0])))
+    EffectRegistryAdd(Control("point-control", Tr("Point Control"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("point", Tr("Point"), samples.DoublesOf([0.0, 0.0])))
     })))
-    EffectRegistryAdd(Control("point3d-control", i18n.Tr("3D Point Control"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Point("point", i18n.Tr("3D Point"), samples.DoublesOf([0.0, 0.0, 0.0])))
+    EffectRegistryAdd(Control("point3d-control", Tr("3D Point Control"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("point", Tr("3D Point"), samples.DoublesOf([0.0, 0.0, 0.0])))
     })))
-    EffectRegistryAdd(Control("angle-control", i18n.Tr("Angle Control"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Angle("angle", i18n.Tr("Angle"), 0.0))
+    EffectRegistryAdd(Control("angle-control", Tr("Angle Control"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Angle("angle", Tr("Angle"), 0.0))
     })))
-    EffectRegistryAdd(Control("layer-control", i18n.Tr("Layer Control"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(LayerRef("layer", i18n.Tr("Layer")))
+    EffectRegistryAdd(Control("layer-control", Tr("Layer Control"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(LayerRef("layer", Tr("Layer")))
     })))
-    EffectRegistryAdd(Control("dropdown-control", i18n.Tr("Dropdown Menu Control"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Choice("menu", i18n.Tr("Menu"), cells.TextsOf([i18n.Tr("Item 1"), i18n.Tr("Item 2"), i18n.Tr("Item 3")]), 0))
+    EffectRegistryAdd(Control("dropdown-control", Tr("Dropdown Menu Control"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Choice("menu", Tr("Menu"), cells.TextsOf([Tr("Item 1"), Tr("Item 2"), Tr("Item 3")]), 0))
     })))
 }
 
 fn Control(id String, label String, build EffectBuild) EffectDef {
-    const d = NewEffectDef(id, label, i18n.Tr("Expression Controls"), build, NoEffectApply(), NoEffectMargin())
+    const d = NewEffectDef(id, label, Tr("Expression Controls"), build, NoEffectApply(), NoEffectMargin())
     d.SetControl(true)
     return d
 }

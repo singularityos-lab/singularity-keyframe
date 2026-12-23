@@ -1,2 +1,5 @@
 format foundation.workspace/v1
+member singularity-keyframe singularity-keyframe
+member singularity-keyframe-render singularity-keyframe-render
 member keyframe keyframe library
+member chromatic chromatic library

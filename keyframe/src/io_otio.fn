@@ -137,7 +137,7 @@ fn Export(p Project, comp Composition, warnings cells.List<String>) String {
                 if nested.IsNull() continue
                 if p.Path() == "" {
                     if !warnings.IsNull() {
-                        warnings.Add(i18n.Fill1(i18n.Tr("Save the project first so “%s” can be referenced"), l.Name()))
+                        warnings.Add(i18n.Fill1(Tr("Save the project first so “%s” can be referenced"), l.Name()))
                     }
                     continue
                 }
@@ -146,14 +146,14 @@ fn Export(p Project, comp Composition, warnings cells.List<String>) String {
                 available = nested.Duration()
             } else {
                 if !warnings.IsNull() {
-                    warnings.Add(i18n.Fill1(i18n.Tr("Layer “%s” has no media and is not part of the OpenTimelineIO export"), l.Name()))
+                    warnings.Add(i18n.Fill1(Tr("Layer “%s” has no media and is not part of the OpenTimelineIO export"), l.Name()))
                 }
                 continue
             }
         }
         if l.Stretch() != 1.0 || l.TimeRemap() {
             if !warnings.IsNull() {
-                warnings.Add(i18n.Fill1(i18n.Tr("Time stretch and remapping of “%s” are not exported"), l.Name()))
+                warnings.Add(i18n.Fill1(Tr("Time stretch and remapping of “%s” are not exported"), l.Name()))
             }
         }
         b.BeginObject()
@@ -244,9 +244,9 @@ fn ImportText(p Project, text String, warnings cells.List<String>) Result<Compos
     const got = JsonUtilParse(text) else fault { return .Err(fault) }
     const root = got.GetObject()
     if !strings.StartsWith(JsonUtilStr(root, "OTIO_SCHEMA", ""), "Timeline") {
-        return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", i18n.Tr("This is not an OpenTimelineIO timeline")))
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", Tr("This is not an OpenTimelineIO timeline")))
     }
-    const comp = NewComposition(JsonUtilStr(root, "name", i18n.Tr("Timeline")), 1920, 1080, 30.0, 10.0)
+    const comp = NewComposition(JsonUtilStr(root, "name", Tr("Timeline")), 1920, 1080, 30.0, 10.0)
     var rate = 0.0
     var total = 0.0
     if root.HasMember("metadata") {
@@ -276,7 +276,7 @@ fn ImportText(p Project, text String, warnings cells.List<String>) Result<Compos
             }
             if !strings.StartsWith(schema, "Clip") {
                 if !warnings.IsNull() {
-                    warnings.Add(i18n.Fill1(i18n.Tr("OpenTimelineIO item “%s” is not supported"), schema))
+                    warnings.Add(i18n.Fill1(Tr("OpenTimelineIO item “%s” is not supported"), schema))
                 }
                 cursor += duration
                 continue
@@ -303,7 +303,7 @@ fn ImportText(p Project, text String, warnings cells.List<String>) Result<Compos
                     layer = PrecompLayer(comp, nested)
                 } else {
                     if !warnings.IsNull() {
-                        warnings.Add(i18n.Fill1(i18n.Tr("Composition “%s” is not in this project"), cells.OrEmpty(compRef)))
+                        warnings.Add(i18n.Fill1(Tr("Composition “%s” is not in this project"), cells.OrEmpty(compRef)))
                     }
                 }
             }
@@ -326,7 +326,7 @@ fn ImportText(p Project, text String, warnings cells.List<String>) Result<Compos
                         Some(e): {
                             f = NewFootage(cells.OrEmpty(path), FootageKind.Audio if JsonUtilStr(track, "kind", "") == "Audio" else FootageKind.Video)
                             if !warnings.IsNull() {
-                                warnings.Add(i18n.Fill1(i18n.Tr("Media “%s” could not be read"), values.BaseName(cells.OrEmpty(path))))
+                                warnings.Add(i18n.Fill1(Tr("Media “%s” could not be read"), values.BaseName(cells.OrEmpty(path))))
                             }
                         }
                         None: {}

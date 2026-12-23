@@ -1,0 +1,966 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.jsondoc
+import keyframe
+import sinty.numeric
+import sinty.platform
+import sinty.samples
+import sinty.streams
+import sinty.values
+import std.format
+import std.text as strings
+
+struct keyframeIntentsData {
+    made bool
+}
+
+struct KeyframeIntents implements cells.Handle<KeyframeIntents> {
+    cell cells.Cell<keyframeIntentsData>
+
+    fn Clone(self) KeyframeIntents { KeyframeIntents { cell = self.cell.Clone() } }
+
+    fn Same(self, other KeyframeIntents) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoKeyframeIntents() KeyframeIntents { KeyframeIntents { cell = cells.NullCell<keyframeIntentsData>() } }
+
+fn keyframeIntentsFields() keyframeIntentsData {
+
+    keyframeIntentsData {
+        made = true
+    }
+}
+
+fn freshKeyframeIntents() KeyframeIntents {
+
+    KeyframeIntents { cell = cells.NewCell(keyframeIntentsFields()) }
+}
+
+fn NewKeyframeIntents() KeyframeIntents {
+    const made = freshKeyframeIntents()
+    made
+}
+
+@threadlocal
+var keyframeIntentsLayersKept cells.List<String> = cells.TextsOf(["solid", "text", "shape", "null", "adjustment", "camera", "footage"])
+
+fn KeyframeIntentsLayers() cells.List<String> { keyframeIntentsLayersKept.With(fn(value cells.List<String>) cells.List<String> { value.Clone() }) }
+
+fn KeyframeIntentsText(args jsondoc.Object, key String) String {
+    return args.GetStringMember(key) if args.HasMember(key) else ""
+}
+
+fn KeyframeIntentsNum(args jsondoc.Object, key String, fallback f64) f64 {
+    return args.GetDoubleMember(key) if args.HasMember(key) else fallback
+}
+
+fn KeyframeIntentsObj(o jsondoc.Object) jsondoc.Node {
+    const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+    node.SetObject(o)
+    return node
+}
+
+fn KeyframeIntentsList(valuesValue cells.List<String>) String {
+    const b = cells.NewWriterWith("[")
+    for i in range(0, valuesValue.Size(), 1) {
+        if i > 0 {
+            b.Append(",")
+        }
+        b.Append("\"")
+        b.Append(valuesValue.At(i))
+        b.Append("\"")
+    }
+    return unported("26", "member GLib.StringBuilder.str of void")
+}
+
+fn KeyframeIntentsRound(v f64) f64 {
+    return numeric.Round(v * 1000.0) / 1000.0
+}
+
+fn KeyframeIntentsNumbers(v samples.Doubles) jsondoc.Array {
+    const a = jsondoc.NewArray()
+    for d in v.Items() {
+        a.AddDoubleElement(KeyframeIntentsRound(d))
+    }
+    return a
+}
+
+fn KeyframeIntentsReadNumbers(args jsondoc.Object, key String) Result<samples.Doubles, values.Fault> {
+    const node = args.GetMember(key)
+    if node.GetNodeType() == jsondoc.NodeType.Value return .Ok(samples.DoublesOf([node.GetDouble()]))
+    if node.GetNodeType() != jsondoc.NodeType.Array {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", key + " must be a number or an array of numbers"))
+    }
+    var r = samples.NewDoubles(0)
+    for e in node.GetArray().GetElements().Items() {
+        r.Add(e.GetDouble())
+    }
+    return .Ok(r.Copy())
+}
+
+fn KeyframeIntentsNeedComp(w KeyframeWindow) Result<keyframe.Composition, values.Fault> {
+    if w.Doc().Comp().IsNull() {
+        return .Err(values.NewFault("GLib.IOError.FAILED", "no composition is open; create one with keyframe_new"))
+    }
+    return .Ok(w.Doc().Comp())
+}
+
+fn KeyframeIntentsNeedLayer(w KeyframeWindow, args jsondoc.Object) Result<keyframe.KeyframeLayer, values.Fault> {
+    const got = KeyframeIntentsNeedComp(w) else fault { return .Err(fault) }
+    const comp = got.Clone()
+    if !args.HasMember("layer") {
+        const p = w.Doc().Primary()
+        if p.IsNull() {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "name a layer by its 1-based index or its name"))
+        }
+        return .Ok(p)
+    }
+    const node = args.GetMember("layer")
+    if node.GetValueKind() == jsondoc.ValueKind.Text {
+        const l = comp.LayerByName(cells.OrEmpty(node.GetString()))
+        if l.IsNull() {
+            return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no layer named " + cells.OrEmpty(node.GetString())))
+        }
+        return .Ok(l)
+    }
+    const n = values.IntOfI64(node.GetInt()) - 1
+    if n < 0 || n >= comp.Layers().Size() {
+        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "layer " + format.I32(n + 1) + " does not exist; the composition has " + format.I32(comp.Layers().Size())))
+    }
+    return .Ok(comp.Layers().At(n))
+}
+
+fn KeyframeIntentsLayerInfo(comp keyframe.Composition, l keyframe.KeyframeLayer) jsondoc.Object {
+    const o = jsondoc.NewObject()
+    o.SetIntMember("index", i64.From(comp.IndexOf(l) + 1))
+    o.SetStringMember("name", l.Name())
+    o.SetStringMember("kind", l.Kind().ToId())
+    o.SetDoubleMember("in", KeyframeIntentsRound(l.InPoint()))
+    o.SetDoubleMember("out", KeyframeIntentsRound(l.OutPoint()))
+    o.SetBooleanMember("visible", l.Video())
+    const fx = jsondoc.NewArray()
+    const g = l.Effects()
+    if !g.IsNull() {
+        for c in g.Children().Items() {
+            fx.AddStringElement(keyframe.EffectRegistryIdOf(c.Askeyframe.PropGroup()))
+        }
+    }
+    o.SetArrayMember("effects", fx)
+    var animated = 0
+    for p in l.AllProps().Items() {
+        if p.IsAnimated() {
+            animated += 1
+        }
+    }
+    o.SetIntMember("animated_properties", i64.From(animated))
+    return o
+}
+
+fn KeyframeIntentsOutline(w KeyframeWindow) jsondoc.Node {
+    const o = jsondoc.NewObject()
+    const p = w.Doc().Project()
+    o.SetStringMember("path", p.Path())
+    o.SetBooleanMember("modified", p.Modified())
+    o.SetBooleanMember("can_undo", w.Doc().CanUndo())
+    o.SetBooleanMember("can_redo", w.Doc().CanRedo())
+    const comps = jsondoc.NewArray()
+    for c in p.Compositions().Items() {
+        const co = jsondoc.NewObject()
+        co.SetStringMember("name", c.base.Name())
+        co.SetIntMember("width", i64.From(c.Width()))
+        co.SetIntMember("height", i64.From(c.Height()))
+        co.SetDoubleMember("fps", c.Fps())
+        co.SetDoubleMember("duration", c.Duration())
+        co.SetIntMember("layers", i64.From(c.Layers().Size()))
+        comps.AddObjectElement(co)
+    }
+    o.SetArrayMember("compositions", comps)
+    const footage = jsondoc.NewArray()
+    for it in p.Items().Items() {
+        const f = it.Askeyframe.Footage()
+        if !f.IsNull() {
+            footage.AddStringElement(f.Path())
+        }
+    }
+    o.SetArrayMember("footage", footage)
+    const c2 = w.Doc().Comp()
+    if !c2.IsNull() {
+        const co = jsondoc.NewObject()
+        co.SetStringMember("name", c2.base.Name())
+        co.SetDoubleMember("time", KeyframeIntentsRound(w.Doc().Time()))
+        const layers = jsondoc.NewArray()
+        for l in c2.Layers().Items() {
+            layers.AddObjectElement(KeyframeIntentsLayerInfo(c2, l))
+        }
+        co.SetArrayMember("layers", layers)
+        const marks = jsondoc.NewArray()
+        for m in c2.Markers().Items() {
+            const mo = jsondoc.NewObject()
+            mo.SetDoubleMember("time", KeyframeIntentsRound(m.Time()))
+            mo.SetStringMember("comment", m.Comment())
+            marks.AddObjectElement(mo)
+        }
+        co.SetArrayMember("markers", marks)
+        const sel = w.Doc().Primary()
+        if !sel.IsNull() {
+            co.SetIntMember("selected", i64.From(c2.IndexOf(sel) + 1))
+        }
+        o.SetObjectMember("active", co)
+    }
+    const queue = jsondoc.NewArray()
+    for item in p.RenderQueue().Items() {
+        const qo = jsondoc.NewObject()
+        const qc = p.CompById(item.CompId())
+        qo.SetStringMember("composition", qc.base.Name() if !qc.IsNull() else "")
+        qo.SetStringMember("status", item.Status().ToId())
+        if item.Outputs().Size() > 0 {
+            qo.SetStringMember("format", item.Outputs().At(0).Format())
+            qo.SetStringMember("path", item.Outputs().At(0).Path())
+        }
+        if item.Error() != "" {
+            qo.SetStringMember("error", item.Error())
+        }
+        queue.AddObjectElement(qo)
+    }
+    o.SetArrayMember("render_queue", queue)
+    return KeyframeIntentsObj(o)
+}
+
+fn KeyframeIntentsPropertyInfo(l keyframe.KeyframeLayer, p keyframe.Property, compT f64) jsondoc.Node {
+    const o = jsondoc.NewObject()
+    o.SetStringMember("path", p.base.PathString())
+    o.SetStringMember("kind", p.Kind().ToId())
+    const lt = l.LayerTime(compT)
+    if p.Kind() == keyframe.PropKind.Text {
+        o.SetStringMember("text", p.TextAt(lt).Text())
+    } else {
+        if p.Kind() != keyframe.PropKind.Path {
+            o.SetArrayMember("value", KeyframeIntentsNumbers(p.ValueAt(lt)))
+        }
+    }
+    const keys = jsondoc.NewArray()
+    for k in p.Keys().Items() {
+        const ko = jsondoc.NewObject()
+        ko.SetDoubleMember("time", KeyframeIntentsRound(l.CompTime(k.Time())))
+        if p.Kind() != keyframe.PropKind.Text && p.Kind() != keyframe.PropKind.Path {
+            ko.SetArrayMember("value", KeyframeIntentsNumbers(k.Value()))
+        }
+        keys.AddObjectElement(ko)
+    }
+    o.SetArrayMember("keys", keys)
+    if p.Expression() != "" {
+        o.SetStringMember("expression", p.Expression())
+    }
+    return KeyframeIntentsObj(o)
+}
+
+fn KeyframeIntentsCollectPaths(g keyframe.PropGroup, into jsondoc.Array) void {
+    for c in g.Children().Items() {
+        const p = c.Askeyframe.Property()
+        if !p.IsNull() {
+            into.AddStringElement(p.base.PathString())
+        }
+        const sub = c.Askeyframe.PropGroup()
+        if !sub.IsNull() {
+            KeyframeIntentsCollectPaths(sub, into)
+        }
+    }
+}
+
+fn KeyframeIntentsPropertyPaths(g keyframe.PropGroup) jsondoc.Array {
+    const r = jsondoc.NewArray()
+    KeyframeIntentsCollectPaths(g, r)
+    return r
+}
+
+fn KeyframeIntentsNewThing(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const what = KeyframeIntentsText(args, "what")
+    const width = values.IntOfF64(KeyframeIntentsNum(args, "width", 1920.0))
+    const height = values.IntOfF64(KeyframeIntentsNum(args, "height", 1080.0))
+    const fps = KeyframeIntentsNum(args, "fps", 30.0)
+    const duration = KeyframeIntentsNum(args, "duration", 10.0)
+    if width < 16 || height < 16 || width > 16384 || height > 16384 {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "width and height must be between 16 and 16384"))
+    }
+    if fps <= 0.0 || fps > 240.0 || duration <= 0.0 {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "fps must be in (0, 240] and duration positive"))
+    }
+    if what == "project" {
+        if w.Doc().Project().Modified() && !(args.HasMember("discard") && args.GetBooleanMember("discard")) {
+            return .Err(values.NewFault("GLib.IOError.FAILED", "the open project has unsaved changes; save it first or pass discard"))
+        }
+        w.NewProject()
+        const got = KeyframeIntentsNeedComp(w) else fault { return .Err(fault) }
+        const c = got.Clone()
+        c.SetWidth(width)
+        c.SetHeight(height)
+        c.SetFps(fps)
+        c.SetDuration(duration)
+        if args.HasMember("name") {
+            c.base.SetName(KeyframeIntentsText(args, "name"))
+        }
+        w.Doc().Project().SetModified(false)
+        w.Doc().OpenComp(c)
+    } else {
+        if what == "composition" {
+            var name = KeyframeIntentsText(args, "name")
+            if name == "" {
+                name = "Composition " + format.I32(w.Doc().Project().Compositions().Size() + 1)
+            }
+            const c = keyframe.NewComposition(name, width, height, fps, duration)
+            const w2 = w.Clone()
+            const c2 = c.Clone()
+            w.Doc().Edit("New Composition", NewDocumentCallback(fn() void capture($w2, $c2) {
+                w2.Doc().Project().AddItem(c2.base)
+            }))
+            w.Doc().OpenComp(c)
+        } else {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "what must be project or composition"))
+        }
+    }
+    return .Ok(KeyframeIntentsOutline(w))
+}
+
+fn KeyframeIntentsOpen(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const path = KeyframeIntentsText(args, "path")
+    if args.HasMember("composition") {
+        const c = w.Doc().Project().CompByName(KeyframeIntentsText(args, "composition"))
+        if c.IsNull() {
+            return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no composition named " + KeyframeIntentsText(args, "composition")))
+        }
+        w.Doc().OpenComp(c)
+        return .Ok(KeyframeIntentsOutline(w))
+    }
+    if path == "" || !values.IsRegularFile(path) {
+        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no project file at " + path))
+    }
+    if w.Doc().Project().Modified() && !(args.HasMember("discard") && args.GetBooleanMember("discard")) {
+        return .Err(values.NewFault("GLib.IOError.FAILED", "the open project has unsaved changes; save it first or pass discard"))
+    }
+    w.OpenProject(platform.FileForPath(path))
+    if w.Doc().Project().Path() != path {
+        return .Err(values.NewFault("GLib.IOError.FAILED", "could not open " + path))
+    }
+    return .Ok(KeyframeIntentsOutline(w))
+}
+
+fn KeyframeIntentsLayer(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const got = KeyframeIntentsNeedComp(w) else fault { return .Err(fault) }
+    const comp = got.Clone()
+    const actionValue = KeyframeIntentsText(args, "action")
+    if actionValue == "add" {
+        const kind = KeyframeIntentsText(args, "kind")
+        const name = KeyframeIntentsText(args, "name")
+        if kind == "footage" {
+            const path = KeyframeIntentsText(args, "path")
+            if !values.IsRegularFile(path) {
+                return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no file at " + path))
+            }
+            var f = keyframe.NoFootage()
+            for it in w.Doc().Project().Items().Items() {
+                const ff = it.Askeyframe.Footage()
+                if !ff.IsNull() && ff.Path() == path {
+                    f = ff.Clone()
+                }
+            }
+            if f.IsNull() {
+                const got2 = keyframe.MediaPoolProbe(path) else fault { return .Err(fault) }
+                f = got2.Clone()
+                const nf = f.Clone()
+                const w2 = w.Clone()
+                const nf2 = nf.Clone()
+                w.Doc().Edit("Import", NewDocumentCallback(fn() void capture($w2, $nf2) {
+                    w2.Doc().Project().AddItem(nf2.base)
+                }))
+            }
+            const before = comp.Layers().Size()
+            w.AddFootageLayer(f)
+            if comp.Layers().Size() == before {
+                return .Err(values.NewFault("GLib.IOError.FAILED", "could not place " + path))
+            }
+            if name != "" {
+                comp.Layers().At(0).SetName(strings.Copy(name))
+            }
+            return .Ok(KeyframeIntentsObj(KeyframeIntentsLayerInfo(comp, comp.Layers().At(0))))
+        }
+        var l = keyframe.NoKeyframeLayer()
+        if kind == "solid" {
+            var chosen samples.Doubles = samples.NoDoubles()
+            if args.HasMember("color") {
+                const got2 = KeyframeIntentsReadNumbers(args, "color") else fault { return .Err(fault) }
+                chosen = got2.Clone()
+            } else {
+                chosen = samples.DoublesOf([0.5, 0.5, 0.5, 1.0])
+            }
+            var color = chosen.Clone()
+            if color.Size() == 3 {
+                color.Add(1.0)
+            }
+            if color.Size() != 4 {
+                return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "color is [r, g, b] or [r, g, b, a] in 0..1"))
+            }
+            l = keyframe.FactorySolid(comp, strings.Copy(name) if name != "" else "Solid", color, 0, 0)
+        }
+        if kind == "text" {
+            l = keyframe.TextLayer(comp, KeyframeIntentsText(args, "text") if args.HasMember("text") else (strings.Copy(name) if name != "" else "Text"))
+            if args.HasMember("size") {
+                l.TextGroup().Prop("source-text").Text().SetSize(KeyframeIntentsNum(args, "size", 72.0))
+            }
+        }
+        if kind == "shape" {
+            l = keyframe.ShapeLayer(comp, name)
+            const grp = keyframe.ShapeGroup("Shape")
+            const shape = KeyframeIntentsText(args, "shape")
+            const sw = KeyframeIntentsNum(args, "shape_width", 200.0)
+            const sh = KeyframeIntentsNum(args, "shape_height", 200.0)
+            if shape == "" || shape == "rect" {
+                discard grp.Group("contents").AddGroup(keyframe.Rect(sw, sh, KeyframeIntentsNum(args, "roundness", 0.0)))
+            } else {
+                if shape == "ellipse" {
+                    discard grp.Group("contents").AddGroup(keyframe.Ellipse(sw, sh))
+                } else {
+                    if shape == "star" {
+                        discard grp.Group("contents").AddGroup(keyframe.Star(false, values.IntOfF64(KeyframeIntentsNum(args, "points", 5.0)), sw / 2.0, sw / 4.0))
+                    } else {
+                        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "shape must be rect, ellipse or star"))
+                    }
+                }
+            }
+            var chosen samples.Doubles = samples.NoDoubles()
+            if args.HasMember("color") {
+                const got2 = KeyframeIntentsReadNumbers(args, "color") else fault { return .Err(fault) }
+                chosen = got2.Clone()
+            } else {
+                chosen = samples.DoublesOf([1.0, 1.0, 1.0, 1.0])
+            }
+            var fill = chosen.Clone()
+            if fill.Size() == 3 {
+                fill.Add(1.0)
+            }
+            discard grp.Group("contents").AddGroup(keyframe.Fill(fill))
+            discard l.Contents().AddGroup(grp)
+        }
+        if kind == "null" {
+            l = keyframe.NullLayer(comp)
+        }
+        if kind == "adjustment" {
+            l = keyframe.Adjustment(comp)
+        }
+        if kind == "camera" {
+            l = keyframe.Camera(comp, KeyframeIntentsNum(args, "focal_mm", 50.0))
+        }
+        if kind != "solid" && kind != "text" && kind != "shape" && kind != "null" && kind != "adjustment" && kind != "camera" {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "kind must be one of " + cells.Join(", ", KeyframeIntentsLayers())))
+        }
+        if name != "" && kind != "solid" && kind != "shape" {
+            l.SetName(strings.Copy(name))
+        }
+        l.SetName(comp.UniqueLayerName(l.Name()))
+        l.SetInPoint(KeyframeIntentsNum(args, "in", 0.0))
+        l.SetOutPoint(KeyframeIntentsNum(args, "out", comp.Duration()))
+        const added = l.Clone()
+        const comp2 = comp.Clone()
+        const added2 = added.Clone()
+        const w2 = w.Clone()
+        w.Doc().Edit("Add Layer", NewDocumentCallback(fn() void capture($comp2, $added2, $w2) {
+            comp2.AddLayer(added2, 0)
+            w2.Doc().SelectLayer(added2, false)
+        }))
+        return .Ok(KeyframeIntentsObj(KeyframeIntentsLayerInfo(comp, l)))
+    }
+    if actionValue == "delete" {
+        const got2 = KeyframeIntentsNeedLayer(w, args) else fault { return .Err(fault) }
+        const d = got2.Clone()
+        const comp2 = comp.Clone()
+        const d2 = d.Clone()
+        w.Doc().Edit("Delete Layer", NewDocumentCallback(fn() void capture($comp2, $d2) {
+            comp2.RemoveLayer(d2)
+        }))
+        return .Ok(KeyframeIntentsOutline(w))
+    }
+    if actionValue == "select" {
+        const got2 = KeyframeIntentsNeedLayer(w, args) else fault { return .Err(fault) }
+        const s = got2.Clone()
+        w.Doc().SelectLayer(s, false)
+        return .Ok(KeyframeIntentsObj(KeyframeIntentsLayerInfo(comp, s)))
+    }
+    if actionValue == "update" {
+        const got2 = KeyframeIntentsNeedLayer(w, args) else fault { return .Err(fault) }
+        const u = got2.Clone()
+        const newIn = KeyframeIntentsNum(args, "in", u.InPoint())
+        const newOut = KeyframeIntentsNum(args, "out", u.OutPoint())
+        if newOut <= newIn {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "out must come after in"))
+        }
+        const rename = KeyframeIntentsText(args, "name")
+        const move = values.IntOfI64(args.GetIntMember("index")) - 1 if args.HasMember("index") else -1
+        if move >= comp.Layers().Size() {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "index must be between 1 and " + format.I32(comp.Layers().Size())))
+        }
+        const u2 = u.Clone()
+        const rename2 = strings.Copy(rename)
+        const args2 = args.Clone()
+        const comp2 = comp.Clone()
+        w.Doc().Edit("Change Layer", NewDocumentCallback(fn() void capture($u2, newIn, newOut, $rename2, $args2, move, $comp2) {
+            u2.SetInPoint(newIn)
+            u2.SetOutPoint(newOut)
+            if rename2 != "" {
+                u2.SetName(strings.Copy(rename2))
+            }
+            if args2.HasMember("visible") {
+                u2.SetVideo(args2.GetBooleanMember("visible"))
+            }
+            if move >= 0 {
+                comp2.MoveLayer(u2, move)
+            }
+            u2.MarkChanged()
+        }))
+        return .Ok(KeyframeIntentsObj(KeyframeIntentsLayerInfo(comp, u)))
+    }
+    return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "action must be add, delete, select or update"))
+}
+
+fn KeyframeIntentsProperty(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const got = KeyframeIntentsNeedLayer(w, args) else fault { return .Err(fault) }
+    const l = got.Clone()
+    const path = KeyframeIntentsText(args, "path")
+    if path == "" {
+        const o = jsondoc.NewObject()
+        o.SetArrayMember("properties", KeyframeIntentsPropertyPaths(l.Root()))
+        return .Ok(KeyframeIntentsObj(o))
+    }
+    const p = l.Root().Find(path).Askeyframe.Property()
+    if p.IsNull() {
+        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "layer " + l.Name() + " has no property " + path + "; omit path to list them"))
+    }
+    const t = KeyframeIntentsNum(args, "time", w.Doc().Time())
+    const lt = l.LayerTime(t)
+    const key = args.HasMember("key") && args.GetBooleanMember("key")
+    if args.HasMember("clear_keys") && args.GetBooleanMember("clear_keys") {
+        const p2 = p.Clone()
+        w.Doc().Edit("Clear Keyframes", NewDocumentCallback(fn() void capture($p2) {
+            p2.ClearKeys()
+        }))
+    }
+    if args.HasMember("expression") {
+        const ex = KeyframeIntentsText(args, "expression")
+        const p2 = p.Clone()
+        const ex2 = strings.Copy(ex)
+        w.Doc().Edit("Expression", NewDocumentCallback(fn() void capture($p2, $ex2) {
+            p2.SetExpression(strings.Copy(ex2))
+            p2.base.Touch()
+        }))
+    }
+    if args.HasMember("text") {
+        if p.Kind() != keyframe.PropKind.Text {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", path + " is not a text property"))
+        }
+        const s = KeyframeIntentsText(args, "text")
+        const p2 = p.Clone()
+        const s2 = strings.Copy(s)
+        w.Doc().Edit("Change Text", NewDocumentCallback(fn() void capture($p2, lt, $s2, key) {
+            const d = p2.RawTextAt(lt).Copy()
+            d.SetText(strings.Copy(s2))
+            if key || p2.Keys().Size() > 0 {
+                discard p2.SetTextKey(lt, d)
+            } else {
+                p2.SetText(d.Clone())
+                p2.base.Touch()
+            }
+        }))
+    } else {
+        if args.HasMember("value") {
+            if p.Kind() == keyframe.PropKind.Text || p.Kind() == keyframe.PropKind.Path {
+                return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", path + " takes text or a path, not numbers"))
+            }
+            const got2 = KeyframeIntentsReadNumbers(args, "value") else fault { return .Err(fault) }
+            const v = got2.Clone()
+            const need = p.Value().Size()
+            if v.Size() != need {
+                return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", path + " takes " + format.I32(need) + " numbers, got " + format.I32(v.Size())))
+            }
+            const p2 = p.Clone()
+            const v2 = v.Clone()
+            w.Doc().Edit("Change Value", NewDocumentCallback(fn() void capture(key, $p2, lt, $v2) {
+                if key {
+                    discard p2.SetKey(lt, v2)
+                } else {
+                    p2.SetValueAt(lt, v2)
+                }
+            }))
+        }
+    }
+    return .Ok(KeyframeIntentsPropertyInfo(l, p, t))
+}
+
+fn KeyframeIntentsEffect(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const id = KeyframeIntentsText(args, "effect")
+    if id == "" {
+        const o = jsondoc.NewObject()
+        const a = jsondoc.NewArray()
+        for d in keyframe.EffectRegistryAll().Items() {
+            const eo = jsondoc.NewObject()
+            eo.SetStringMember("id", d.IdValue())
+            eo.SetStringMember("label", d.Label())
+            eo.SetStringMember("category", d.Category())
+            a.AddObjectElement(eo)
+        }
+        o.SetArrayMember("effects", a)
+        return .Ok(KeyframeIntentsObj(o))
+    }
+    const got = KeyframeIntentsNeedLayer(w, args) else fault { return .Err(fault) }
+    const l = got.Clone()
+    if keyframe.EffectRegistryGet(id).IsNull() {
+        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no effect " + id + "; omit effect to list them"))
+    }
+    if args.HasMember("remove") && args.GetBooleanMember("remove") {
+        const fx = l.Effects()
+        const hit = values.NewVar<keyframe.PropGroup>(keyframe.NoPropGroup(), fn(value keyframe.PropGroup) keyframe.PropGroup { value.Clone() })
+        if !fx.IsNull() {
+            for c in fx.Children().Items() {
+                if keyframe.EffectRegistryIdOf(c.Askeyframe.PropGroup()) == id {
+                    hit.Set(c.Askeyframe.PropGroup())
+                }
+            }
+        }
+        if hit.Get().IsNull() {
+            return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "layer " + l.Name() + " has no " + id + " effect"))
+        }
+        const fx2 = fx.Clone()
+        const hit2 = hit.Clone()
+        const l2 = l.Clone()
+        w.Doc().Edit("Remove Effect", NewDocumentCallback(fn() void capture($fx2, $hit2, $l2) {
+            discard fx2.Children().Remove(hit2.Get().base)
+            l2.MarkChanged()
+        }))
+        const got2 = KeyframeIntentsNeedComp(w) else fault { return .Err(fault) }
+        return .Ok(KeyframeIntentsObj(KeyframeIntentsLayerInfo(got2, l)))
+    }
+    const made = values.NewVar<keyframe.PropGroup>(keyframe.NoPropGroup(), fn(value keyframe.PropGroup) keyframe.PropGroup { value.Clone() })
+    const made2 = made.Clone()
+    const l2 = l.Clone()
+    const id2 = strings.Copy(id)
+    w.Doc().Edit("Add Effect", NewDocumentCallback(fn() void capture($made2, $l2, $id2) {
+        made2.Set(keyframe.EffectRegistryAddToLayer(l2, id2))
+        l2.MarkChanged()
+    }))
+    const got2 = KeyframeIntentsNeedComp(w) else fault { return .Err(fault) }
+    const o = KeyframeIntentsLayerInfo(got2, l)
+    if !made.Get().IsNull() {
+        o.SetArrayMember("properties", KeyframeIntentsPropertyPaths(made.Get()))
+    }
+    return .Ok(KeyframeIntentsObj(o))
+}
+
+fn KeyframeIntentsMarker(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const got = KeyframeIntentsNeedComp(w) else fault { return .Err(fault) }
+    const comp = got.Clone()
+    const actionValue = KeyframeIntentsText(args, "action")
+    const t = KeyframeIntentsNum(args, "time", w.Doc().Time())
+    if actionValue == "add" {
+        if t < 0.0 || t > comp.Duration() {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "time must be within the composition"))
+        }
+        const m = keyframe.NewMarker(t, KeyframeIntentsText(args, "comment"), 0.0)
+        const comp2 = comp.Clone()
+        const m2 = m.Clone()
+        w.Doc().Edit("Add Marker", NewDocumentCallback(fn() void capture($comp2, $m2) {
+            comp2.Markers().Add(m2.Clone())
+        }))
+    } else {
+        if actionValue == "delete" {
+            const hit = values.NewVar<keyframe.Marker>(keyframe.NoMarker(), fn(value keyframe.Marker) keyframe.Marker { value.Clone() })
+            for m in comp.Markers().Items() {
+                if numeric.Abs(m.Time() - t) < 1e-3 {
+                    hit.Set(m.Clone())
+                }
+            }
+            if hit.Get().IsNull() {
+                return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no marker at " + values.Fixed(t, 3)))
+            }
+            const comp2 = comp.Clone()
+            const hit2 = hit.Clone()
+            w.Doc().Edit("Delete Marker", NewDocumentCallback(fn() void capture($comp2, $hit2) {
+                discard comp2.Markers().Remove(hit2.Get())
+            }))
+        } else {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "action must be add or delete"))
+        }
+    }
+    w.Doc().EmitContentChanged()
+    return .Ok(KeyframeIntentsOutline(w))
+}
+
+fn KeyframeIntentsSeek(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const got = KeyframeIntentsNeedComp(w) else fault { return .Err(fault) }
+    const comp = got.Clone()
+    const t = KeyframeIntentsNum(args, "time", 0.0)
+    if t < 0.0 || t > comp.Duration() {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "time must be between 0 and " + values.Fixed(comp.Duration(), 3)))
+    }
+    w.Doc().Seek(t)
+    const o = jsondoc.NewObject()
+    o.SetDoubleMember("time", KeyframeIntentsRound(w.Doc().Time()))
+    return .Ok(KeyframeIntentsObj(o))
+}
+
+fn KeyframeIntentsHistory(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const actionValue = KeyframeIntentsText(args, "action")
+    if actionValue == "undo" {
+        if !w.Doc().CanUndo() {
+            return .Err(values.NewFault("GLib.IOError.FAILED", "nothing to undo"))
+        }
+        w.Doc().Undo()
+    } else {
+        if actionValue == "redo" {
+            if !w.Doc().CanRedo() {
+                return .Err(values.NewFault("GLib.IOError.FAILED", "nothing to redo"))
+            }
+            w.Doc().Redo()
+        } else {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "action must be undo or redo"))
+        }
+    }
+    return .Ok(KeyframeIntentsOutline(w))
+}
+
+fn KeyframeIntentsSave(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    var path = KeyframeIntentsText(args, "path")
+    if path == "" {
+        path = w.Doc().Project().Path()
+    }
+    if path == "" {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "the project has never been saved; pass a path"))
+    }
+    if !strings.EndsWith(path, ".keyframe") {
+        path += ".keyframe"
+    }
+    const done = keyframe.NativeFormatSave(w.Doc().Project(), path) else fault { return .Err(fault) }
+    discard done
+    const o = jsondoc.NewObject()
+    o.SetStringMember("path", path)
+    return .Ok(KeyframeIntentsObj(o))
+}
+
+fn KeyframeIntentsFormats() jsondoc.Node {
+    const o = jsondoc.NewObject()
+    const a = jsondoc.NewArray()
+    for f in keyframe.Formats().Items() {
+        const fo = jsondoc.NewObject()
+        fo.SetStringMember("id", f.IdValue())
+        fo.SetStringMember("label", f.Label())
+        fo.SetStringMember("extension", f.Extension())
+        fo.SetBooleanMember("available", f.Available())
+        if !f.Available() {
+            fo.SetStringMember("reason", f.Reason())
+        }
+        a.AddObjectElement(fo)
+    }
+    o.SetArrayMember("formats", a)
+    return KeyframeIntentsObj(o)
+}
+
+fn KeyframeIntentsRender(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const got = KeyframeIntentsNeedComp(w) else fault { return .Err(fault) }
+    const comp = got.Clone()
+    const formatValue = KeyframeIntentsText(args, "format")
+    const path = KeyframeIntentsText(args, "path")
+    var fmt = keyframe.NoOutputFormat()
+    for f in keyframe.Formats().Items() {
+        if f.IdValue() == formatValue {
+            fmt = f.Clone()
+        }
+    }
+    if fmt.IsNull() {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "unknown format " + formatValue + "; keyframe_formats lists them"))
+    }
+    if !fmt.Available() {
+        return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", formatValue + " is not available: " + fmt.Reason()))
+    }
+    if path == "" || !strings.StartsWith(path, "/") {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "path must be absolute"))
+    }
+    if values.FileExists(path) && !(args.HasMember("overwrite") && args.GetBooleanMember("overwrite")) {
+        return .Err(values.NewFault("GLib.IOError.EXISTS", path + " already exists; pass overwrite to replace it"))
+    }
+    const start = KeyframeIntentsNum(args, "start", 0.0)
+    const end = KeyframeIntentsNum(args, "end", comp.Duration())
+    if start < 0.0 || end > comp.Duration() + 1e-6 || end <= start {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "start and end must lie within the composition, start before end"))
+    }
+    const item = keyframe.NewRenderItem(comp.base.IdValue())
+    item.SetStart(start)
+    item.SetEnd(end)
+    const om = keyframe.NewOutputModule()
+    om.SetFormat(strings.Copy(formatValue))
+    om.SetPath(strings.Copy(path))
+    om.SetAlpha(args.HasMember("alpha") && args.GetBooleanMember("alpha") && fmt.Alpha())
+    item.Outputs().Add(om.Clone())
+    w.Doc().Project().RenderQueue().Add(item.Clone())
+    const dir = values.JoinPath([values.UserCacheDirectory(), "keyframe", "render"])
+    discard values.MakeDirectories(dir)
+    const copy = values.JoinPath([strings.Copy(dir), "agent-" + keyframe.KeyframeLayerNewId() + ".keyframe"])
+    const p = w.Doc().Project()
+    const old = p.BaseDir()
+    p.SetBaseDir("")
+    var left Option<values.Fault> = .None
+    while true {
+        const got2 = keyframe.SaveBytes(p) else fault {
+            left = .Some(fault)
+            break
+        }
+        const done = values.WriteFile(copy, got2) else fault {
+            left = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    p.SetBaseDir(strings.Copy(old))
+    match left {
+        Some(raised): {
+            return .Err(raised)
+        }
+        None: {}
+    }
+    item.SetStatus(keyframe.RenderStatus.Rendering)
+    var lastError Option<String> = .Some("")
+    var code = -1
+    var left2 Option<values.Fault> = .None
+    while true {
+        const got2 = streams.NewSubprocess(keyframe.HelperArgv(copy, item.IdValue()), 4 | 64) else fault {
+            left2 = .Some(fault)
+            break
+        }
+        const proc = got2.Clone()
+        const input = proc.StdoutPipe().Clone()
+        var line Option<String> = .None
+        while true {
+            const got3 = input.ReadLine(streams.NoCancellable()) else fault {
+                left2 = .Some(fault)
+                break
+            }
+            line = cells.CopyOption(got3)
+            if !(!line.IsNone()) break
+            var kind Option<String> = .None
+            var valueValue Option<String> = .None
+            var result String = ""
+            var result2 String = ""
+            keyframe.ParseLine(cells.OrEmpty(line), &result, &result2)
+            kind = .Some(strings.Copy(result))
+            valueValue = .Some(strings.Copy(result2))
+            if cells.IsText(kind, "progress") {
+                item.SetProgress(values.ParseReal(cells.OrEmpty(valueValue)))
+            } else {
+                if cells.IsText(kind, "error") {
+                    lastError = cells.CopyOption(valueValue)
+                }
+            }
+        }
+        const got4 = proc.Wait(streams.NoCancellable()) else fault {
+            left2 = .Some(fault)
+            break
+        }
+        code = proc.ExitStatus() if proc.IfExited() else -1
+        break
+    }
+    discard values.RemoveFile(copy)
+    match left2 {
+        Some(raised2): {
+            return .Err(raised2)
+        }
+        None: {}
+    }
+    p.SetModified(true)
+    if code != 0 {
+        item.SetStatus(keyframe.RenderStatus.Failed)
+        item.SetError(cells.OrEmpty(cells.CopyOption(lastError) if !cells.IsText(lastError, "") else .Some("the renderer stopped unexpectedly")))
+        return .Err(values.NewFault("GLib.IOError.FAILED", "render failed: " + item.Error()))
+    }
+    item.SetStatus(keyframe.RenderStatus.Done)
+    item.SetProgress(1.0)
+    const o = jsondoc.NewObject()
+    o.SetStringMember("path", path)
+    o.SetStringMember("format", formatValue)
+    o.SetDoubleMember("start", KeyframeIntentsRound(start))
+    o.SetDoubleMember("end", KeyframeIntentsRound(end))
+    if !fmt.Sequence() {
+        const got2 = platform.QueryInfo(platform.FileForPath(path), true) else fault { return .Err(fault) }
+        const info = got2.Clone()
+        o.SetIntMember("bytes", info.GetSize())
+    }
+    return .Ok(KeyframeIntentsObj(o))
+}
+
+fn KeyframeIntentsHandle(app KeyframeApp, name String, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const w = app.ShownWindow()
+    if name == "keyframe_outline" return .Ok(KeyframeIntentsOutline(w))
+    if name == "keyframe_new" {
+        const got = KeyframeIntentsNewThing(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "keyframe_open" {
+        const got = KeyframeIntentsOpen(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "keyframe_layer" {
+        const got = KeyframeIntentsLayer(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "keyframe_property" {
+        const got = KeyframeIntentsProperty(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "keyframe_effect" {
+        const got = KeyframeIntentsEffect(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "keyframe_marker" {
+        const got = KeyframeIntentsMarker(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "keyframe_seek" {
+        const got = KeyframeIntentsSeek(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "keyframe_history" {
+        const got = KeyframeIntentsHistory(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "keyframe_save" {
+        const got = KeyframeIntentsSave(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "keyframe_formats" return .Ok(KeyframeIntentsFormats())
+    if name == "keyframe_render" {
+        const got = KeyframeIntentsRender(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", "unknown intent " + name))
+}
+
+fn KeyframeIntentsAdd(app KeyframeApp, name String, description String, schema String, risk Unported_Singularity_AppIntentRisk) void {
+    unported("582", "call Singularity.AppAgent.add_async_intent on Singularity.AppAgent")
+}
+
+fn KeyframeIntentsInstall(app KeyframeApp) void {
+    const layerRef = "\"layer\":{\"type\":[\"integer\",\"string\"],\"description\":\"1-based layer index (1 is the top layer) or layer name; defaults to the selected layer\"}"
+    KeyframeIntentsAdd(app, "keyframe_outline", "Describe the open project: compositions, footage, the active composition's layers, markers, current time and render queue.", "{\"type\":\"object\",\"properties\":{}}", sinty.IntentRisk.Read)
+    KeyframeIntentsAdd(app, "keyframe_new", "Create a new project or add a composition to the open project and make it active.", "{\"type\":\"object\",\"properties\":{\"what\":{\"type\":\"string\",\"enum\":[\"project\",\"composition\"]},\"name\":{\"type\":\"string\"},\"width\":{\"type\":\"integer\"},\"height\":{\"type\":\"integer\"},\"fps\":{\"type\":\"number\"},\"duration\":{\"type\":\"number\",\"description\":\"seconds\"},\"discard\":{\"type\":\"boolean\",\"description\":\"discard unsaved changes when creating a project\"}},\"required\":[\"what\"]}", sinty.IntentRisk.Undoable)
+    KeyframeIntentsAdd(app, "keyframe_open", "Open a .keyframe project file, or switch to another composition of the open project.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"composition\":{\"type\":\"string\"},\"discard\":{\"type\":\"boolean\"}}}", sinty.IntentRisk.Undoable)
+    KeyframeIntentsAdd(app, "keyframe_layer", "Add, delete, select or update a layer of the active composition. Footage layers import the file at path.", "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"add\",\"delete\",\"select\",\"update\"]}," + layerRef + ",\"kind\":{\"type\":\"string\",\"enum\":" + KeyframeIntentsList(KeyframeIntentsLayers()) + "},\"name\":{\"type\":\"string\"},\"text\":{\"type\":\"string\"},\"size\":{\"type\":\"number\"},\"path\":{\"type\":\"string\"},\"color\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"description\":\"[r,g,b] or [r,g,b,a] in 0..1\"},\"shape\":{\"type\":\"string\",\"enum\":[\"rect\",\"ellipse\",\"star\"]},\"shape_width\":{\"type\":\"number\"},\"shape_height\":{\"type\":\"number\"},\"roundness\":{\"type\":\"number\"},\"points\":{\"type\":\"integer\"},\"focal_mm\":{\"type\":\"number\"},\"in\":{\"type\":\"number\"},\"out\":{\"type\":\"number\"},\"index\":{\"type\":\"integer\"},\"visible\":{\"type\":\"boolean\"}},\"required\":[\"action\"]}", sinty.IntentRisk.Undoable)
+    KeyframeIntentsAdd(app, "keyframe_property", "Read or change a layer property by path such as transform/position. Omit path to list a layer's properties. A value at a time on an animated property, or with key true, sets a keyframe.", "{\"type\":\"object\",\"properties\":{" + layerRef + ",\"path\":{\"type\":\"string\"},\"time\":{\"type\":\"number\",\"description\":\"composition seconds; defaults to the current time\"},\"value\":{\"type\":[\"number\",\"array\"],\"items\":{\"type\":\"number\"}},\"text\":{\"type\":\"string\"},\"key\":{\"type\":\"boolean\"},\"clear_keys\":{\"type\":\"boolean\"},\"expression\":{\"type\":\"string\"}}}", sinty.IntentRisk.Undoable)
+    KeyframeIntentsAdd(app, "keyframe_effect", "Add or remove an effect on a layer. Omit effect to list the available effects.", "{\"type\":\"object\",\"properties\":{" + layerRef + ",\"effect\":{\"type\":\"string\"},\"remove\":{\"type\":\"boolean\"}}}", sinty.IntentRisk.Undoable)
+    KeyframeIntentsAdd(app, "keyframe_marker", "Add or delete a marker in the active composition.", "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"add\",\"delete\"]},\"time\":{\"type\":\"number\"},\"comment\":{\"type\":\"string\"}},\"required\":[\"action\"]}", sinty.IntentRisk.Undoable)
+    KeyframeIntentsAdd(app, "keyframe_seek", "Move the current time of the active composition.", "{\"type\":\"object\",\"properties\":{\"time\":{\"type\":\"number\"}},\"required\":[\"time\"]}", sinty.IntentRisk.Read)
+    KeyframeIntentsAdd(app, "keyframe_history", "Undo or redo the last change.", "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"undo\",\"redo\"]}},\"required\":[\"action\"]}", sinty.IntentRisk.Undoable)
+    KeyframeIntentsAdd(app, "keyframe_save", "Save the project, to its current file or to path.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}}}", sinty.IntentRisk.Irreversible)
+    KeyframeIntentsAdd(app, "keyframe_formats", "List the render output formats and whether each is available.", "{\"type\":\"object\",\"properties\":{}}", sinty.IntentRisk.Read)
+    KeyframeIntentsAdd(app, "keyframe_render", "Render the active composition to a file and wait until it is written.", "{\"type\":\"object\",\"properties\":{\"format\":{\"type\":\"string\"},\"path\":{\"type\":\"string\",\"description\":\"absolute output path\"},\"start\":{\"type\":\"number\"},\"end\":{\"type\":\"number\"},\"alpha\":{\"type\":\"boolean\"},\"overwrite\":{\"type\":\"boolean\"}},\"required\":[\"format\",\"path\"]}", sinty.IntentRisk.Irreversible)
+}

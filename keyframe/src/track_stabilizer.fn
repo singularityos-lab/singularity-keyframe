@@ -1,7 +1,6 @@
 package keyframe
 
 import sinty.cells
-import sinty.i18n
 import sinty.numeric
 import sinty.rasters
 import sinty.samples
@@ -80,7 +79,7 @@ fn StabilizerDecode(s String) samples.Doubles {
 }
 
 fn StabilizerRegister() void {
-    const def = NewEffectDef("warp-stabilizer", i18n.Tr("Warp Stabilizer"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+    const def = NewEffectDef("warp-stabilizer", Tr("Warp Stabilizer"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
         g.Attrs().Set("start", "0")
         g.Attrs().Set("fps", "30")
         g.Attrs().Set("width", "0")
@@ -88,11 +87,11 @@ fn StabilizerRegister() void {
         g.Attrs().Set("motion-translation", "")
         g.Attrs().Set("motion-similarity", "")
         g.Attrs().Set("motion-perspective", "")
-        discard g.AddProp(Choice("result", i18n.Tr("Result"), cells.TextsOf([i18n.Tr("Smooth Motion"), i18n.Tr("No Motion")]), 0))
-        discard g.AddProp(Percent("smoothness", i18n.Tr("Smoothness"), 50.0).Range(0.0, 1000.0))
-        discard g.AddProp(Choice("method", i18n.Tr("Method"), cells.TextsOf([i18n.Tr("Position"), i18n.Tr("Position, Scale, Rotation"), i18n.Tr("Perspective")]), 1))
-        discard g.AddProp(Choice("framing", i18n.Tr("Framing"), cells.TextsOf([i18n.Tr("Stabilize Only"), i18n.Tr("Stabilize, Crop"), i18n.Tr("Stabilize, Crop, Auto-scale")]), 2))
-        discard g.AddProp(Percent("max-scale", i18n.Tr("Maximum Scale"), 150.0).Range(100.0, 1000.0))
+        discard g.AddProp(Choice("result", Tr("Result"), cells.TextsOf([Tr("Smooth Motion"), Tr("No Motion")]), 0))
+        discard g.AddProp(Percent("smoothness", Tr("Smoothness"), 50.0).Range(0.0, 1000.0))
+        discard g.AddProp(Choice("method", Tr("Method"), cells.TextsOf([Tr("Position"), Tr("Position, Scale, Rotation"), Tr("Perspective")]), 1))
+        discard g.AddProp(Choice("framing", Tr("Framing"), cells.TextsOf([Tr("Stabilize Only"), Tr("Stabilize, Crop"), Tr("Stabilize, Crop, Auto-scale")]), 2))
+        discard g.AddProp(Percent("max-scale", Tr("Maximum Scale"), 150.0).Range(100.0, 1000.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         ApplyEffect(ctx, fx, t)
     }), NoEffectMargin())

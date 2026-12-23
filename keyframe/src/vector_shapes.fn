@@ -1,0 +1,228 @@
+package keyframe
+
+import draw
+import sinty.cells
+import sinty.numeric
+import sinty.samples
+import sinty.shapes
+import sinty.values
+import std.text as strings
+
+struct textDocumentPlacementData {
+    text String
+    x f64
+    y f64
+    size f64
+    family String
+    bold bool
+    italic bool
+    color samples.Doubles
+}
+
+struct TextDocumentPlacement implements cells.Handle<TextDocumentPlacement> {
+    cell cells.Cell<textDocumentPlacementData>
+
+    fn Clone(self) TextDocumentPlacement { TextDocumentPlacement { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextDocumentPlacement) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data textDocumentPlacementData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data textDocumentPlacementData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data textDocumentPlacementData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data textDocumentPlacementData) void capture(value) { data.x = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data textDocumentPlacementData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data textDocumentPlacementData) void capture(value) { data.y = value }) }
+
+    fn Size(self) f64 { cells.Read(self.cell, fn(data textDocumentPlacementData) f64 { data.size }) }
+
+    fn SetSize(self, value f64) void { self.cell.Edit(fn(&data textDocumentPlacementData) void capture(value) { data.size = value }) }
+
+    fn Family(self) String { cells.Read(self.cell, fn(data textDocumentPlacementData) String { strings.Copy(data.family) }) }
+
+    fn SetFamily(self, value String) void { self.cell.Edit(fn(&data textDocumentPlacementData) void capture(value) { data.family = strings.Copy(value) }) }
+
+    fn Bold(self) bool { cells.Read(self.cell, fn(data textDocumentPlacementData) bool { data.bold }) }
+
+    fn SetBold(self, value bool) void { self.cell.Edit(fn(&data textDocumentPlacementData) void capture(value) { data.bold = value }) }
+
+    fn Italic(self) bool { cells.Read(self.cell, fn(data textDocumentPlacementData) bool { data.italic }) }
+
+    fn SetItalic(self, value bool) void { self.cell.Edit(fn(&data textDocumentPlacementData) void capture(value) { data.italic = value }) }
+
+    fn Color(self) samples.Doubles { cells.Read(self.cell, fn(data textDocumentPlacementData) samples.Doubles { data.color.Clone() }) }
+
+    fn SetColor(self, value samples.Doubles) void { self.cell.Edit(fn(&data textDocumentPlacementData) void capture(value) { data.color = value.Clone() }) }
+}
+
+fn NoTextDocumentPlacement() TextDocumentPlacement { TextDocumentPlacement { cell = cells.NullCell<textDocumentPlacementData>() } }
+
+fn textDocumentPlacementFields() textDocumentPlacementData {
+
+    textDocumentPlacementData {
+        text = ""
+        x = 0.0
+        y = 0.0
+        size = 0.0
+        family = ""
+        bold = false
+        italic = false
+        color = samples.NoDoubles()
+    }
+}
+
+fn freshTextDocumentPlacement() TextDocumentPlacement {
+
+    TextDocumentPlacement { cell = cells.NewCell(textDocumentPlacementFields()) }
+}
+
+fn NewTextDocumentPlacement() TextDocumentPlacement {
+    const made = freshTextDocumentPlacement()
+    made
+}
+
+fn ColorOf(s String, fallbackAlpha f64) samples.Doubles {
+    var c = draw.ZeroRgba()
+    if !draw.ColorsParse(.Some(strings.Copy(s)), &c) return samples.NewDoubles(0)
+    return samples.DoublesOf([c.R, c.G, c.B, c.A * fallbackAlpha])
+}
+
+fn PathsOf(src draw.PathData) cells.List<BezPath> {
+    const pd = shapes.NewPathData()
+    for s in src.Segs().Items() {
+        const subject = s.Kind()
+        match subject {
+            Move: {
+                pd.MoveTo(s.X(), s.Y())
+            }
+            Line: {
+                pd.LineTo(s.X(), s.Y())
+            }
+            Curve: {
+                pd.CurveTo(s.X1(), s.Y1(), s.X2(), s.Y2(), s.X(), s.Y())
+            }
+            _: {
+                pd.Close()
+            }
+        }
+    }
+    return BezPathFromPathData(pd)
+}
+
+fn AddItem(container PropGroup, item draw.Item, textsValue cells.List<TextDocumentPlacement>) void {
+    const grp = item.AsGroup()
+    if !grp.IsNull() {
+        const g = ShapeGroup(item.Name() if item.Name() != "" else Tr("Group"))
+        g.base.SetKey(container.UniqueKey("group"))
+        for i in range(grp.Children().Size() - 1, 0 - 1, -1) {
+            AddItem(g.Group("contents"), grp.Children().At(i), textsValue)
+        }
+        discard container.AddGroup(g)
+        return
+    }
+    const shape = item.AsShape()
+    if shape.IsNull() return
+    const st = item.Style()
+    const g = ShapeGroup(item.Name() if item.Name() != "" else Tr("Shape"))
+    g.base.SetKey(container.UniqueKey("group"))
+    const contents = g.Group("contents")
+    for p in PathsOf(shape.PageOutline()).Items() {
+        const ps = PathShape(p)
+        ps.base.SetKey(contents.UniqueKey("path"))
+        discard contents.AddGroup(ps)
+    }
+    const stroke = ColorOf(st.Stroke(), 1.0)
+    if stroke.Size() == 4 && st.StrokeWidth() > 0.0 {
+        const sp = Stroke(stroke, st.StrokeWidth())
+        const dash = st.Dash().Pattern(st.StrokeWidth())
+        if dash.Size() >= 2 {
+            sp.Prop("dash").SetValue(samples.DoublesOf([dash.At(0)]))
+            sp.Prop("gap").SetValue(samples.DoublesOf([dash.At(1)]))
+        }
+        discard contents.AddGroup(sp)
+    }
+    if st.FillKind() == draw.FillKind.Solid {
+        const fill = ColorOf(st.Fill(), 1.0)
+        if fill.Size() == 4 {
+            discard contents.AddGroup(Fill(fill))
+        }
+    } else {
+        if st.FillKind() == draw.FillKind.Linear || st.FillKind() == draw.FillKind.Radial {
+            const a = ColorOf(st.Fill(), 1.0)
+            const b = ColorOf(st.Fill2(), 1.0)
+            if a.Size() == 4 && b.Size() == 4 {
+                const gf = GradientFill()
+                gf.Attrs().Set("gradient", "radial" if st.FillKind() == draw.FillKind.Radial else "linear")
+                gf.Prop("stops").SetValue(samples.DoublesOf([0.0, a.At(0), a.At(1), a.At(2), a.At(3), 1.0, b.At(0), b.At(1), b.At(2), b.At(3)]))
+                const bb = shape.Bounds()
+                const cx = bb.X + bb.W / 2.0
+                const cy = bb.Y + bb.H / 2.0
+                const ang = st.GradientAngle() * numeric.Pi() / 180.0
+                const r = numeric.Max(bb.W, bb.H) / 2.0
+                if cells.IsText(gf.Attrs().Get("gradient"), "radial") {
+                    gf.Prop("start").SetValue(samples.DoublesOf([cx, cy]))
+                    gf.Prop("end").SetValue(samples.DoublesOf([cx + r, cy]))
+                } else {
+                    gf.Prop("start").SetValue(samples.DoublesOf([cx - numeric.Cos(ang) * r, cy - numeric.Sin(ang) * r]))
+                    gf.Prop("end").SetValue(samples.DoublesOf([cx + numeric.Cos(ang) * r, cy + numeric.Sin(ang) * r]))
+                }
+                discard contents.AddGroup(gf)
+            }
+        }
+    }
+    g.Group("transform").Prop("opacity").SetValue(samples.DoublesOf([st.Opacity() * 100.0]))
+    discard container.AddGroup(g)
+    const text = item.DisplayText()
+    if cells.Strip(text) != "" {
+        const bb = shape.Bounds()
+        const t = NewTextDocumentPlacement()
+        t.SetText(strings.Copy(text))
+        t.SetX(bb.X + bb.W / 2.0)
+        t.SetY(bb.Y + bb.H / 2.0 + st.FontSize() * 0.35)
+        t.SetSize(st.FontSize())
+        t.SetFamily(st.FontFamily())
+        t.SetBold(st.Bold())
+        t.SetItalic(st.Italic())
+        t.SetColor(ColorOf(st.TextColor(), 1.0))
+        textsValue.Add(t.Clone())
+    }
+}
+
+fn LayersFromFile(comp Composition, path String) Result<cells.List<KeyframeLayer>, values.Fault> {
+    const got = draw.FormatsLoad(path) else fault { return .Err(fault) }
+    const doc = got.Clone()
+    const result = cells.Handles<KeyframeLayer>()
+    if doc.Pages().Size() == 0 return .Ok(result)
+    const page = doc.Pages().At(0)
+    const layer = ShapeLayer(comp, values.BaseName(path))
+    const ox = (f64.From(comp.Width()) - page.Width()) / 2.0
+    const oy = (f64.From(comp.Height()) - page.Height()) / 2.0
+    layer.Transform().Prop("position").SetValue(samples.DoublesOf([ox, oy, 0.0]))
+    const textsValue = cells.Handles<TextDocumentPlacement>()
+    for i in range(page.Items().Size() - 1, 0 - 1, -1) {
+        AddItem(layer.Contents(), page.Items().At(i), textsValue)
+    }
+    result.Add(layer.Clone())
+    for t in textsValue.Items() {
+        const tl = TextLayer(comp, t.Text())
+        const d = tl.TextGroup().Prop("source-text").Text()
+        d.SetSize(t.Size())
+        d.SetFont(t.Family())
+        d.SetWeight(700 if t.Bold() else 400)
+        d.SetItalic(t.Italic())
+        if t.Color().Size() == 4 {
+            d.SetFill(t.Color().Copy())
+        }
+        tl.Transform().Prop("position").SetValue(samples.DoublesOf([ox + t.X(), oy + t.Y(), 0.0]))
+        result.Insert(0, tl.Clone())
+    }
+    return .Ok(result)
+}

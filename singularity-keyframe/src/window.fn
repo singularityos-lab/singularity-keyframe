@@ -1,0 +1,2121 @@
+package main
+
+import gvariant
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import keyframe
+import sinty.numeric
+import sinty.platform
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import sinty.vector as vectors
+import sit
+import std.format
+import std.text as strings
+
+struct sourceFuncData {
+    run fn() bool
+}
+
+struct SourceFunc implements cells.Handle<SourceFunc> {
+    cell cells.Cell<sourceFuncData>
+
+    fn Clone(self) SourceFunc { SourceFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other SourceFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) bool { cells.Read(self.cell, fn(data sourceFuncData) bool { runSourceFunc(data.run) }) }
+}
+
+fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullCell<sourceFuncData>() } }
+
+fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = run }) } }
+
+fn runSourceFunc(call fn() bool) bool { call() }
+
+struct actData {
+    run fn() void
+}
+
+struct Act implements cells.Handle<Act> {
+    cell cells.Cell<actData>
+
+    fn Clone(self) Act { Act { cell = self.cell.Clone() } }
+
+    fn Same(self, other Act) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) void { self.cell.With(fn(data actData) void { runAct(data.run) }) }
+}
+
+fn NoAct() Act { Act { cell = cells.NullCell<actData>() } }
+
+fn NewAct($run fn() void) Act { Act { cell = cells.NewCell<actData>(actData { run = run }) } }
+
+fn runAct(call fn() void) void { call() }
+
+struct keyframeWindowData {
+    app KeyframeApp
+    doc KeyframeDocument
+    contentStack Option<sit.Stack>
+    workspaceHost Option<sit.Box>
+    viewer Viewer
+    timeline Timeline
+    graph GraphEditor
+    inspector Inspector
+    projectPanel ProjectPanel
+    lowerStack Option<sit.Stack>
+    lowerSwitch sinty.Switcher
+    graphTools Option<sit.Box>
+    status Option<sit.Label>
+    timeLabel Option<sit.Label>
+    resolution Option<sinty.ChoiceButton>
+    roiToggle Option<sit.ToggleButton>
+    toolButtons cells.Map<ViewerTool, sit.ToggleButton>
+    docBubbles cells.List<sit.WidgetRef>
+    playBubble Option<sit.Button>
+    undoBubble Option<sit.Button>
+    redoBubble Option<sit.Button>
+    closeConfirmed bool
+    autosaveSource u32
+}
+
+struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
+    native Option<sinty.AppWindow>
+    cell cells.Cell<keyframeWindowData>
+
+    fn Clone(self) KeyframeWindow { KeyframeWindow { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other KeyframeWindow) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.AppWindow { values.Must(self.native) }
+
+    fn App(self) KeyframeApp { cells.Read(self.cell, fn(data keyframeWindowData) KeyframeApp { data.app.Clone() }) }
+
+    fn SetApp(self, value KeyframeApp) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.app = value.Clone() }) }
+
+    fn Doc(self) KeyframeDocument { cells.Read(self.cell, fn(data keyframeWindowData) KeyframeDocument { data.doc.Clone() }) }
+
+    fn SetDoc(self, value KeyframeDocument) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn ContentStack(self) sit.Stack { cells.Read(self.cell, fn(data keyframeWindowData) sit.Stack { values.Must(data.contentStack) }) }
+
+    fn SetContentStack(self, value sit.Stack) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.contentStack = .Some(value) }) }
+
+    fn WorkspaceHost(self) sit.Box { cells.Read(self.cell, fn(data keyframeWindowData) sit.Box { values.Must(data.workspaceHost) }) }
+
+    fn SetWorkspaceHost(self, value sit.Box) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.workspaceHost = .Some(value) }) }
+
+    fn Viewer(self) Viewer { cells.Read(self.cell, fn(data keyframeWindowData) Viewer { data.viewer.Clone() }) }
+
+    fn SetViewer(self, value Viewer) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.viewer = value.Clone() }) }
+
+    fn Timeline(self) Timeline { cells.Read(self.cell, fn(data keyframeWindowData) Timeline { data.timeline.Clone() }) }
+
+    fn SetTimeline(self, value Timeline) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.timeline = value.Clone() }) }
+
+    fn Graph(self) GraphEditor { cells.Read(self.cell, fn(data keyframeWindowData) GraphEditor { data.graph.Clone() }) }
+
+    fn SetGraph(self, value GraphEditor) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.graph = value.Clone() }) }
+
+    fn Inspector(self) Inspector { cells.Read(self.cell, fn(data keyframeWindowData) Inspector { data.inspector.Clone() }) }
+
+    fn SetInspector(self, value Inspector) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.inspector = value.Clone() }) }
+
+    fn ProjectPanel(self) ProjectPanel { cells.Read(self.cell, fn(data keyframeWindowData) ProjectPanel { data.projectPanel.Clone() }) }
+
+    fn SetProjectPanel(self, value ProjectPanel) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.projectPanel = value.Clone() }) }
+
+    fn LowerStack(self) sit.Stack { cells.Read(self.cell, fn(data keyframeWindowData) sit.Stack { values.Must(data.lowerStack) }) }
+
+    fn SetLowerStack(self, value sit.Stack) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.lowerStack = .Some(value) }) }
+
+    fn LowerSwitch(self) sinty.Switcher { cells.Read(self.cell, fn(data keyframeWindowData) sinty.Switcher { data.lowerSwitch.Clone() }) }
+
+    fn SetLowerSwitch(self, value sinty.Switcher) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.lowerSwitch = value.Clone() }) }
+
+    fn GraphTools(self) sit.Box { cells.Read(self.cell, fn(data keyframeWindowData) sit.Box { values.Must(data.graphTools) }) }
+
+    fn SetGraphTools(self, value sit.Box) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.graphTools = .Some(value) }) }
+
+    fn Status(self) sit.Label { cells.Read(self.cell, fn(data keyframeWindowData) sit.Label { values.Must(data.status) }) }
+
+    fn SetStatus(self, value sit.Label) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.status = .Some(value) }) }
+
+    fn TimeLabel(self) sit.Label { cells.Read(self.cell, fn(data keyframeWindowData) sit.Label { values.Must(data.timeLabel) }) }
+
+    fn SetTimeLabel(self, value sit.Label) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.timeLabel = .Some(value) }) }
+
+    fn Resolution(self) sinty.ChoiceButton { cells.Read(self.cell, fn(data keyframeWindowData) sinty.ChoiceButton { values.Must(data.resolution) }) }
+
+    fn SetResolution(self, value sinty.ChoiceButton) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.resolution = .Some(value) }) }
+
+    fn RoiToggle(self) sit.ToggleButton { cells.Read(self.cell, fn(data keyframeWindowData) sit.ToggleButton { values.Must(data.roiToggle) }) }
+
+    fn SetRoiToggle(self, value sit.ToggleButton) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.roiToggle = .Some(value) }) }
+
+    fn ToolButtons(self) cells.Map<ViewerTool, sit.ToggleButton> { cells.Read(self.cell, fn(data keyframeWindowData) cells.Map<ViewerTool, sit.ToggleButton> { data.toolButtons.Clone() }) }
+
+    fn SetToolButtons(self, value cells.Map<ViewerTool, sit.ToggleButton>) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.toolButtons = value.Clone() }) }
+
+    fn DocBubbles(self) cells.List<sit.WidgetRef> { cells.Read(self.cell, fn(data keyframeWindowData) cells.List<sit.WidgetRef> { data.docBubbles.Clone() }) }
+
+    fn SetDocBubbles(self, value cells.List<sit.WidgetRef>) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.docBubbles = value.Clone() }) }
+
+    fn PlayBubble(self) sit.Button { cells.Read(self.cell, fn(data keyframeWindowData) sit.Button { values.Must(data.playBubble) }) }
+
+    fn SetPlayBubble(self, value sit.Button) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.playBubble = .Some(value) }) }
+
+    fn UndoBubble(self) sit.Button { cells.Read(self.cell, fn(data keyframeWindowData) sit.Button { values.Must(data.undoBubble) }) }
+
+    fn SetUndoBubble(self, value sit.Button) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.undoBubble = .Some(value) }) }
+
+    fn RedoBubble(self) sit.Button { cells.Read(self.cell, fn(data keyframeWindowData) sit.Button { values.Must(data.redoBubble) }) }
+
+    fn SetRedoBubble(self, value sit.Button) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.redoBubble = .Some(value) }) }
+
+    fn CloseConfirmed(self) bool { cells.Read(self.cell, fn(data keyframeWindowData) bool { data.closeConfirmed }) }
+
+    fn SetCloseConfirmed(self, value bool) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.closeConfirmed = value }) }
+
+    fn AutosaveSource(self) u32 { cells.Read(self.cell, fn(data keyframeWindowData) u32 { data.autosaveSource }) }
+
+    fn SetAutosaveSource(self, value u32) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.autosaveSource = value }) }
+
+    fn BuildWelcome(self) sit.WidgetRef {
+        const welcome = sinty.NewWelcomePage("", "", "")
+        welcome.SetAppIconName("dev.sinty.keyframe")
+        welcome.SetTitle(Tr("Keyframe"))
+        welcome.SetSubtitle(Tr("Animate titles, graphics and effects, and composite video"))
+        const owner = self.Clone()
+        welcome.AddAction("document-new", Tr("New Project"), Tr("Start with an empty composition"), fn() void capture($owner) { discard owner.NewProject() })
+        const owner2 = self.Clone()
+        welcome.AddAction("folder-open", Tr("Open"), Tr("Open a Keyframe project or a Lottie animation"), fn() void capture($owner2) { discard owner2.ChooseOpen() })
+        return welcome.AsWidget()
+    }
+
+    fn BuildBubbles(self) void {
+        const owner2 = self.Clone()
+        self.Track(self.base().AddBubbleIcon("go-previous-symbolic", Tr("Close Project (Ctrl+W)"), fn() void capture($owner2) {
+            const owner = owner2.Clone()
+            fibers.Start(fn() void capture($owner) {
+                owner.CloseProject()
+            })
+        }).AsWidget())
+        const owner3 = self.Clone()
+        self.Track(self.base().AddBubbleIcon("sidebar-show-symbolic", Tr("Project (F9)"), fn() void capture($owner3) {
+            owner3.base().SetSidebarVisible(!owner3.base().SidebarVisible())
+        }).AsWidget())
+        const owner5 = self.Clone()
+        self.Track(self.base().AddBubbleIcon("document-save-symbolic", Tr("Save (Ctrl+S)"), fn() void capture($owner5) {
+            const owner4 = owner5.Clone()
+            fibers.Start(fn() void capture($owner4) {
+                discard owner4.Save(false)
+            })
+        }).AsWidget())
+        const owner6 = self.Clone()
+        self.SetUndoBubble(self.base().AddBubbleIcon("edit-undo-symbolic", Tr("Undo (Ctrl+Z)"), fn() void capture($owner6) {
+            owner6.Doc().Undo()
+        }))
+        self.Track(self.UndoBubble().AsWidget())
+        const owner7 = self.Clone()
+        self.SetRedoBubble(self.base().AddBubbleIcon("edit-redo-symbolic", Tr("Redo (Ctrl+Shift+Z)"), fn() void capture($owner7) {
+            owner7.Doc().Redo()
+        }))
+        self.Track(self.RedoBubble().AsWidget())
+        const owner8 = self.Clone()
+        self.SetPlayBubble(self.base().AddBubbleIcon("media-playback-start-symbolic", Tr("Preview (Space)"), fn() void capture($owner8) {
+            owner8.Doc().TogglePlay()
+        }))
+        self.Track(self.PlayBubble().AsWidget())
+        const owner9 = self.Clone()
+        self.Track(self.base().AddBubbleIcon("keyframe-render-symbolic", Tr("Render Queue (Ctrl+Alt+M)"), fn() void capture($owner9) {
+            values.Must(owner9.base().Window.AsApplicationWindow()).ActivateAction("render-queue", .None)
+        }).AsWidget())
+    }
+
+    fn Track(self, w sit.WidgetRef) void {
+        self.DocBubbles().Add(w)
+    }
+
+    fn ShowWelcome(self) void {
+        self.ContentStack().SetVisibleChildName("welcome")
+        for w in self.DocBubbles().Items() {
+            w.SetVisible(false)
+        }
+        self.base().SetSidebarVisible(false)
+        self.base().SetTitle(Tr("Keyframe"))
+    }
+
+    fn NewProject(self) void {
+        const p = keyframe.NewProject()
+        const w = self.App().SettingsInt("default-width", 1920)
+        const h = self.App().SettingsInt("default-height", 1080)
+        const fps = self.App().SettingsDouble("default-fps", 30.0)
+        const comp = keyframe.NewComposition(Tr("Composition 1"), w, h, fps, f64.From(self.App().SettingsInt("default-duration", 10)))
+        p.AddItem(comp.base)
+        p.SetBitDepth(self.App().SettingsInt("bit-depth", 32))
+        p.SetModified(false)
+        self.LoadIntoWorkspace(p)
+    }
+
+    fn LoadIntoWorkspace(self, p keyframe.Project) void {
+        if self.ContentStack().GetVisibleChildName() == "workspace" {
+            self.Doc().ReplaceProject(p)
+        } else {
+            self.Doc().Close()
+            self.SetDoc(NewKeyframeDocument(p))
+            self.BuildWorkspace()
+            self.Doc().OpenComp(p.Compositions().At(0) if p.Compositions().Size() > 0 else keyframe.NoComposition())
+        }
+        self.ContentStack().SetVisibleChildName("workspace")
+        for w in self.DocBubbles().Items() {
+            w.SetVisible(true)
+        }
+        self.base().SetSidebarVisible(true)
+        self.UpdateTitle()
+        self.UpdateHistory()
+        self.Doc().Service().Renderer().Cache().SetBudgetMb(self.App().SettingsInt("preview-cache-mb", 1024))
+    }
+
+    fn BuildWorkspace(self) void {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.WorkspaceHost().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.WorkspaceHost().Remove(values.Must(c))
+        }
+        self.SetViewer(NewViewer(self.Doc()))
+        self.SetTimeline(NewTimeline(self.Doc()))
+        self.SetGraph(NewGraphEditor(self.Doc()))
+        self.SetInspector(NewInspector(self.Doc()))
+        self.Inspector().SetHost(.Some(self.base().Window))
+        self.Inspector().AddPage("library", Tr("Library"), NewLibraryPanel(self).base().AsWidget())
+        self.SetProjectPanel(NewProjectPanel(self.Doc()))
+        self.base().SetSidebar(self.ProjectPanel().base().Root)
+        const owner = self.Clone()
+        discard self.ProjectPanel().OnItemActivated(fn(value1 keyframe.KeyframeItem) void capture($owner) { discard owner.ActivateItem(value1) })
+        const owner2 = self.Clone()
+        discard self.ProjectPanel().OnRequestImport(fn() void capture($owner2) {
+            values.Must(owner2.base().Window.AsApplicationWindow()).ActivateAction("import", .None)
+        })
+        const owner3 = self.Clone()
+        discard self.ProjectPanel().OnRequestNewComp(fn() void capture($owner3) {
+            values.Must(owner3.base().Window.AsApplicationWindow()).ActivateAction("new-comp", .None)
+        })
+        const owner4 = self.Clone()
+        discard self.ProjectPanel().OnRequestItemMenu(fn(value1 keyframe.KeyframeItem, value2 sit.WidgetRef, value3 f64, value4 f64) void capture($owner4) { discard owner4.ItemMenu(value1, value2, value3, value4) })
+        const owner5 = self.Clone()
+        discard self.Inspector().OnRequestExpression(fn(p keyframe.Property) void capture($owner5) {
+            Expression(owner5, p)
+        })
+        const owner6 = self.Clone()
+        discard self.Inspector().OnRequestAddEffect(fn(value1 keyframe.KeyframeLayer, value2 sit.WidgetRef) void capture($owner6) { discard owner6.AddEffectMenu(value1, value2) })
+        const owner7 = self.Clone()
+        discard self.Inspector().OnRequestTracker(fn(k String) void capture($owner7) {
+            Run(owner7, k)
+        })
+        const owner8 = self.Clone()
+        discard self.Timeline().OnRequestExpression(fn(p keyframe.Property) void capture($owner8) {
+            Expression(owner8, p)
+        })
+        const owner9 = self.Clone()
+        discard self.Timeline().OnRequestLayerMenu(fn(value1 keyframe.KeyframeLayer, value2 f64, value3 f64) void capture($owner9) { discard owner9.LayerMenu(value1, value2, value3) })
+        const owner10 = self.Clone()
+        discard self.Timeline().OnRequestKeyMenu(fn(value1 f64, value2 f64) void capture($owner10) { discard owner10.KeyMenu(value1, value2) })
+        const owner11 = self.Clone()
+        discard self.Timeline().OnRequestValueEdit(fn(p keyframe.Property, x f64, y f64) void capture($owner11) {
+            ValuePopover(owner11, owner11.Timeline().base().AsWidget(), p, x, y)
+        })
+        const owner12 = self.Clone()
+        discard self.Timeline().OnRequestParentMenu(fn(value1 keyframe.KeyframeLayer, value2 f64, value3 f64) void capture($owner12) { discard owner12.ParentMenu(value1, value2, value3) })
+        const owner13 = self.Clone()
+        discard self.Timeline().OnRequestBlendMenu(fn(value1 keyframe.KeyframeLayer, value2 f64, value3 f64) void capture($owner13) { discard owner13.BlendMenu(value1, value2, value3) })
+        const owner14 = self.Clone()
+        discard self.Timeline().OnRequestMaskMenu(fn(value1 keyframe.PropGroup, value2 f64, value3 f64) void capture($owner14) { discard owner14.MaskMenu(value1, value2, value3) })
+        const owner15 = self.Clone()
+        discard self.Timeline().OnRequestRename(fn(l keyframe.KeyframeLayer) void capture($owner15) {
+            RenameLayer(owner15, l)
+        })
+        const owner16 = self.Clone()
+        discard self.Timeline().OnRequestKeyDialog(fn(p keyframe.Property, k keyframe.Keyframe) void capture($owner16) {
+            KeyframeVelocity(owner16, p, k)
+        })
+        const owner17 = self.Clone()
+        discard self.Viewer().OnRequestText(fn(value1 f64, value2 f64) void capture($owner17) { discard owner17.NewTextAt(value1, value2) })
+        const owner18 = self.Clone()
+        discard self.Viewer().OnRequestTrackPoint(fn(x f64, y f64) void capture($owner18) {
+            PlacePoint(owner18, x, y)
+        })
+        const owner19 = self.Clone()
+        discard self.Viewer().OnRequestPuppetPin(fn(x f64, y f64) void capture($owner19) {
+            AddPuppetPin(owner19, x, y)
+        })
+        const owner20 = self.Clone()
+        discard self.Viewer().OnToolFinished(fn() void capture($owner20) {
+            owner20.SetTool(ViewerTool.Select)
+        })
+        const upper = sit.NewPaned(sit.Orientation.Horizontal)
+        upper.SetVexpand(true)
+        const viewCol = sit.NewBox(sit.Orientation.Vertical, 0)
+        const overlay = sit.NewOverlay()
+        overlay.SetChild(self.Viewer().base())
+        overlay.AddOverlay(self.BuildTools())
+        overlay.SetVexpand(true)
+        viewCol.Append(overlay)
+        viewCol.Append(self.BuildViewBar())
+        upper.SetStartChild(viewCol)
+        upper.SetResizeStartChild(true)
+        upper.SetShrinkStartChild(false)
+        const inspFrame = sit.NewBox(sit.Orientation.Vertical, 0)
+        inspFrame.AddCssClass("window-sidebar")
+        inspFrame.AddCssClass("sx-inspector")
+        inspFrame.Append(self.Inspector().base())
+        sinty.ApplyBubbleInset(self.Inspector().base(), 56, 0)
+        upper.SetEndChild(NewFixedWidth(inspFrame.AsWidget(), 420).base)
+        upper.SetResizeEndChild(false)
+        upper.SetShrinkEndChild(false)
+        const lower = sit.NewBox(sit.Orientation.Vertical, 0)
+        lower.Append(self.BuildLowerBar())
+        self.SetLowerStack(sit.NewStack())
+        const timelineOverlay = sit.NewOverlay()
+        timelineOverlay.SetChild(self.Timeline().base())
+        const timelineEmpty = sinty.NewWelcomePage("", "", "")
+        timelineEmpty.SetSection(true)
+        timelineEmpty.SetCompact(true)
+        timelineEmpty.SetEmbedded(true)
+        timelineEmpty.SetTitle(Tr("No Layers"))
+        timelineEmpty.SetSubtitle(Tr("Draw with the tools on the viewer, or start with a title or your footage."))
+        const owner21 = self.Clone()
+        timelineEmpty.AddAction("font-x-generic", Tr("New Text Layer"), Tr("Type a title in the middle of the composition"), fn() void capture($owner21) {
+            values.Must(owner21.base().Window.AsApplicationWindow()).ActivateAction("new-text", .None)
+        })
+        const owner22 = self.Clone()
+        timelineEmpty.AddAction("video-x-generic", Tr("Import Footage"), Tr("Video, audio, pictures and SVG files"), fn() void capture($owner22) {
+            values.Must(owner22.base().Window.AsApplicationWindow()).ActivateAction("import", .None)
+        })
+        timelineEmpty.Root.SetSizeRequest(440, timelineEmpty.Root.GetSizeRequest()[1])
+        timelineEmpty.Root.SetHalign(sit.Align.Center)
+        timelineEmpty.Root.SetValign(sit.Align.Center)
+        timelineEmpty.Root.SetVexpand(false)
+        timelineEmpty.Root.SetMarginTop(12)
+        timelineEmpty.Root.SetMarginBottom(12)
+        const timelineEmptyScroll = sit.NewScrolledWindow()
+        const policy = timelineEmptyScroll.GetPolicy()
+        timelineEmptyScroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+        timelineEmptyScroll.SetMarginTop(TimelineHeader())
+        timelineEmptyScroll.SetChild(timelineEmpty.Root)
+        timelineOverlay.AddOverlay(timelineEmptyScroll)
+        timelineEmptyScroll.SetVisible(!self.Doc().Comp().IsNull() && self.Doc().Comp().Layers().Size() == 0)
+        const owner23 = self.Clone()
+        discard self.Doc().OnStructureChanged(fn() void capture(timelineEmptyScroll, $owner23) {
+            timelineEmptyScroll.SetVisible(!owner23.Doc().Comp().IsNull() && owner23.Doc().Comp().Layers().Size() == 0)
+        })
+        const owner24 = self.Clone()
+        discard self.Doc().OnCompSwitched(fn() void capture(timelineEmptyScroll, $owner24) {
+            timelineEmptyScroll.SetVisible(!owner24.Doc().Comp().IsNull() && owner24.Doc().Comp().Layers().Size() == 0)
+        })
+        const owner25 = self.Clone()
+        discard self.Doc().OnHistoryChanged(fn() void capture(timelineEmptyScroll, $owner25) {
+            timelineEmptyScroll.SetVisible(!owner25.Doc().Comp().IsNull() && owner25.Doc().Comp().Layers().Size() == 0)
+        })
+        discard self.LowerStack().AddNamed(timelineOverlay, "timeline")
+        const graphOverlay = sit.NewOverlay()
+        graphOverlay.SetChild(self.Graph().base())
+        const graphEmpty = sinty.NewStatusPage("", "", "")
+        graphEmpty.SetIconName("dev.sinty.keyframe")
+        graphEmpty.SetTitle(Tr("No Curve Selected"))
+        graphEmpty.SetDescription(Tr("Select an animated property in the timeline to edit its curve."))
+        graphEmpty.SetCompact(true)
+        graphEmpty.Root.SetValign(sit.Align.Center)
+        graphEmpty.Root.SetCanTarget(false)
+        graphOverlay.AddOverlay(graphEmpty.Root)
+        graphEmpty.Root.SetVisible(!self.Graph().HasCurve())
+        const owner26 = self.Clone()
+        discard self.Doc().OnSelectionChanged(fn() void capture(graphEmpty, $owner26) {
+            graphEmpty.Root.SetVisible(!owner26.Graph().HasCurve())
+        })
+        const owner27 = self.Clone()
+        discard self.Doc().OnStructureChanged(fn() void capture(graphEmpty, $owner27) {
+            graphEmpty.Root.SetVisible(!owner27.Graph().HasCurve())
+        })
+        discard self.LowerStack().AddNamed(graphOverlay, "graph")
+        self.LowerStack().SetVexpand(true)
+        self.LowerSwitch().SetStack(self.LowerStack())
+        lower.Append(self.LowerStack())
+        const vpaned = sit.NewPaned(sit.Orientation.Vertical)
+        vpaned.SetStartChild(upper)
+        vpaned.SetEndChild(lower)
+        vpaned.SetResizeEndChild(true)
+        vpaned.SetShrinkEndChild(false)
+        vpaned.SetPosition(500)
+        self.WorkspaceHost().Append(vpaned)
+        const owner28 = self.Clone()
+        discard self.Doc().OnHistoryChanged(fn() void capture($owner28) { discard owner28.UpdateHistory() })
+        const owner29 = self.Clone()
+        discard self.Doc().OnPlaybackChanged(fn() void capture($owner29) {
+            owner29.PlayBubble().SetIconName("media-playback-pause-symbolic" if owner29.Doc().Playing() else "media-playback-start-symbolic")
+        })
+        const owner30 = self.Clone()
+        discard self.Doc().OnTimeChanged(fn() void capture($owner30) { discard owner30.UpdateStatus() })
+        const owner31 = self.Clone()
+        discard self.Doc().OnSelectionChanged(fn() void capture($owner31) { discard owner31.UpdateStatus() })
+        const owner32 = self.Clone()
+        discard self.Doc().OnContentChanged(fn() void capture($owner32) { discard owner32.UpdateTitle() })
+        const owner33 = self.Clone()
+        discard self.Doc().OnCompSwitched(fn() void capture($owner33) {
+            owner33.UpdateTitle()
+            owner33.Timeline().Rebuild()
+        })
+    }
+
+    fn BuildTools(self) sit.WidgetRef {
+        const tools = sinty.NewToolPalette()
+        tools.Box.SetMarginStart(10)
+        tools.Box.SetMarginBottom(6)
+        tools.Box.SetMarginTop(tools.Box.GetMarginBottom())
+        self.AddTool(tools, ViewerTool.Select, "keyframe-select-symbolic", Tr("Selection (V)"))
+        self.AddTool(tools, ViewerTool.Hand, "keyframe-hand-symbolic", Tr("Hand (H)"))
+        tools.AddSeparator()
+        self.AddTool(tools, ViewerTool.Rect, "keyframe-rect-symbolic", Tr("Rectangle (Q)"))
+        self.AddTool(tools, ViewerTool.Ellipse, "keyframe-ellipse-symbolic", Tr("Ellipse"))
+        self.AddTool(tools, ViewerTool.Star, "keyframe-star-symbolic", Tr("Polystar"))
+        self.AddTool(tools, ViewerTool.Pen, "keyframe-pen-symbolic", Tr("Pen (G)"))
+        self.AddTool(tools, ViewerTool.Text, "keyframe-text-symbolic", Tr("Text (Ctrl+T)"))
+        tools.AddSeparator()
+        self.AddTool(tools, ViewerTool.Puppet, "keyframe-puppet-symbolic", Tr("Puppet Pin (Ctrl+P)"))
+        self.AddTool(tools, ViewerTool.Track, "keyframe-track-symbolic", Tr("Track Point"))
+        self.AddTool(tools, ViewerTool.Roi, "keyframe-roi-symbolic", Tr("Region of Interest"))
+        values.ValueOr<sit.ToggleButton>(self.ToolButtons().Get(ViewerTool.Select), unported("", "no empty value for Sit.ToggleButton")).SetActive(true)
+        return tools.AsWidget()
+    }
+
+    fn AddTool(self, tools sinty.ToolPalette, tool ViewerTool, icon String, tip String) void {
+        const b = tools.AddTool(icon, tip)
+        const owner = self.Clone()
+        discard b.OnToggled(fn() void capture(b, $owner, tool) {
+            if b.GetActive() && owner.Viewer().Tool() != tool {
+                owner.SetTool(tool)
+            } else {
+                if !b.GetActive() && owner.Viewer().Tool() == tool {
+                    b.SetActive(true)
+                }
+            }
+        })
+        self.ToolButtons().Set(tool, b)
+    }
+
+    fn SetTool(self, t ViewerTool) void {
+        if self.Viewer().Tool() == ViewerTool.Pen && t != ViewerTool.Pen {
+            self.Viewer().FinishPen(false)
+        }
+        self.Viewer().SetTool(t)
+        const table = self.ToolButtons()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            entry.SetActive(key == t)
+        }
+    }
+
+    fn BuildViewBar(self) sit.WidgetRef {
+        const bar = sinty.NewControlStrip(4, 4)
+        self.SetResolution(sinty.NewChoiceButtonFromStrings(values.PlainTexts(cells.TextsOf([Tr("Auto"), Tr("Full"), Tr("Half"), Tr("Third"), Tr("Quarter")]))))
+        self.Resolution().Button.SetTooltipText(Tr("Preview Resolution"))
+        const pref = self.App().SettingsResolution()
+        self.Resolution().SetSelected(values.UintOfI32(pref))
+        self.Doc().SetPreviewDownsample(pref)
+        const owner = self.Clone()
+        discard self.Resolution().Button.OnNotify("selected", fn() void capture($owner) {
+            owner.Doc().SetPreviewDownsample(values.IntOfU32(owner.Resolution().Selected()))
+            owner.Viewer().Refresh()
+            owner.Timeline().base().QueueDraw()
+        })
+        bar.Box.Append(self.Resolution().AsWidget())
+        self.SetRoiToggle(bar.AddIconToggle("keyframe-roi-symbolic", Tr("Render Only the Region of Interest"), .None))
+        const owner2 = self.Clone()
+        discard self.RoiToggle().OnToggled(fn() void capture($owner2) {
+            owner2.Doc().SetRoiEnabled(owner2.RoiToggle().GetActive())
+            if owner2.RoiToggle().GetActive() && owner2.Doc().RoiW() <= 0.0 {
+                owner2.SetTool(ViewerTool.Roi)
+            }
+            owner2.Viewer().Refresh()
+        })
+        const checker = unported("306", "AddTextToggle wants label String, tooltip String")
+        checker.SetActive(true)
+        const owner3 = self.Clone()
+        discard checker.OnToggled(fn() void capture($owner3, checker) {
+            owner3.Viewer().SetChecker(checker.GetActive())
+            owner3.Viewer().base().QueueDraw()
+        })
+        const safe = unported("312", "AddTextToggle wants label String, tooltip String")
+        const owner4 = self.Clone()
+        discard safe.OnToggled(fn() void capture($owner4, safe) {
+            owner4.Viewer().SetShowSafe(safe.GetActive())
+            owner4.Viewer().SetShowGrid(safe.GetActive())
+            owner4.Viewer().base().QueueDraw()
+        })
+        const fit = unported("318", "AddTextButton wants label String, tooltip String")
+        const owner5 = self.Clone()
+        discard fit.OnClicked(fn() void capture($owner5) {
+            owner5.Viewer().Fit()
+            owner5.Viewer().Refresh()
+        })
+        const z100 = unported("323", "AddTextButton wants label String, tooltip String")
+        const owner6 = self.Clone()
+        discard z100.OnClicked(fn() void capture($owner6) {
+            owner6.Viewer().ApplyZoom(1.0, -1.0, -1.0)
+        })
+        self.SetStatus(sit.NewLabel(""))
+        self.Status().AddCssClass("dim-label")
+        self.Status().SetHexpand(true)
+        self.Status().SetXalign(1)
+        self.Status().SetEllipsize(sit.EllipsizeMode.Start)
+        unported("330", "MigrationMarkLive wants first MigrationPicture, second MigrationPicture, width i32, live vectors.Vec<bool>")
+        bar.Box.Append(self.Status())
+        return bar.AsWidget()
+    }
+
+    fn BuildLowerBar(self) sit.WidgetRef {
+        const bar = sinty.NewControlStrip(6, 4)
+        self.SetLowerSwitch(sinty.NewBubbleSwitcher())
+        self.LowerSwitch().AddOption("timeline", Tr("Timeline"))
+        self.LowerSwitch().AddOption("graph", Tr("Graph Editor"))
+        const owner = self.Clone()
+        discard self.LowerSwitch().OnSelected(fn(n String) void capture($owner) {
+            owner.GraphTools().SetVisible(n == "graph")
+            if n == "graph" {
+                owner.Graph().Fit()
+            }
+        })
+        bar.Box.Append(self.LowerSwitch().Root)
+        const nav = sit.NewBox(sit.Orientation.Horizontal, 0)
+        nav.AddCssClass("linked")
+        for spec in cells.TextsOf(["media-skip-backward-symbolic|go-start|" + Tr("First Frame (Home)"), "media-seek-backward-symbolic|prev-frame|" + Tr("Previous Frame (Page Up)"), "media-seek-forward-symbolic|next-frame|" + Tr("Next Frame (Page Down)"), "media-skip-forward-symbolic|go-end|" + Tr("Last Frame (End)")]).Items() {
+            const parts = cells.Split(spec, "|", 0)
+            const b = sit.NewButtonFromIconName(parts.At(0))
+            b.SetTooltipText(parts.At(2))
+            b.SetActionName("win." + parts.At(1))
+            b.AddCssClass("flat")
+            nav.Append(b)
+        }
+        bar.Box.Append(nav)
+        self.SetTimeLabel(bar.AddNumericLabel())
+        const onlyAnim = bar.AddTextToggle(Tr("Animated Only"), Tr("Show only properties with keyframes or expressions (U)"))
+        const owner2 = self.Clone()
+        discard onlyAnim.OnToggled(fn() void capture($owner2, onlyAnim) {
+            owner2.Timeline().SetOnlyAnimated(onlyAnim.GetActive())
+            owner2.Timeline().Rebuild()
+        })
+        self.SetGraphTools(sit.NewBox(sit.Orientation.Horizontal, 6))
+        self.GraphTools().SetVisible(false)
+        const speed = sit.NewToggleButtonWithLabel(Tr("Speed"))
+        speed.AddCssClass("flat")
+        speed.SetTooltipText(Tr("Show the speed graph instead of the value graph"))
+        const owner3 = self.Clone()
+        discard speed.OnToggled(fn() void capture($owner3, speed) {
+            owner3.Graph().SetSpeedMode(speed.GetActive())
+            owner3.Graph().Fit()
+        })
+        self.GraphTools().Append(speed)
+        const gfit = sit.NewButtonFromIconName("zoom-fit-best-symbolic")
+        gfit.AddCssClass("flat")
+        gfit.SetTooltipText(Tr("Fit Curve"))
+        const owner4 = self.Clone()
+        discard gfit.OnClicked(fn() void capture($owner4) {
+            owner4.Graph().Fit()
+        })
+        self.GraphTools().Append(gfit)
+        const interp = sit.NewButtonWithLabel(Tr("Interpolation"))
+        interp.AddCssClass("flat")
+        interp.SetTooltipText(Tr("Change the interpolation of the selected keyframes"))
+        const owner5 = self.Clone()
+        discard interp.OnClicked(fn() void capture($owner5, interp) {
+            owner5.InterpolationMenu(interp.AsWidget())
+        })
+        self.GraphTools().Append(interp)
+        bar.Box.Append(self.GraphTools())
+        bar.AddSpacer()
+        const zout = bar.AddIconButton("zoom-out-symbolic", Tr("Zoom Out Time"), .None)
+        const owner6 = self.Clone()
+        discard zout.OnClicked(fn() void capture($owner6) {
+            owner6.Timeline().SetPxPerSec(numeric.Max(5.0, owner6.Timeline().PxPerSec() / 1.4))
+            owner6.Timeline().base().QueueDraw()
+        })
+        const zin = bar.AddIconButton("zoom-in-symbolic", Tr("Zoom In Time"), .None)
+        const owner7 = self.Clone()
+        discard zin.OnClicked(fn() void capture($owner7) {
+            owner7.Timeline().SetPxPerSec(numeric.Min(4000.0, owner7.Timeline().PxPerSec() * 1.4))
+            owner7.Timeline().base().QueueDraw()
+        })
+        return bar.AsWidget()
+    }
+
+    fn InterpolationMenu(self, anchor sit.WidgetRef) void {
+        const menu = sinty.NewContextMenu(anchor)
+        for spec in cells.TextsOf(["easy-ease|" + Tr("Easy Ease"), "easy-ease-in|" + Tr("Easy Ease In"), "easy-ease-out|" + Tr("Easy Ease Out"), "key-linear|" + Tr("Linear"), "key-auto|" + Tr("Auto Bezier"), "key-hold|" + Tr("Hold")]).Items() {
+            const parts = cells.Split(spec, "|", 0)
+            const name = parts.At(0)
+            const owner = self.Clone()
+            const name2 = strings.Copy(name)
+            menu.AddItem(parts.At(1), "", fn() void capture($owner, $name2) {
+                values.Must(owner.base().Window.AsApplicationWindow()).ActivateAction(name2, .None)
+            })
+        }
+        const presets = menu.AddSubmenu(Tr("Presets"), "")
+        for c in unported("407", "function Singularity.Motion.Curve.all").Items() {
+            const id = sinty.CurveCssName(c)
+            const owner = self.Clone()
+            const id2 = strings.Copy(id)
+            presets.AddItem(EasingPresetsLabel(id), "", fn() void capture($owner, $id2) {
+                values.Must(owner.base().Window.AsApplicationWindow()).ActivateAction("ease-preset", appcore.PlainVariant(appcore.VariantString(id2)))
+            })
+        }
+        for n in ExtraNames().Items() {
+            const id = strings.Copy(n)
+            const owner = self.Clone()
+            const id2 = strings.Copy(id)
+            presets.AddItem(EasingPresetsLabel(id), "", fn() void capture($owner, $id2) {
+                values.Must(owner.base().Window.AsApplicationWindow()).ActivateAction("ease-preset", appcore.PlainVariant(appcore.VariantString(id2)))
+            })
+        }
+        menu.Popup()
+    }
+
+    fn UpdateStatus(self) void {
+        if self.Doc().Comp().IsNull() || self.TimeLabel().IsNull() return
+        self.TimeLabel().SetLabel(Format(self.Doc().Time(), self.Doc().Comp().Fps()) + "  /  " + Format(self.Doc().Comp().Duration(), self.Doc().Comp().Fps()))
+        const l = self.Doc().Primary()
+        const sel = l.Name() if !l.IsNull() else self.Doc().Comp().base.Name()
+        self.Status().SetLabel(sel + "  " + self.Viewer().Status() + "  " + values.Fixed(self.Doc().Service().LastMs(), 0) + " ms")
+    }
+
+    fn UpdateHistory(self) void {
+        if self.UndoBubble().IsNull() return
+        self.UndoBubble().SetSensitive(self.Doc().CanUndo())
+        self.RedoBubble().SetSensitive(self.Doc().CanRedo())
+        self.UpdateTitle()
+    }
+
+    fn UpdateTitle(self) void {
+        var name = values.BaseName(self.Doc().Project().Path()) if self.Doc().Project().Path() != "" else Tr("Untitled Project")
+        if self.Doc().Project().Modified() {
+            name = name + " *"
+        }
+        if !self.Doc().Comp().IsNull() {
+            name = name + ", " + self.Doc().Comp().base.Name()
+        }
+        self.base().SetTitle(name)
+    }
+
+    fn ActivateItem(self, it keyframe.KeyframeItem) void {
+        const c = it.Askeyframe.Composition()
+        if !c.IsNull() {
+            self.Doc().OpenComp(c)
+            return
+        }
+        const f = it.Askeyframe.Footage()
+        if !f.IsNull() && !self.Doc().Comp().IsNull() {
+            self.AddFootageLayer(f)
+        }
+    }
+
+    fn AddFootageLayer(self, f keyframe.Footage) void {
+        if self.Doc().Comp().IsNull() return
+        if f.Kind() == keyframe.FootageKind.Vector {
+            ImportInto(self, f)
+            return
+        }
+        const owner = self.Clone()
+        const f2 = f.Clone()
+        self.Doc().Edit(Tr("Add Layer"), NewDocumentCallback(fn() void capture($owner, $f2) {
+            const l = keyframe.FootageLayer(owner.Doc().Comp(), f2)
+            l.SetInPoint(owner.Doc().Time())
+            l.SetStartTime(owner.Doc().Time())
+            l.SetOutPoint(numeric.Min(owner.Doc().Comp().Duration(), owner.Doc().Time() + (f2.Duration() if f2.Duration() > 0.0 else owner.Doc().Comp().Duration())))
+            owner.Doc().Comp().AddLayer(l, 0)
+            owner.Doc().SelectLayer(l, false)
+        }))
+    }
+
+    fn ImportPath(self, path Option<String>) void {
+        if path.IsNone() return
+        if strings.EndsWith(cells.OrEmpty(path), ".json") && IsLottie(cells.OrEmpty(path)) {
+            ImportLottie(self, cells.OrEmpty(path))
+            return
+        }
+        if strings.EndsWith(cells.OrEmpty(path), ".otio") {
+            ImportOtio(self, cells.OrEmpty(path))
+            return
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = keyframe.MediaPoolProbe(cells.OrEmpty(path)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const f = got.Clone()
+            if !self.ProjectPanel().IsNull() && self.ProjectPanel().SelectedItem().Iskeyframe.Folder() {
+                f.base.SetFolderId(self.ProjectPanel().SelectedItem().IdValue())
+            }
+            const owner = self.Clone()
+            const f2 = f.Clone()
+            self.Doc().Edit(Tr("Import"), NewDocumentCallback(fn() void capture($owner, $f2) {
+                owner.Doc().Project().AddItem(f2.base)
+            }))
+            if !self.Doc().Comp().IsNull() && self.Doc().Project().Items().Size() <= 2 && self.Doc().Comp().Layers().Size() == 0 {
+                self.AddFootageLayer(f)
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                self.Toast(i18n.Fill2(Tr("Can't import %s: %s"), values.BaseName(cells.OrEmpty(path)), e.Message))
+            }
+            None: {}
+        }
+    }
+
+    fn Toast(self, text String) void {
+        self.base().AddLiveToast(sinty.NewLiveToast(text))
+    }
+
+    fn ChooseOpen(self) void {
+        const dlg = sit.NewFileDialog()
+        dlg.SetTitle(Tr("Open"))
+        const filters = sinty.NewFileFilters()
+        const f = sit.NewFileFilter()
+        f.SetName(Tr("Keyframe Projects and Animations"))
+        f.AddPattern("*.keyframe")
+        f.AddPattern("*.json")
+        f.AddPattern("*.otio")
+        f.AddMimeType("application/x-keyframe")
+        filters.Append(f)
+        dlg.SetFilters(filters)
+        const owner = self.Clone()
+        fibers.Start(fn() void capture(dlg, $owner) {
+            const outcome = dlg.Open(.Some(owner.Clone()), .None)
+            var failure Option<values.Fault> = .None
+            while true {
+                const file = outcome
+                if !file.IsNull() {
+                    owner.OpenProject(file)
+                }
+                break
+            }
+        })
+    }
+
+    fn OpenProject(self, file platform.File) void {
+        const path = file.GetPath()
+        if path.IsNone() return
+        if strings.EndsWith(cells.OrEmpty(path), ".json") || strings.EndsWith(cells.OrEmpty(path), ".otio") {
+            if self.ContentStack().GetVisibleChildName() == "welcome" {
+                self.NewProject()
+            }
+            self.ImportPath(path)
+            return
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = keyframe.NativeFormatLoad(cells.OrEmpty(path)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const p = got.Clone()
+            self.LoadIntoWorkspace(p)
+            self.App().NoteRecent(cells.OrEmpty(path))
+            break
+        }
+        match failure {
+            Some(e): {
+                self.Toast(i18n.Fill1(Tr("Can't open the project: %s"), e.Message))
+            }
+            None: {}
+        }
+    }
+
+    fn SaveMigration(self) appcore.Variant {
+        const d = appcore.NewVariantDict(appcore.NoVariant())
+        d.InsertValue("page", appcore.VariantString(self.ContentStack().GetVisibleChildName()))
+        if self.ContentStack().GetVisibleChildName() != "workspace" return d.End()
+        const p = self.Doc().Project()
+        d.InsertValue("project", appcore.VariantString(keyframe.Snapshot(p)))
+        var chosen String = ""
+        if p.Path() != "" {
+            const moved = platform.FileForPath(p.Path())
+            chosen = sinty.MigrationPortablePath(cells.Or(moved.GetPath(), moved.GetUri()))
+        } else {
+            chosen = ""
+        }
+        d.InsertValue("path", appcore.VariantString(chosen))
+        var chosen2 String = ""
+        if p.BaseDir() != "" {
+            const moved2 = platform.FileForPath(p.BaseDir())
+            chosen2 = sinty.MigrationPortablePath(cells.Or(moved2.GetPath(), moved2.GetUri()))
+        } else {
+            chosen2 = ""
+        }
+        d.InsertValue("base", appcore.VariantString(chosen2))
+        d.InsertValue("modified", appcore.VariantBoolean(p.Modified()))
+        d.InsertValue("document", self.Doc().SaveState())
+        d.InsertValue("resolution", appcore.VariantUint32(self.Resolution().Selected()))
+        d.InsertValue("viewer", appcore.VariantTuple(appcore.VariantsOf([appcore.VariantBoolean(self.Viewer().FitMode()), appcore.VariantDouble(self.Viewer().Zoom()), appcore.VariantDouble(self.Viewer().OffsetX()), appcore.VariantDouble(self.Viewer().OffsetY()), appcore.VariantInt32(self.Viewer().Tool().Value())])))
+        d.InsertValue("sidebar", appcore.VariantBoolean(self.base().SidebarVisible()))
+        return d.End()
+    }
+
+    fn MigrationFiles(self) cells.List<String> {
+        var files = cells.Texts()
+        if self.ContentStack().GetVisibleChildName() != "workspace" return files.Copy()
+        const p = self.Doc().Project()
+        if p.Path() != "" {
+            const moved = platform.FileForPath(p.Path())
+            files.Add(sinty.MigrationPortablePath(cells.Or(moved.GetPath(), moved.GetUri())))
+        }
+        for item in p.Items().Items() {
+            const footage = item.Askeyframe.Footage()
+            if footage.IsNull() || footage.Path() == "" continue
+            const path = footage.Path() if strings.StartsWith(footage.Path(), "/") else values.JoinPath([p.BaseDir(), footage.Path()])
+            const moved = platform.FileForPath(path)
+            files.Add(sinty.MigrationPortablePath(cells.Or(moved.GetPath(), moved.GetUri())))
+        }
+        return files.Copy()
+    }
+
+    fn RestoreMigration(self, data appcore.Variant) Result<bool, values.Fault> {
+        const d = appcore.NewVariantDict(data)
+        var snapshot Option<String> = .None
+        const held = d.LookupValue("project", "s")
+        if !held.IsNull() {
+            snapshot = .Some(held.GetString())
+        }
+        if !(!held.IsNull()) return .Ok(true)
+        var path Option<String> = .Some("")
+        var baseDir Option<String> = .Some("")
+        var modified = false
+        const held2 = d.LookupValue("path", "s")
+        if !held2.IsNull() {
+            path = .Some(held2.GetString())
+        }
+        discard (!held2.IsNull())
+        const held3 = d.LookupValue("base", "s")
+        if !held3.IsNull() {
+            baseDir = .Some(held3.GetString())
+        }
+        discard (!held3.IsNull())
+        const held4 = d.LookupValue("modified", "b")
+        if !held4.IsNull() {
+            modified = held4.GetBoolean()
+        }
+        discard (!held4.IsNull())
+        var chosen Option<String> = .None
+        if !cells.IsText(baseDir, "") {
+            const place = sinty.MigrationLocalPath(cells.OrEmpty(baseDir))
+            chosen = (platform.FileForUri(place) if strings.Contains(place, "://") else platform.FileForPath(place)).GetPath()
+        } else {
+            chosen = .Some("")
+        }
+        const localBase = cells.CopyOption(chosen)
+        const got = keyframe.Restore(cells.OrEmpty(snapshot), cells.OrEmpty(localBase)) else fault { return .Err(fault) }
+        const p = got.Clone()
+        var chosen2 Option<String> = .None
+        if !cells.IsText(path, "") {
+            const place2 = sinty.MigrationLocalPath(cells.OrEmpty(path))
+            chosen2 = (platform.FileForUri(place2) if strings.Contains(place2, "://") else platform.FileForPath(place2)).GetPath()
+        } else {
+            chosen2 = .Some("")
+        }
+        p.SetPath(cells.OrEmpty(chosen2))
+        p.SetBaseDir(cells.OrEmpty(localBase))
+        p.SetModified(modified)
+        self.LoadIntoWorkspace(p)
+        const stateValue = d.LookupValue("document", "(sasdasas)")
+        if !stateValue.IsNull() {
+            self.Doc().RestoreState(stateValue)
+        }
+        var chosen3 u32 = 0
+        const held5 = d.LookupValue("resolution", "u")
+        if !held5.IsNull() {
+            chosen3 = held5.GetUint32()
+        }
+        if !held5.IsNull() {
+            self.Resolution().SetSelected(chosen3)
+        }
+        var fit = false
+        var zoom = 0.0
+        var x = 0.0
+        var y = 0.0
+        var tool = 0
+        if unported("580", "call GLib.VariantDict.lookup on GLib.VariantDict") {
+            if !fit {
+                self.Viewer().ShowArea(zoom, x, y)
+            }
+            self.SetTool(ViewerToolOf(tool))
+        }
+        var sidebar = false
+        const held6 = d.LookupValue("sidebar", "b")
+        if !held6.IsNull() {
+            sidebar = held6.GetBoolean()
+        }
+        if !held6.IsNull() {
+            self.base().SetSidebarVisible(sidebar)
+        }
+        self.UpdateTitle()
+        self.UpdateHistory()
+        .Ok(true)
+    }
+
+    fn Save(self, saveAs bool) bool {
+        var path Option<String> = .Some(self.Doc().Project().Path())
+        if saveAs || cells.IsText(path, "") {
+            const dlg = sit.NewFileDialog()
+            dlg.SetTitle(Tr("Save Project"))
+            dlg.SetInitialName((self.Doc().Comp().base.Name() if !self.Doc().Comp().IsNull() else Tr("Project")) + ".keyframe")
+            var failure Option<values.Fault> = .None
+            while true {
+                const f = dlg.Save(.Some(self.Clone()), .None)
+                if f.IsNull() return false
+                path = f.GetPath()
+                if !strings.EndsWith(cells.OrEmpty(path), ".keyframe") {
+                    path = .Some(cells.OrEmpty(path) + ".keyframe")
+                }
+                break
+            }
+            match failure {
+                Some(e): {
+                    return false
+                }
+                None: {}
+            }
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = keyframe.NativeFormatSave(self.Doc().Project(), cells.OrEmpty(path)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            self.App().NoteRecent(cells.OrEmpty(path))
+            self.UpdateTitle()
+            return true
+        }
+        match failure {
+            Some(e): {
+                self.Toast(i18n.Fill1(Tr("Can't save: %s"), e.Message))
+                return false
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn Autosave(self) void {
+        if self.ContentStack().GetVisibleChildName() != "workspace" || !self.Doc().Project().Modified() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const dir = values.JoinPath([values.UserCacheDirectory(), "keyframe", "autosave"])
+            discard values.MakeDirectories(dir)
+            const name = values.BaseName(self.Doc().Project().Path()) if self.Doc().Project().Path() != "" else "untitled.keyframe"
+            const got = keyframe.SaveBytes(self.Doc().Project()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const bytes = got.Clone()
+            const done = values.WriteFile(values.JoinPath([strings.Copy(dir), strings.Copy(name)]), bytes) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+    }
+
+    fn ConfirmDiscard(self) bool {
+        if !self.Doc().Project().Modified() return true
+        const dialog = sinty.NewConfirmDialog(self.App(), Tr("Save Changes?"), "dev.sinty.keyframe", Tr("The project has unsaved changes."), Tr("Save"), sinty.ConfirmActionStyle.Suggested)
+        dialog.SetSecondary(Tr("Discard"), sinty.ConfirmActionStyle.Destructive)
+        dialog.Dialog.Window.SetTransientFor(self.Clone())
+        dialog.Dialog.Window.SetModal(true)
+        const result = values.NewVar<Unported_Singularity_Widgets_ConfirmDialog_Response>(sinty.ConfirmResponse.Cancel, fn(value Unported_Singularity_Widgets_ConfirmDialog_Response) Unported_Singularity_Widgets_ConfirmDialog_Response { value })
+        const waiting = fibers.Current()
+        const resume = NewSourceFunc(fn() bool capture($waiting) {
+            waiting.Resume()
+            false
+        })
+        const result2 = result.Clone()
+        const resume2 = resume.Clone()
+        discard dialog.OnResponse(fn(r sinty.ConfirmResponse) void capture($result2, $resume2) {
+            result2.Set(r)
+            discard resume2.Call()
+        })
+        dialog.Present()
+        fibers.Pause()
+        if result.Get().Same(sinty.ConfirmResponse.Primary) return self.Save(false)
+        return result.Get().Same(sinty.ConfirmResponse.Secondary)
+    }
+
+    fn CloseProject(self) void {
+        if self.ContentStack().GetVisibleChildName() != "workspace" return
+        if !self.ConfirmDiscard() return
+        self.Doc().Stop()
+        self.Doc().Close()
+        self.SetDoc(NewKeyframeDocument(keyframe.NewProject()))
+        self.ShowWelcome()
+    }
+
+    fn OnCloseRequest(self) bool {
+        if self.CloseConfirmed() || self.ContentStack().GetVisibleChildName() != "workspace" || !self.Doc().Project().Modified() {
+            if self.AutosaveSource() != 0 {
+                discard sit.RemoveSource(self.AutosaveSource())
+            }
+            self.SetAutosaveSource(0)
+            self.Doc().Close()
+            return false
+        }
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            const outcome = owner.ConfirmDiscard()
+            if outcome {
+                owner.SetCloseConfirmed(true)
+                owner.base().Window.Close()
+            }
+        })
+        return true
+    }
+
+    fn NewTextAt(self, x f64, y f64) void {
+        if self.Doc().Comp().IsNull() return
+        const owner2 = self.Clone()
+        TextPrompt(self, Tr("New Text"), Tr("Text"), NewTextResult(fn(text String) void capture($owner2, x, y) {
+            const owner = owner2.Clone()
+            const text2 = strings.Copy(text)
+            owner2.Doc().Edit(Tr("New Text Layer"), NewDocumentCallback(fn() void capture($owner, $text2, x, y) {
+                const l = keyframe.TextLayer(owner.Doc().Comp(), text2)
+                l.Transform().Prop("position").SetValue(samples.DoublesOf([x, y, 0.0]))
+                owner.Doc().Comp().AddLayer(l, 0)
+                owner.Doc().SelectLayer(l, false)
+            }))
+            owner2.SetTool(ViewerTool.Select)
+        }), .None)
+    }
+
+    fn AddLayer(self, l keyframe.KeyframeLayer) void {
+        const owner = self.Clone()
+        const l2 = l.Clone()
+        self.Doc().Edit(Tr("New Layer"), NewDocumentCallback(fn() void capture($owner, $l2) {
+            owner.Doc().Comp().AddLayer(l2, 0)
+            owner.Doc().SelectLayer(l2, false)
+        }))
+    }
+
+    fn AddEffectMenu(self, l keyframe.KeyframeLayer, anchor sit.WidgetRef) void {
+        const menu = sinty.NewContextMenu(anchor)
+        for cat in keyframe.EffectRegistryCategories().Items() {
+            const sub = menu.AddSubmenu(cat, "")
+            for def in keyframe.EffectRegistryAll().Items() {
+                if def.Category() != cat continue
+                const id = def.IdValue()
+                const owner2 = self.Clone()
+                const l3 = l.Clone()
+                const id3 = strings.Copy(id)
+                sub.AddItem(def.Label(), "", fn() void capture($owner2, $l3, $id3) {
+                    const l2 = l3.Clone()
+                    const id2 = strings.Copy(id3)
+                    const owner = owner2.Clone()
+                    owner2.Doc().Edit(Tr("Add Effect"), NewDocumentCallback(fn() void capture($l2, $id2, $owner) {
+                        discard keyframe.EffectRegistryAddToLayer(l2, id2)
+                        owner.Doc().SelectLayer(l2, false)
+                    }))
+                })
+            }
+        }
+        menu.Popup()
+    }
+
+    fn ItemMenu(self, it keyframe.KeyframeItem, anchor sit.WidgetRef, x f64, y f64) void {
+        const menu = sinty.NewContextMenu(anchor)
+        const owner = self.Clone()
+        const it2 = it.Clone()
+        menu.AddItem(Tr("Rename"), "", fn() void capture($owner, $it2) {
+            RenameItem(owner, it2)
+        })
+        const c = it.Askeyframe.Composition()
+        if !c.IsNull() {
+            const owner2 = self.Clone()
+            const c2 = c.Clone()
+            menu.AddItem(Tr("Open Composition"), "", fn() void capture($owner2, $c2) {
+                owner2.Doc().OpenComp(c2)
+            })
+            const owner3 = self.Clone()
+            const c3 = c.Clone()
+            menu.AddItem(Tr("Composition Settings"), "", fn() void capture($owner3, $c3) {
+                CompSettings(owner3, c3, false)
+            })
+            const owner5 = self.Clone()
+            const c5 = c.Clone()
+            menu.AddItem(Tr("Duplicate"), "", fn() void capture($owner5, $c5) {
+                const owner4 = owner5.Clone()
+                const c4 = c5.Clone()
+                owner5.Doc().Edit(Tr("Duplicate"), NewDocumentCallback(fn() void capture($owner4, $c4) {
+                    var failure Option<values.Fault> = .None
+                    while true {
+                        const snap = keyframe.Snapshot(owner4.Doc().Project())
+                        const got = keyframe.Restore(snap, owner4.Doc().Project().BaseDir()) else fault {
+                            failure = .Some(fault)
+                            break
+                        }
+                        const copy = got.CompById(c4.base.IdValue())
+                        copy.base.SetIdValue(keyframe.KeyframeLayerNewId())
+                        copy.base.SetName(c4.base.Name() + " " + Tr("Copy"))
+                        owner4.Doc().Project().AddItem(copy.base)
+                        break
+                    }
+                }))
+            })
+            if !self.Doc().Comp().IsNull() && !self.Doc().Comp().Same(c) && !self.Doc().Project().PrecompCycle(self.Doc().Comp(), c) {
+                const owner6 = self.Clone()
+                const c6 = c.Clone()
+                menu.AddItem(Tr("Add to Current Composition"), "", fn() void capture($owner6, $c6) {
+                    owner6.AddLayer(keyframe.PrecompLayer(owner6.Doc().Comp(), c6))
+                })
+            }
+            const owner6 = self.Clone()
+            const c6 = c.Clone()
+            menu.AddItem(Tr("Add to Render Queue"), "", fn() void capture($owner6, $c6) {
+                AddComp(owner6, c6)
+            })
+        }
+        const f = it.Askeyframe.Footage()
+        if !f.IsNull() {
+            if !self.Doc().Comp().IsNull() {
+                const owner2 = self.Clone()
+                const f2 = f.Clone()
+                menu.AddItem(Tr("Add to Composition"), "", fn() void capture($owner2, $f2) {
+                    owner2.AddFootageLayer(f2)
+                })
+            }
+            const owner2 = self.Clone()
+            const f2 = f.Clone()
+            menu.AddItem(Tr("Interpret Footage"), "", fn() void capture($owner2, $f2) {
+                InterpretFootage(owner2, f2)
+            })
+            const owner4 = self.Clone()
+            const f4 = f.Clone()
+            menu.AddItem(Tr("New Composition from Footage"), "", fn() void capture($owner4, $f4) {
+                const f3 = f4.Clone()
+                const owner3 = owner4.Clone()
+                owner4.Doc().Edit(Tr("New Composition"), NewDocumentCallback(fn() void capture($f3, $owner3) {
+                    const nc = keyframe.NewComposition(f3.base.Name(), f3.Width() if f3.Width() > 0 else 1920, f3.Height() if f3.Height() > 0 else 1080, f3.Fps() if f3.Fps() > 0.0 else 30.0, f3.Duration() if f3.Duration() > 0.0 else 10.0)
+                    owner3.Doc().Project().AddItem(nc.base)
+                    nc.AddLayer(keyframe.FootageLayer(nc, f3), 0)
+                    owner3.Doc().OpenComp(nc)
+                }))
+            })
+        }
+        menu.AddSeparator()
+        const owner3 = self.Clone()
+        const it4 = it.Clone()
+        menu.AddItem(Tr("Delete"), "", fn() void capture($owner3, $it4) {
+            const owner2 = owner3.Clone()
+            const it3 = it4.Clone()
+            owner3.Doc().Edit(Tr("Delete"), NewDocumentCallback(fn() void capture($owner2, $it3) {
+                for comp in owner2.Doc().Project().Compositions().Items() {
+                    const dead = cells.Handles<keyframe.KeyframeLayer>()
+                    for l in comp.Layers().Items() {
+                        if strings.Equal(l.SourceId(), it3.IdValue()) {
+                            dead.Add(l.Clone())
+                        }
+                    }
+                    for l2 in dead.Items() {
+                        comp.RemoveLayer(l2)
+                    }
+                }
+                owner2.Doc().Project().RemoveItem(it3)
+                if owner2.Doc().Comp().base.Same(it3) {
+                    owner2.Doc().OpenComp(owner2.Doc().Project().Compositions().At(0) if owner2.Doc().Project().Compositions().Size() > 0 else keyframe.NoComposition())
+                }
+            }))
+        })
+        menu.Popup()
+    }
+
+    fn LayerMenu(self, l keyframe.KeyframeLayer, x f64, y f64) void {
+        const menu = sinty.NewContextMenu(self.Timeline().base())
+        menu.Popover.SetPointingTo(.Some(unported("754", "initializer list for Sit.Rectangle")))
+        const owner = self.Clone()
+        const l2 = l.Clone()
+        menu.AddItem(Tr("Rename"), "", fn() void capture($owner, $l2) {
+            RenameLayer(owner, l2)
+        })
+        const owner2 = self.Clone()
+        menu.AddItem(Tr("Duplicate"), "", fn() void capture($owner2) {
+            values.Must(owner2.base().Window.AsApplicationWindow()).ActivateAction("duplicate", .None)
+        })
+        const owner3 = self.Clone()
+        menu.AddItem(Tr("Split Layer"), "", fn() void capture($owner3) {
+            values.Must(owner3.base().Window.AsApplicationWindow()).ActivateAction("split-layer", .None)
+        })
+        const owner4 = self.Clone()
+        menu.AddItem(Tr("Pre-compose"), "", fn() void capture($owner4) {
+            values.Must(owner4.base().Window.AsApplicationWindow()).ActivateAction("precompose", .None)
+        })
+        const owner5 = self.Clone()
+        const l3 = l.Clone()
+        menu.AddItem(Tr("Add Effect"), "", fn() void capture($owner5, $l3) {
+            owner5.AddEffectMenu(l3, owner5.Timeline().base().AsWidget())
+        })
+        if l.Kind() == keyframe.LayerKind.Solid {
+            const owner6 = self.Clone()
+            const l4 = l.Clone()
+            menu.AddItem(Tr("Solid Settings"), "", fn() void capture($owner6, $l4) {
+                Solid(owner6, l4)
+            })
+        }
+        if l.Kind() == keyframe.LayerKind.Precomp {
+            const owner6 = self.Clone()
+            const l4 = l.Clone()
+            menu.AddItem(Tr("Open Composition"), "", fn() void capture($owner6, $l4) {
+                const c = owner6.Doc().Project().CompById(l4.SourceId())
+                if !c.IsNull() {
+                    owner6.Doc().OpenComp(c)
+                }
+            })
+        }
+        const reveal = menu.AddSubmenu(Tr("Reveal"), "")
+        const owner6 = self.Clone()
+        const l4 = l.Clone()
+        reveal.AddItem(Tr("Animated Properties"), "", fn() void capture($owner6, $l4) {
+            owner6.Timeline().RevealAnimated(l4)
+        })
+        menu.AddSeparator()
+        const owner7 = self.Clone()
+        menu.AddItem(Tr("Delete"), "", fn() void capture($owner7) {
+            values.Must(owner7.base().Window.AsApplicationWindow()).ActivateAction("delete", .None)
+        })
+        menu.Popup()
+    }
+
+    fn KeyMenu(self, x f64, y f64) void {
+        const menu = sinty.NewContextMenu(self.Timeline().base())
+        menu.Popover.SetPointingTo(.Some(unported("774", "initializer list for Sit.Rectangle")))
+        const owner = self.Clone()
+        menu.AddItem(Tr("Easy Ease"), "", fn() void capture($owner) {
+            values.Must(owner.base().Window.AsApplicationWindow()).ActivateAction("easy-ease", .None)
+        })
+        const owner2 = self.Clone()
+        menu.AddItem(Tr("Easy Ease In"), "", fn() void capture($owner2) {
+            values.Must(owner2.base().Window.AsApplicationWindow()).ActivateAction("easy-ease-in", .None)
+        })
+        const owner3 = self.Clone()
+        menu.AddItem(Tr("Easy Ease Out"), "", fn() void capture($owner3) {
+            values.Must(owner3.base().Window.AsApplicationWindow()).ActivateAction("easy-ease-out", .None)
+        })
+        const owner4 = self.Clone()
+        menu.AddItem(Tr("Linear"), "", fn() void capture($owner4) {
+            values.Must(owner4.base().Window.AsApplicationWindow()).ActivateAction("key-linear", .None)
+        })
+        const owner5 = self.Clone()
+        menu.AddItem(Tr("Auto Bezier"), "", fn() void capture($owner5) {
+            values.Must(owner5.base().Window.AsApplicationWindow()).ActivateAction("key-auto", .None)
+        })
+        const owner6 = self.Clone()
+        menu.AddItem(Tr("Hold"), "", fn() void capture($owner6) {
+            values.Must(owner6.base().Window.AsApplicationWindow()).ActivateAction("key-hold", .None)
+        })
+        const owner7 = self.Clone()
+        menu.AddItem(Tr("Rove Across Time"), "", fn() void capture($owner7) {
+            values.Must(owner7.base().Window.AsApplicationWindow()).ActivateAction("key-rove", .None)
+        })
+        const owner8 = self.Clone()
+        menu.AddItem(Tr("Keyframe Velocity"), "", fn() void capture($owner8) {
+            if owner8.Doc().SelectedKeys().Size() > 0 {
+                KeyframeVelocity(owner8, values.ValueOr<keyframe.Property>(owner8.Doc().KeyOwner().Get(owner8.Doc().SelectedKeys().At(0)), keyframe.NoProperty()), owner8.Doc().SelectedKeys().At(0))
+            }
+        })
+        menu.AddSeparator()
+        const owner9 = self.Clone()
+        menu.AddItem(Tr("Delete"), "", fn() void capture($owner9) {
+            values.Must(owner9.base().Window.AsApplicationWindow()).ActivateAction("delete-keys", .None)
+        })
+        menu.Popup()
+    }
+
+    fn ParentMenu(self, l keyframe.KeyframeLayer, x f64, y f64) void {
+        const menu = sinty.NewContextMenu(self.Timeline().base())
+        menu.Popover.SetPointingTo(.Some(unported("792", "initializer list for Sit.Rectangle")))
+        const parent = menu.AddSubmenu(Tr("Parent"), "")
+        const owner2 = self.Clone()
+        const l3 = l.Clone()
+        parent.AddItem(Tr("None"), "", fn() void capture($owner2, $l3) {
+            const owner = owner2.Clone()
+            const l2 = l3.Clone()
+            owner2.Doc().Edit(Tr("Parent"), NewDocumentCallback(fn() void capture($owner, $l2) {
+                owner.SetParent(l2, keyframe.NoKeyframeLayer())
+            }))
+        })
+        for o in self.Doc().Comp().Layers().Items() {
+            if o.Same(l) || self.Doc().Comp().WouldCycle(l, o) continue
+            const target = o.Clone()
+            const owner4 = self.Clone()
+            const l5 = l.Clone()
+            const target3 = target.Clone()
+            parent.AddItem(format.I32(self.Doc().Comp().IndexOf(o) + 1) + ". " + o.Name(), "", fn() void capture($owner4, $l5, $target3) {
+                const owner3 = owner4.Clone()
+                const l4 = l5.Clone()
+                const target2 = target3.Clone()
+                owner4.Doc().Edit(Tr("Parent"), NewDocumentCallback(fn() void capture($owner3, $l4, $target2) {
+                    owner3.SetParent(l4, target2)
+                }))
+            })
+        }
+        const matte = menu.AddSubmenu(Tr("Track Matte"), "")
+        const labels = cells.TextsOf([Tr("No Track Matte"), Tr("Alpha Matte"), Tr("Alpha Inverted Matte"), Tr("Luma Matte"), Tr("Luma Inverted Matte")])
+        for i in range(0, labels.Size(), 1) {
+            const mode = i
+            const owner3 = self.Clone()
+            const l5 = l.Clone()
+            matte.AddItem(labels.At(i), "", fn() void capture($owner3, $l5, mode) {
+                const l4 = l5.Clone()
+                owner3.Doc().Edit(Tr("Track Matte"), NewDocumentCallback(fn() void capture($l4, mode) {
+                    l4.SetMatteMode(keyframe.MatteModeOf(mode))
+                    l4.MarkChanged()
+                }))
+            })
+        }
+        const src = menu.AddSubmenu(Tr("Matte Layer"), "")
+        const owner3 = self.Clone()
+        const l5 = l.Clone()
+        src.AddItem(Tr("Layer Above"), "", fn() void capture($owner3, $l5) {
+            const l4 = l5.Clone()
+            owner3.Doc().Edit(Tr("Track Matte"), NewDocumentCallback(fn() void capture($l4) {
+                l4.SetMatteId("")
+                l4.MarkChanged()
+            }))
+        })
+        for o2 in self.Doc().Comp().Layers().Items() {
+            if o2.Same(l) continue
+            const target = o2.Clone()
+            const owner4 = self.Clone()
+            const l7 = l.Clone()
+            const target3 = target.Clone()
+            src.AddItem(format.I32(self.Doc().Comp().IndexOf(o2) + 1) + ". " + o2.Name(), "", fn() void capture($owner4, $l7, $target3) {
+                const l6 = l7.Clone()
+                const target2 = target3.Clone()
+                owner4.Doc().Edit(Tr("Track Matte"), NewDocumentCallback(fn() void capture($l6, $target2) {
+                    l6.SetMatteId(target2.IdValue())
+                    if l6.MatteMode() == keyframe.MatteMode.None {
+                        l6.SetMatteMode(keyframe.MatteMode.Alpha)
+                    }
+                    l6.MarkChanged()
+                }))
+            })
+        }
+        menu.Popup()
+    }
+
+    fn SetParent(self, l keyframe.KeyframeLayer, parent keyframe.KeyframeLayer) void {
+        const t = self.Doc().Time()
+        const world = l.WorldMatrix(t, 0)
+        l.SetParentId(parent.IdValue() if !parent.IsNull() else "")
+        const pw = parent.WorldMatrix(t, 0) if !parent.IsNull() else keyframe.NewMat4()
+        const found = pw.Inverted()
+        const inv = found.Clone() if !found.IsNull() else keyframe.NewMat4()
+        const local = inv.Multiply(world)
+        const a = l.Transform().Vec("anchor", l.LayerTime(t))
+        const np = local.TransformPoint(keyframe.NewVec3(a.At(0), a.At(1), a.At(2) if a.Size() > 2 else 0.0))
+        const pp = l.Transform().Prop("position")
+        if !pp.IsNull() && pp.Keys().Size() == 0 {
+            pp.SetValue(samples.DoublesOf([np.X, np.Y, np.Z]))
+        }
+        const sx = numeric.Sqrt(local.M().At(0) * local.M().At(0) + local.M().At(4) * local.M().At(4))
+        const sy = numeric.Sqrt(local.M().At(1) * local.M().At(1) + local.M().At(5) * local.M().At(5))
+        const sp = l.Transform().Prop("scale")
+        if !sp.IsNull() && sp.Keys().Size() == 0 {
+            sp.SetValue(samples.DoublesOf([sx * 100.0, sy * 100.0, sp.Value().At(2) if sp.Value().Size() > 2 else 100.0]))
+        }
+        const rp = l.Transform().Prop("rotation")
+        if !rp.IsNull() && rp.Keys().Size() == 0 {
+            rp.SetValue(samples.DoublesOf([numeric.Atan2(local.M().At(4), local.M().At(0)) * 180.0 / numeric.Pi()]))
+        }
+        l.MarkChanged()
+    }
+
+    fn BlendMenu(self, l keyframe.KeyframeLayer, x f64, y f64) void {
+        const menu = sinty.NewContextMenu(self.Timeline().base())
+        menu.Popover.SetPointingTo(.Some(unported("850", "initializer list for Sit.Rectangle")))
+        for i in range(0, rasters.BlendModeCount(), 1) {
+            const mode = rasters.BlendModeOf(i)
+            const owner = self.Clone()
+            const l3 = l.Clone()
+            menu.AddItem(mode.Label(), "", fn() void capture($owner, $l3, mode) {
+                const l2 = l3.Clone()
+                owner.Doc().Edit(Tr("Blending Mode"), NewDocumentCallback(fn() void capture($l2, mode) {
+                    l2.SetBlend(mode)
+                    l2.MarkChanged()
+                }))
+            })
+        }
+        menu.Popup()
+    }
+
+    fn MaskMenu(self, mask keyframe.PropGroup, x f64, y f64) void {
+        const menu = sinty.NewContextMenu(self.Timeline().base())
+        menu.Popover.SetPointingTo(.Some(unported("863", "initializer list for Sit.Rectangle")))
+        for m in cells.TextsOf(["add", "subtract", "intersect", "lighten", "darken", "difference", "none"]).Items() {
+            const mode = strings.Copy(m)
+            const owner = self.Clone()
+            const mask3 = mask.Clone()
+            const mode3 = strings.Copy(mode)
+            menu.AddItem(TimelineMaskModeLabel(m), "", fn() void capture($owner, $mask3, $mode3) {
+                const mask2 = mask3.Clone()
+                const mode2 = strings.Copy(mode3)
+                owner.Doc().Edit(Tr("Mask Mode"), NewDocumentCallback(fn() void capture($mask2, $mode2) {
+                    mask2.SetAttr("mode", mode2)
+                }))
+            })
+        }
+        menu.AddSeparator()
+        const owner = self.Clone()
+        const mask3 = mask.Clone()
+        menu.AddItem(Tr("Inverted"), "", fn() void capture($owner, $mask3) {
+            const mask2 = mask3.Clone()
+            owner.Doc().Edit(Tr("Invert Mask"), NewDocumentCallback(fn() void capture($mask2) {
+                mask2.SetAttr("inverted", "false" if mask2.Attr("inverted", "false") == "true" else "true")
+            }))
+        })
+        menu.Popup()
+    }
+
+    fn ForeachSelectedKey(self, f DocKeyFunc) void {
+        const owner = self.Clone()
+        const f2 = f.Clone()
+        self.Doc().Edit(Tr("Keyframe Interpolation"), NewDocumentCallback(fn() void capture($owner, $f2) {
+            for k in owner.Doc().SelectedKeys().Items() {
+                const p = values.ValueOr<keyframe.Property>(owner.Doc().KeyOwner().Get(k), keyframe.NoProperty())
+                f2.Call(p, k)
+                if !p.IsNull() {
+                    p.base.Touch()
+                }
+            }
+        }))
+        self.Timeline().base().QueueDraw()
+        self.Graph().base().QueueDraw()
+    }
+
+    fn InstallActions(self) void {
+        const owner2 = self.Clone()
+        self.Action("save", NewAct(fn() void capture($owner2) {
+            const owner = owner2.Clone()
+            fibers.Start(fn() void capture($owner) {
+                discard owner.Save(false)
+            })
+        }))
+        const owner4 = self.Clone()
+        self.Action("save-as", NewAct(fn() void capture($owner4) {
+            const owner3 = owner4.Clone()
+            fibers.Start(fn() void capture($owner3) {
+                discard owner3.Save(true)
+            })
+        }))
+        const owner6 = self.Clone()
+        self.Action("close-project", NewAct(fn() void capture($owner6) {
+            const owner5 = owner6.Clone()
+            fibers.Start(fn() void capture($owner5) {
+                owner5.CloseProject()
+            })
+        }))
+        const owner7 = self.Clone()
+        self.Action("undo", NewAct(fn() void capture($owner7) {
+            owner7.Doc().Undo()
+        }))
+        const owner8 = self.Clone()
+        self.Action("redo", NewAct(fn() void capture($owner8) {
+            owner8.Doc().Redo()
+        }))
+        const owner9 = self.Clone()
+        self.Action("toggle-sidebar", NewAct(fn() void capture($owner9) {
+            owner9.base().SetSidebarVisible(!owner9.base().SidebarVisible())
+        }))
+        const owner11 = self.Clone()
+        self.Action("import", NewAct(fn() void capture($owner11) {
+            const dlg = sit.NewFileDialog()
+            dlg.SetTitle(Tr("Import"))
+            const owner10 = owner11.Clone()
+            fibers.Start(fn() void capture(dlg, $owner10) {
+                const outcome = dlg.OpenMultiple(.Some(owner10.Clone()), .None)
+                var failure Option<values.Fault> = .None
+                while true {
+                    const files Option<sit.ListModel> = .Some(outcome)
+                    var i u32 = 0
+                    while i < values.Must(files).GetNItems() {
+                        owner10.ImportPath(unported("898", "cast from #sit.ModelItem? to GLib.File").GetPath())
+                        i = values.AddU32(i, 1)
+                    }
+                    break
+                }
+            })
+        }))
+        const owner12 = self.Clone()
+        self.Action("new-comp", NewAct(fn() void capture($owner12) {
+            const c = keyframe.NewComposition(i18n.Fill1(Tr("Composition %d"), format.I32(owner12.Doc().Project().Compositions().Size() + 1)), owner12.App().SettingsInt("default-width", 1920), owner12.App().SettingsInt("default-height", 1080), owner12.App().SettingsDouble("default-fps", 30.0), f64.From(owner12.App().SettingsInt("default-duration", 10)))
+            CompSettings(owner12, c, true)
+        }))
+        const owner13 = self.Clone()
+        self.Action("comp-settings", NewAct(fn() void capture($owner13) {
+            if !owner13.Doc().Comp().IsNull() {
+                CompSettings(owner13, owner13.Doc().Comp(), false)
+            }
+        }))
+        const owner14 = self.Clone()
+        self.Action("project-settings", NewAct(fn() void capture($owner14) {
+            ProjectSettings(owner14)
+        }))
+        const owner15 = self.Clone()
+        self.Action("new-solid", NewAct(fn() void capture($owner15) {
+            if !owner15.Doc().Comp().IsNull() {
+                NewSolid(owner15)
+            }
+        }))
+        const owner16 = self.Clone()
+        self.Action("new-null", NewAct(fn() void capture($owner16) {
+            if !owner16.Doc().Comp().IsNull() {
+                owner16.AddLayer(keyframe.NullLayer(owner16.Doc().Comp()))
+            }
+        }))
+        const owner17 = self.Clone()
+        self.Action("new-shape", NewAct(fn() void capture($owner17) {
+            if !owner17.Doc().Comp().IsNull() {
+                owner17.AddLayer(keyframe.ShapeLayer(owner17.Doc().Comp(), ""))
+            }
+        }))
+        const owner18 = self.Clone()
+        self.Action("new-text", NewAct(fn() void capture($owner18) {
+            if !owner18.Doc().Comp().IsNull() {
+                owner18.NewTextAt(f64.From(owner18.Doc().Comp().Width()) / 2.0, f64.From(owner18.Doc().Comp().Height()) / 2.0)
+            }
+        }))
+        const owner19 = self.Clone()
+        self.Action("new-adjustment", NewAct(fn() void capture($owner19) {
+            if !owner19.Doc().Comp().IsNull() {
+                owner19.AddLayer(keyframe.Adjustment(owner19.Doc().Comp()))
+            }
+        }))
+        const owner20 = self.Clone()
+        self.Action("new-camera", NewAct(fn() void capture($owner20) {
+            if !owner20.Doc().Comp().IsNull() {
+                owner20.AddLayer(keyframe.Camera(owner20.Doc().Comp(), 50.0))
+            }
+        }))
+        const owner21 = self.Clone()
+        self.Action("new-light", NewAct(fn() void capture($owner21) {
+            if !owner21.Doc().Comp().IsNull() {
+                owner21.AddLayer(keyframe.Light(owner21.Doc().Comp(), keyframe.LightType.Spot))
+            }
+        }))
+        const owner23 = self.Clone()
+        self.Action("delete", NewAct(fn() void capture($owner23) {
+            if owner23.Doc().SelectedKeys().Size() > 0 {
+                values.Must(owner23.base().Window.AsApplicationWindow()).ActivateAction("delete-keys", .None)
+                return
+            }
+            if owner23.Doc().Comp().IsNull() || owner23.Doc().Selection().Size() == 0 return
+            const owner22 = owner23.Clone()
+            owner23.Doc().Edit(Tr("Delete Layers"), NewDocumentCallback(fn() void capture($owner22) {
+                for l in owner22.Doc().Selection().Items() {
+                    owner22.Doc().Comp().RemoveLayer(l)
+                }
+                owner22.Doc().Selection().Clear()
+            }))
+            owner23.Doc().EmitSelectionChanged()
+        }))
+        const owner25 = self.Clone()
+        self.Action("delete-keys", NewAct(fn() void capture($owner25) {
+            const owner24 = owner25.Clone()
+            owner25.Doc().Edit(Tr("Delete Keyframes"), NewDocumentCallback(fn() void capture($owner24) {
+                for k in owner24.Doc().SelectedKeys().Items() {
+                    const p = values.ValueOr<keyframe.Property>(owner24.Doc().KeyOwner().Get(k), keyframe.NoProperty())
+                    if !p.IsNull() {
+                        p.RemoveKey(k)
+                    }
+                }
+            }))
+            owner25.Doc().ClearKeys()
+        }))
+        const owner27 = self.Clone()
+        self.Action("duplicate", NewAct(fn() void capture($owner27) {
+            if owner27.Doc().Comp().IsNull() return
+            const owner26 = owner27.Clone()
+            owner27.Doc().Edit(Tr("Duplicate"), NewDocumentCallback(fn() void capture($owner26) {
+                const copies = cells.Handles<keyframe.KeyframeLayer>()
+                for l in owner26.Doc().Selection().Items() {
+                    const d = l.Duplicate()
+                    d.SetName(owner26.Doc().Comp().UniqueLayerName(l.Name()))
+                    owner26.Doc().Comp().AddLayer(d, owner26.Doc().Comp().IndexOf(l))
+                    copies.Add(d.Clone())
+                }
+                owner26.Doc().Selection().Clear()
+                owner26.Doc().Selection().AddAll(copies)
+            }))
+            owner27.Doc().EmitSelectionChanged()
+        }))
+        const owner29 = self.Clone()
+        self.Action("split-layer", NewAct(fn() void capture($owner29) {
+            if owner29.Doc().Comp().IsNull() return
+            const owner28 = owner29.Clone()
+            owner29.Doc().Edit(Tr("Split Layer"), NewDocumentCallback(fn() void capture($owner28) {
+                for l in owner28.Doc().Selection().Items() {
+                    if owner28.Doc().Time() <= l.InPoint() || owner28.Doc().Time() >= l.OutPoint() continue
+                    const d = l.Duplicate()
+                    d.SetName(owner28.Doc().Comp().UniqueLayerName(l.Name()))
+                    d.SetInPoint(owner28.Doc().Time())
+                    l.SetOutPoint(owner28.Doc().Time())
+                    owner28.Doc().Comp().AddLayer(d, owner28.Doc().Comp().IndexOf(l))
+                }
+            }))
+        }))
+        const owner30 = self.Clone()
+        self.Action("precompose", NewAct(fn() void capture($owner30) {
+            Precompose(owner30)
+        }))
+        const owner31 = self.Clone()
+        self.Action("select-all", NewAct(fn() void capture($owner31) {
+            if owner31.Doc().Comp().IsNull() return
+            owner31.Doc().Selection().Clear()
+            owner31.Doc().Selection().AddAll(owner31.Doc().Comp().Layers())
+            owner31.Doc().EmitSelectionChanged()
+        }))
+        const owner32 = self.Clone()
+        self.Action("play", NewAct(fn() void capture($owner32) {
+            owner32.Doc().TogglePlay()
+        }))
+        const owner33 = self.Clone()
+        self.Action("next-frame", NewAct(fn() void capture($owner33) {
+            owner33.Doc().StepFrames(1)
+        }))
+        const owner34 = self.Clone()
+        self.Action("prev-frame", NewAct(fn() void capture($owner34) {
+            owner34.Doc().StepFrames(-1)
+        }))
+        const owner35 = self.Clone()
+        self.Action("next-frame-10", NewAct(fn() void capture($owner35) {
+            owner35.Doc().StepFrames(10)
+        }))
+        const owner36 = self.Clone()
+        self.Action("prev-frame-10", NewAct(fn() void capture($owner36) {
+            owner36.Doc().StepFrames(-10)
+        }))
+        const owner37 = self.Clone()
+        self.Action("go-start", NewAct(fn() void capture($owner37) {
+            owner37.Doc().Seek(0.0)
+        }))
+        const owner38 = self.Clone()
+        self.Action("go-end", NewAct(fn() void capture($owner38) {
+            if !owner38.Doc().Comp().IsNull() {
+                owner38.Doc().Seek(owner38.Doc().Comp().Duration())
+            }
+        }))
+        const owner40 = self.Clone()
+        self.Action("set-in", NewAct(fn() void capture($owner40) {
+            const owner39 = owner40.Clone()
+            owner40.Doc().Edit(Tr("Set In Point"), NewDocumentCallback(fn() void capture($owner39) {
+                for l in owner39.Doc().Selection().Items() {
+                    l.SetInPoint(owner39.Doc().Time())
+                    l.MarkChanged()
+                }
+            }))
+        }))
+        const owner42 = self.Clone()
+        self.Action("set-out", NewAct(fn() void capture($owner42) {
+            const owner41 = owner42.Clone()
+            owner42.Doc().Edit(Tr("Set Out Point"), NewDocumentCallback(fn() void capture($owner41) {
+                for l in owner41.Doc().Selection().Items() {
+                    l.SetOutPoint(owner41.Doc().Time() + 1.0 / owner41.Doc().Comp().Fps())
+                    l.MarkChanged()
+                }
+            }))
+        }))
+        const owner44 = self.Clone()
+        self.Action("work-start", NewAct(fn() void capture($owner44) {
+            if !owner44.Doc().Comp().IsNull() {
+                const owner43 = owner44.Clone()
+                owner44.Doc().Edit(Tr("Work Area"), NewDocumentCallback(fn() void capture($owner43) {
+                    owner43.Doc().Comp().SetWorkStart(owner43.Doc().Time())
+                }))
+            }
+        }))
+        const owner46 = self.Clone()
+        self.Action("work-end", NewAct(fn() void capture($owner46) {
+            if !owner46.Doc().Comp().IsNull() {
+                const owner45 = owner46.Clone()
+                owner46.Doc().Edit(Tr("Work Area"), NewDocumentCallback(fn() void capture($owner45) {
+                    owner45.Doc().Comp().SetWorkEnd(owner45.Doc().Time() + 1.0 / owner45.Doc().Comp().Fps())
+                }))
+            }
+        }))
+        const owner48 = self.Clone()
+        self.Action("add-marker", NewAct(fn() void capture($owner48) {
+            if !owner48.Doc().Comp().IsNull() {
+                const owner47 = owner48.Clone()
+                owner48.Doc().Edit(Tr("Add Marker"), NewDocumentCallback(fn() void capture($owner47) {
+                    owner47.Doc().Comp().Markers().Add(keyframe.NewMarker(owner47.Doc().Time(), "", 0.0))
+                    owner47.Doc().Comp().LayerChanged(keyframe.NoKeyframeLayer())
+                }))
+            }
+        }))
+        const owner49 = self.Clone()
+        self.Action("easy-ease", NewAct(fn() void capture($owner49) {
+            owner49.ForeachSelectedKey(NewDocKeyFunc(fn(p keyframe.Property, k keyframe.Keyframe) void {
+                k.SetEasyEase()
+            }))
+        }))
+        const owner50 = self.Clone()
+        self.Action("easy-ease-in", NewAct(fn() void capture($owner50) {
+            owner50.ForeachSelectedKey(NewDocKeyFunc(fn(p keyframe.Property, k keyframe.Keyframe) void {
+                k.SetInInterp(keyframe.Interp.Bezier)
+                k.SetEaseInX(1.0 - 0.3333)
+                k.SetEaseInY(1.0)
+                k.SetAutoBezier(false)
+            }))
+        }))
+        const owner51 = self.Clone()
+        self.Action("easy-ease-out", NewAct(fn() void capture($owner51) {
+            owner51.ForeachSelectedKey(NewDocKeyFunc(fn(p keyframe.Property, k keyframe.Keyframe) void {
+                k.SetOutInterp(keyframe.Interp.Bezier)
+                k.SetEaseOutX(0.3333)
+                k.SetEaseOutY(0.0)
+                k.SetAutoBezier(false)
+            }))
+        }))
+        const owner52 = self.Clone()
+        self.Action("key-linear", NewAct(fn() void capture($owner52) {
+            owner52.ForeachSelectedKey(NewDocKeyFunc(fn(p keyframe.Property, k keyframe.Keyframe) void {
+                k.SetInInterp(keyframe.Interp.Linear)
+                k.SetOutInterp(keyframe.Interp.Linear)
+                k.SetAutoBezier(false)
+            }))
+        }))
+        const owner53 = self.Clone()
+        self.Action("key-hold", NewAct(fn() void capture($owner53) {
+            owner53.ForeachSelectedKey(NewDocKeyFunc(fn(p keyframe.Property, k keyframe.Keyframe) void {
+                k.SetOutInterp(keyframe.Interp.Hold)
+            }))
+        }))
+        const owner54 = self.Clone()
+        self.Action("key-auto", NewAct(fn() void capture($owner54) {
+            owner54.ForeachSelectedKey(NewDocKeyFunc(fn(p keyframe.Property, k keyframe.Keyframe) void {
+                k.SetInInterp(keyframe.Interp.Bezier)
+                k.SetOutInterp(keyframe.Interp.Bezier)
+                k.SetAutoBezier(true)
+            }))
+        }))
+        const owner55 = self.Clone()
+        self.Action("key-rove", NewAct(fn() void capture($owner55) {
+            owner55.ForeachSelectedKey(NewDocKeyFunc(fn(p keyframe.Property, k keyframe.Keyframe) void {
+                k.SetRoving(!k.Roving())
+            }))
+        }))
+        const preset = sit.NewSimpleAction("ease-preset", .Some("s"))
+        const owner56 = self.Clone()
+        const chosen = fn(v appcore.Variant) void capture($owner56) {
+            const name = v.GetString()
+            const name2 = strings.Copy(name)
+            owner56.ForeachSelectedKey(NewDocKeyFunc(fn(p keyframe.Property, k keyframe.Keyframe) void capture($name2) {
+                EasingPresetsApply(name2, p, k)
+            }))
+        }
+        discard preset.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+        values.Must(self.base().Window.AsApplicationWindow()).AddAction(preset)
+        const owner57 = self.Clone()
+        self.Action("reveal-animated", NewAct(fn() void capture($owner57) {
+            const l = owner57.Doc().Primary()
+            if !l.IsNull() {
+                owner57.Timeline().RevealAnimated(l)
+            }
+        }))
+        const owner58 = self.Clone()
+        self.Action("graph-editor", NewAct(fn() void capture($owner58) {
+            owner58.LowerSwitch().SetActive("timeline" if owner58.LowerStack().GetVisibleChildName() == "graph" else "graph")
+            owner58.LowerStack().SetVisibleChildName(cells.OrEmpty(unported("1058", "member Singularity.Widgets.BubbleSwitcher.active_option of Singularity.Widgets.BubbleSwitcher")))
+            owner58.GraphTools().SetVisible(owner58.LowerStack().GetVisibleChildName() == "graph")
+            owner58.Graph().Fit()
+        }))
+        const owner59 = self.Clone()
+        self.Action("toggle-roi", NewAct(fn() void capture($owner59) {
+            owner59.RoiToggle().SetActive(!owner59.RoiToggle().GetActive())
+        }))
+        const tool = sit.NewSimpleAction("tool", .Some("s"))
+        const owner60 = self.Clone()
+        const chosen2 = fn(v appcore.Variant) void capture($owner60) {
+            const subject = v.GetString()
+            if subject == "select" {
+                owner60.SetTool(ViewerTool.Select)
+            }
+            if subject == "hand" {
+                owner60.SetTool(ViewerTool.Hand)
+            }
+            if subject == "rect" {
+                owner60.SetTool(ViewerTool.Rect)
+            }
+            if subject == "ellipse" {
+                owner60.SetTool(ViewerTool.Ellipse)
+            }
+            if subject == "star" {
+                owner60.SetTool(ViewerTool.Star)
+            }
+            if subject == "pen" {
+                owner60.SetTool(ViewerTool.Pen)
+            }
+            if subject == "text" {
+                owner60.SetTool(ViewerTool.Text)
+            }
+            if subject == "puppet" {
+                owner60.SetTool(ViewerTool.Puppet)
+            }
+        }
+        discard tool.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen2) { chosen2(appcore.VariantFrom(value)) })
+        values.Must(self.base().Window.AsApplicationWindow()).AddAction(tool)
+        const res = sit.NewSimpleAction("resolution", .Some("i"))
+        const owner61 = self.Clone()
+        const chosen3 = fn(v appcore.Variant) void capture($owner61) {
+            owner61.Resolution().SetSelected(values.UintOfI32(numeric.ClampInt(v.GetInt32(), 0, 4)))
+        }
+        discard res.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen3) { chosen3(appcore.VariantFrom(value)) })
+        values.Must(self.base().Window.AsApplicationWindow()).AddAction(res)
+        const shapeItem = sit.NewSimpleAction("add-shape-item", .Some("s"))
+        const owner62 = self.Clone()
+        const chosen4 = fn(v appcore.Variant) void capture($owner62) {
+            const l = owner62.Doc().Primary()
+            if l.IsNull() || l.Contents().IsNull() return
+            const typeValue = v.GetString()
+            const typeValue2 = strings.Copy(typeValue)
+            const l2 = l.Clone()
+            owner62.Doc().Edit(Tr("Add Shape Item"), NewDocumentCallback(fn() void capture($typeValue2, $l2) {
+                const g = keyframe.ShapeItem(typeValue2)
+                if g.IsNull() return
+                g.base.SetKey(l2.Contents().UniqueKey(g.base.Key()))
+                if typeValue2 == "shape.fill" || typeValue2 == "shape.stroke" || typeValue2 == "shape.gradient-fill" || typeValue2 == "shape.gradient-stroke" || typeValue2 == "shape.repeater" || typeValue2 == "shape.merge" || typeValue2 == "shape.trim" || typeValue2 == "shape.round" || typeValue2 == "shape.wiggle" || typeValue2 == "shape.zigzag" || typeValue2 == "shape.offset" || typeValue2 == "shape.pucker" || typeValue2 == "shape.twist" {
+                    discard l2.Contents().AddGroup(g)
+                } else {
+                    l2.Contents().Insert(0, g.base)
+                }
+                l2.MarkChanged()
+            }))
+            owner62.Inspector().Rebuild()
+            owner62.Timeline().Rebuild()
+        }
+        discard shapeItem.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen4) { chosen4(appcore.VariantFrom(value)) })
+        values.Must(self.base().Window.AsApplicationWindow()).AddAction(shapeItem)
+        const animator = sit.NewSimpleAction("add-text-animator", .Some("s"))
+        const owner63 = self.Clone()
+        const chosen5 = fn(v appcore.Variant) void capture($owner63) {
+            const l = owner63.Doc().Primary()
+            if l.IsNull() || l.TextGroup().IsNull() return
+            const key = v.GetString()
+            const l2 = l.Clone()
+            const key2 = strings.Copy(key)
+            owner63.Doc().Edit(Tr("Add Text Animator"), NewDocumentCallback(fn() void capture($l2, $key2) {
+                const anims = l2.TextGroup().Group("animators")
+                const an = keyframe.TextAnimator(i18n.Fill1(Tr("Animator %d"), format.I32(anims.Children().Size() + 1)))
+                an.base.SetKey(anims.UniqueKey("animator"))
+                discard an.Group("selectors").AddGroup(keyframe.RangeSelector())
+                const p = keyframe.AnimatorProperty(key2)
+                if !p.IsNull() {
+                    discard an.Group("properties").AddProp(p)
+                }
+                discard anims.AddGroup(an)
+                l2.MarkChanged()
+            }))
+            owner63.Inspector().Rebuild()
+            owner63.Timeline().Rebuild()
+        }
+        discard animator.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen5) { chosen5(appcore.VariantFrom(value)) })
+        values.Must(self.base().Window.AsApplicationWindow()).AddAction(animator)
+        const selector = sit.NewSimpleAction("add-text-selector", .Some("s"))
+        const owner64 = self.Clone()
+        const chosen6 = fn(v appcore.Variant) void capture($owner64) {
+            const parts = cells.Split(v.GetString(), "|", 0)
+            const l = owner64.Doc().Primary()
+            if l.IsNull() || l.TextGroup().IsNull() || parts.Size() < 2 return
+            const an = l.TextGroup().Group("animators").Group(parts.At(1))
+            if an.IsNull() return
+            const parts2 = parts.Clone()
+            const an2 = an.Clone()
+            const l2 = l.Clone()
+            owner64.Doc().Edit(Tr("Add Selector"), NewDocumentCallback(fn() void capture($parts2, $an2, $l2) {
+                const sel = keyframe.WigglySelector() if parts2.At(0) == "wiggly" else (keyframe.ExpressionSelector() if parts2.At(0) == "expression" else keyframe.RangeSelector())
+                sel.base.SetKey(an2.Group("selectors").UniqueKey(sel.base.Key()))
+                discard an2.Group("selectors").AddGroup(sel)
+                l2.MarkChanged()
+            }))
+            owner64.Inspector().Rebuild()
+        }
+        discard selector.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen6) { chosen6(appcore.VariantFrom(value)) })
+        values.Must(self.base().Window.AsApplicationWindow()).AddAction(selector)
+        const aprop = sit.NewSimpleAction("add-animator-property", .Some("s"))
+        const owner65 = self.Clone()
+        const chosen7 = fn(v appcore.Variant) void capture($owner65) {
+            const parts = cells.Split(v.GetString(), "|", 0)
+            const l = owner65.Doc().Primary()
+            if l.IsNull() || l.TextGroup().IsNull() || parts.Size() < 2 return
+            const an = l.TextGroup().Group("animators").Group(parts.At(1))
+            if an.IsNull() || !an.Group("properties").Prop(parts.At(0)).IsNull() return
+            const an2 = an.Clone()
+            const parts2 = parts.Clone()
+            const l2 = l.Clone()
+            owner65.Doc().Edit(Tr("Add Animator Property"), NewDocumentCallback(fn() void capture($an2, $parts2, $l2) {
+                discard an2.Group("properties").AddProp(keyframe.AnimatorProperty(parts2.At(0)))
+                l2.MarkChanged()
+            }))
+            owner65.Inspector().Rebuild()
+        }
+        discard aprop.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen7) { chosen7(appcore.VariantFrom(value)) })
+        values.Must(self.base().Window.AsApplicationWindow()).AddAction(aprop)
+        const owner66 = self.Clone()
+        self.Action("export-frame", NewAct(fn() void capture($owner66) {
+            ExportFrame(owner66)
+        }))
+        const owner67 = self.Clone()
+        self.Action("print", NewAct(fn() void capture($owner67) {
+            PrintFrame(owner67)
+        }))
+        Install(self)
+    }
+
+    fn Action(self, name String, f Act) void {
+        const a = sit.NewSimpleAction(name, .None)
+        const owner = self.Clone()
+        const name2 = strings.Copy(name)
+        const f2 = f.Clone()
+        const chosen = fn(parameter appcore.Variant) void capture($owner, $name2, $f2) {
+            if owner.ContentStack().GetVisibleChildName() != "workspace" && name2 != "import" return
+            f2.Call()
+        }
+        discard a.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+        values.Must(self.base().Window.AsApplicationWindow()).AddAction(a)
+    }
+}
+
+fn NoKeyframeWindow() KeyframeWindow { KeyframeWindow { native = .None cell = cells.NullCell<keyframeWindowData>() } }
+
+fn keyframeWindowFields() keyframeWindowData {
+
+    keyframeWindowData {
+        app = NoKeyframeApp()
+        doc = NoKeyframeDocument()
+        contentStack = .None
+        workspaceHost = .None
+        viewer = NoViewer()
+        timeline = NoTimeline()
+        graph = NoGraphEditor()
+        inspector = NoInspector()
+        projectPanel = NoProjectPanel()
+        lowerStack = .None
+        lowerSwitch = sinty.Switcher { Root = sit.NoWidget() }
+        graphTools = .None
+        status = .None
+        timeLabel = .None
+        resolution = .None
+        roiToggle = .None
+        toolButtons = cells.NewMap<ViewerTool, sit.ToggleButton>(fn(value ViewerTool) ViewerTool { value }, fn(left ViewerTool, right ViewerTool) bool { left == right }, fn(value ViewerTool) u64 { values.UlongOfI32(value.Value()) }, fn(value sit.ToggleButton) sit.ToggleButton { value })
+        docBubbles = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
+        playBubble = .None
+        undoBubble = .None
+        redoBubble = .None
+        closeConfirmed = false
+        autosaveSource = 0
+    }
+}
+
+fn freshKeyframeWindow() KeyframeWindow {
+    const base = unported("src_ui_window.vala", "base widget Singularity.Widgets.Window")
+    KeyframeWindow { native = .Some(base) cell = cells.NewCell(keyframeWindowFields()) }
+}
+
+fn NewKeyframeWindow(app KeyframeApp) KeyframeWindow {
+    const made = freshKeyframeWindow()
+    made.base().Window.SetApplication(app.Clone())
+    made.SetApp(app.Clone())
+    made.base().Window.SetDefaultSize(1440, 900)
+    made.base().SetTitle(Tr("Keyframe"))
+    made.SetDoc(NewKeyframeDocument(keyframe.NewProject()))
+    made.SetContentStack(sit.NewStack())
+    made.ContentStack().SetTransitionType(sit.StackTransitionType.Crossfade)
+    discard made.ContentStack().AddNamed(made.BuildWelcome(), "welcome")
+    made.SetWorkspaceHost(sit.NewBox(sit.Orientation.Vertical, 0))
+    discard made.ContentStack().AddNamed(made.WorkspaceHost(), "workspace")
+    made.base().SetContent(made.ContentStack())
+    made.BuildBubbles()
+    made.InstallActions()
+    const owner = made.Clone()
+    discard made.base().Window.OnCloseRequest(fn() bool capture($owner) { owner.OnCloseRequest() })
+    made.ShowWelcome()
+    TestScriptMaybeRun(made)
+    const drop = sit.NewDropTarget(unported("48", "typeof"), sit.DragActionCopy())
+    const owner2 = made.Clone()
+    discard drop.OnDrop(fn(val sit.ContentValue, x f64, y f64) bool capture($owner2) {
+        const fl = val
+        const files = appcore.FilesOf(fl)
+        if unported("52", "call GLib.SList.length on GLib.SList<GLib.File>") == 0 return false
+        if owner2.ContentStack().GetVisibleChildName() == "welcome" {
+            const first = files.Clone()
+            if !first.GetPath().IsNone() && strings.EndsWith(cells.OrEmpty(first.GetPath()), ".keyframe") {
+                owner2.OpenProject(first)
+                return true
+            }
+            owner2.NewProject()
+        }
+        for f in files.Items() {
+            owner2.ImportPath(f.GetPath())
+        }
+        return true
+    })
+    made.base().Window.AddController(drop)
+    const minutes = app.SettingsInt("autosave-minutes", 5)
+    if minutes > 0 {
+        const owner3 = made.Clone()
+        made.SetAutosaveSource(sit.AddTimeoutSeconds(0, values.UintOfI32(minutes * 60), fn() bool capture($owner3) {
+            owner3.Autosave()
+            return true
+        }))
+    }
+    made
+}
+
+struct docKeyFuncData {
+    run fn(keyframe.Property, keyframe.Keyframe) void
+}
+
+struct DocKeyFunc implements cells.Handle<DocKeyFunc> {
+    cell cells.Cell<docKeyFuncData>
+
+    fn Clone(self) DocKeyFunc { DocKeyFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other DocKeyFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, p keyframe.Property, k keyframe.Keyframe) void { self.cell.With(fn(data docKeyFuncData) void capture(p, k) { runDocKeyFunc(data.run, p, k) }) }
+}
+
+fn NoDocKeyFunc() DocKeyFunc { DocKeyFunc { cell = cells.NullCell<docKeyFuncData>() } }
+
+fn NewDocKeyFunc($run fn(keyframe.Property, keyframe.Keyframe) void) DocKeyFunc { DocKeyFunc { cell = cells.NewCell<docKeyFuncData>(docKeyFuncData { run = run }) } }
+
+fn runDocKeyFunc(call fn(keyframe.Property, keyframe.Keyframe) void, p keyframe.Property, k keyframe.Keyframe) void { call(p, k) }

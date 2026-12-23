@@ -7,7 +7,10 @@ target linux
 source src
 test_source tests
 native_source native/bits.c target linux
+native_source native/effects.c target linux
+native_link dl target linux
 foreign c keyframe-bits 0.1.0 path native abi c/v1
+dependency draw 0.1.0 path ../../singularity-draw/draw
 dependency sinty 0.1.62 path ../../libsinty-own/repo/sinty
 dependency sinty.cells 0.1.0 path ../../libsinty-own/repo/cells
 dependency sinty.drawing 0.1.0 path ../../libsinty-own/repo/drawing
@@ -23,5 +26,6 @@ dependency sinty.shapes 0.1.0 path ../../libsinty-own/repo/shapes
 dependency sinty.streams 0.1.0 path ../../libsinty-own/repo/streams
 dependency sinty.typeset 0.1.0 path ../../libsinty-own/repo/typeset
 dependency sinty.values 0.1.0 path ../../libsinty-own/repo/values
+dependency texts ^0.1.15 registry foundation
 dependency sit 1.0.0 path ../../libsinty-own/sit/foundation/sit
 dependency sit.gio 1.0.0 path ../../libsinty-own/sit/foundation/gio

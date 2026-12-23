@@ -1,7 +1,6 @@
 package keyframe
 
 import sinty.cells
-import sinty.i18n
 import sinty.numeric
 import sinty.rasters
 import sinty.samples
@@ -463,17 +462,17 @@ fn BuiltinSpaces() cells.List<String> {
 }
 
 fn ColorManagementLabel(id String) String {
-    if id == "linear-srgb" return i18n.Tr("Linear sRGB / Rec.709")
-    if id == "srgb" return i18n.Tr("sRGB")
-    if id == "rec709" return i18n.Tr("Rec.709 (BT.1886)")
-    if id == "linear-rec2020" return i18n.Tr("Linear Rec.2020")
-    if id == "rec2020" return i18n.Tr("Rec.2020")
-    if id == "display-p3" return i18n.Tr("Display P3")
-    if id == "acescg" return i18n.Tr("ACEScg")
-    if id == "aces2065-1" return i18n.Tr("ACES2065-1")
-    if id == "acescct" return i18n.Tr("ACEScct")
-    if id == "aces-sdr" return i18n.Tr("ACES 1.0 SDR Video")
-    if id == "linear" return i18n.Tr("Linear (no conversion)")
+    if id == "linear-srgb" return Tr("Linear sRGB / Rec.709")
+    if id == "srgb" return Tr("sRGB")
+    if id == "rec709" return Tr("Rec.709 (BT.1886)")
+    if id == "linear-rec2020" return Tr("Linear Rec.2020")
+    if id == "rec2020" return Tr("Rec.2020")
+    if id == "display-p3" return Tr("Display P3")
+    if id == "acescg" return Tr("ACEScg")
+    if id == "aces2065-1" return Tr("ACES2065-1")
+    if id == "acescct" return Tr("ACEScct")
+    if id == "aces-sdr" return Tr("ACES 1.0 SDR Video")
+    if id == "linear" return Tr("Linear (no conversion)")
     return strings.Copy(id)
 }
 

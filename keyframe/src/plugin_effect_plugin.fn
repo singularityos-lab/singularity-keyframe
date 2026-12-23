@@ -1,0 +1,160 @@
+package keyframe
+
+import sinty.cells
+import sinty.jsondoc
+import sinty.samples
+import sinty.values
+import std.text as strings
+import texts
+
+extern c fn openEffect(path *const u8) u64 as keyframe_effect_open
+
+extern c fn effectText(module u64) *const u8 as keyframe_effect_text
+
+extern c fn effectSpace(module u64, numbers *const f64, count i32) f64 as keyframe_effect_space
+
+extern c fn drawEffect(module u64, pixels *f32, width i32, height i32, scale f64, numbers *const f64, count i32) void as keyframe_effect_draw
+
+/// What a parameter of an effect module holds.
+enum EffectParamKind {
+    Scalar
+    Angle
+    Percent
+    Color
+    Point
+    Toggle
+}
+
+fn effectParamKind(name String) EffectParamKind {
+    if name == "angle" return EffectParamKind.Angle
+    if name == "percent" return EffectParamKind.Percent
+    if name == "color" return EffectParamKind.Color
+    if name == "point" return EffectParamKind.Point
+    if name == "toggle" return EffectParamKind.Toggle
+    EffectParamKind.Scalar
+}
+
+struct effectParamData {
+    key String
+    label String
+    kind EffectParamKind
+    defaultValue samples.Doubles
+    min f64
+    max f64
+}
+
+/// One parameter of an effect module.
+struct EffectParam implements cells.Handle<EffectParam> {
+    cell cells.Cell<effectParamData>
+
+    fn Clone(self) EffectParam { EffectParam { cell = self.cell.Clone() } }
+
+    fn Same(self, other EffectParam) bool { self.cell.Same(other.cell) }
+
+    fn Key(self) String { cells.Read(self.cell, fn(data effectParamData) String { strings.Copy(data.key) }) }
+
+    fn Label(self) String { cells.Read(self.cell, fn(data effectParamData) String { strings.Copy(data.label) }) }
+
+    fn Kind(self) EffectParamKind { cells.Read(self.cell, fn(data effectParamData) EffectParamKind { data.kind }) }
+
+    fn DefaultValue(self) samples.Doubles { cells.Read(self.cell, fn(data effectParamData) samples.Doubles { data.defaultValue.Copy() }) }
+
+    fn Min(self) f64 { cells.Read(self.cell, fn(data effectParamData) f64 { data.min }) }
+
+    fn Max(self) f64 { cells.Read(self.cell, fn(data effectParamData) f64 { data.max }) }
+
+    fn Dims(self) i32 { self.DefaultValue().Size() }
+}
+
+struct effectPluginData {
+    module u64
+    id String
+    label String
+    category String
+    parameters cells.List<EffectParam>
+}
+
+/// An effect a module provides. A module exports three C functions: keyframe_effect_describe returns a JSON
+/// object with id, label, category and parameters (key, label, kind, default, min, max), keyframe_effect_margin
+/// returns the pixels the effect reaches outside of its layer, and keyframe_effect_render changes premultiplied
+/// RGBA pixels in place.
+struct EffectPlugin implements cells.Handle<EffectPlugin> {
+    cell cells.Cell<effectPluginData>
+
+    fn Clone(self) EffectPlugin { EffectPlugin { cell = self.cell.Clone() } }
+
+    fn Same(self, other EffectPlugin) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data effectPluginData) String { strings.Copy(data.id) }) }
+
+    fn Label(self) String { cells.Read(self.cell, fn(data effectPluginData) String { strings.Copy(data.label) }) }
+
+    fn Category(self) String { cells.Read(self.cell, fn(data effectPluginData) String { strings.Copy(data.category) }) }
+
+    fn Parameters(self) cells.List<EffectParam> { cells.Read(self.cell, fn(data effectPluginData) cells.List<EffectParam> { data.parameters.Clone() }) }
+
+    fn module(self) u64 { cells.Read(self.cell, fn(data effectPluginData) u64 { data.module }) }
+
+    fn Margin(self, numbers samples.Doubles) f64 {
+        // SAFETY: the module stays open and only reads the numbers during the call.
+        unsafe { return effectSpace(self.module(), numbers.Data(0), numbers.Size()) }
+    }
+
+    fn Render(self, pixels samples.Singles, width i32, height i32, scale f64, numbers samples.Doubles) void {
+        if width <= 0 || height <= 0 || pixels.Size() < width * height * 4 return
+        // SAFETY: the pixels hold width by height by four numbers, and both runs outlive the call.
+        unsafe { drawEffect(self.module(), pixels.Data(0), width, height, scale, numbers.Data(0), numbers.Size()) }
+    }
+}
+
+fn NoEffectPlugin() EffectPlugin { EffectPlugin { cell = cells.NullCell<effectPluginData>() } }
+
+/// Opens an effect module, or gives a null plugin when the file is not one.
+fn OpenEffectPlugin(path String) EffectPlugin {
+    const native = texts.NewCText(path)
+    var module u64 = 0
+    var words = ""
+    // SAFETY: the path outlives the call, and the text of the module lives as long as the module.
+    unsafe {
+        module = openEffect(native.Pointer())
+        if module != 0 { words = texts.TextFromPointer(effectText(module)) }
+    }
+    if module == 0 { return NoEffectPlugin() }
+    const parser = jsondoc.NewParser()
+    const parsed = parser.LoadFromData(words) else { return NoEffectPlugin() }
+    discard parsed
+    const root = parser.GetRoot()
+    if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object { return NoEffectPlugin() }
+    const about = root.GetObject()
+    const list = cells.Handles<EffectParam>()
+    if about.HasMember("parameters") {
+        const entries = about.GetArrayMember("parameters")
+        for node in entries.GetElements().Items() { list.Add(effectParam(node.GetObject())) }
+    }
+    EffectPlugin { cell = cells.NewCell(effectPluginData {
+        module = module id = memberText(about, "id") label = memberText(about, "label") category = memberText(about, "category") parameters = list
+    }) }
+}
+
+fn effectParam(about jsondoc.Object) EffectParam {
+    const start = samples.NewDoubles(0)
+    if about.HasMember("default") {
+        for node in about.GetArrayMember("default").GetElements().Items() { start.Add(node.GetDouble()) }
+    }
+    EffectParam { cell = cells.NewCell(effectParamData {
+        key = memberText(about, "key") label = memberText(about, "label") kind = effectParamKind(memberText(about, "kind")) defaultValue = start
+        min = memberNumber(about, "min", -1000000.0) max = memberNumber(about, "max", 1000000.0)
+    }) }
+}
+
+fn memberText(about jsondoc.Object, name String) String {
+    if !about.HasMember(name) { return "" }
+    about.GetStringMember(name)
+}
+
+fn memberNumber(about jsondoc.Object, name String, fallback f64) f64 {
+    if !about.HasMember(name) { return fallback }
+    about.GetDoubleMember(name)
+}

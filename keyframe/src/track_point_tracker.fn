@@ -1,7 +1,6 @@
 package keyframe
 
 import sinty.cells
-import sinty.i18n
 import sinty.numeric
 import sinty.rasters
 import sinty.samples
@@ -582,7 +581,7 @@ fn PointTrackerApply(res TrackResult, source KeyframeLayer, target KeyframeLayer
 fn ApplyToNewNull(res TrackResult, source KeyframeLayer, scale bool, rotation bool) KeyframeLayer {
     const comp = source.Comp()
     const n = NullLayer(comp)
-    n.SetName(comp.UniqueLayerName(i18n.Tr("Track Null")))
+    n.SetName(comp.UniqueLayerName(Tr("Track Null")))
     comp.AddLayer(n, numeric.MaxInt(0, comp.Layers().IndexOf(source)))
     PointTrackerApply(res, source, n, true, scale, rotation)
     return n

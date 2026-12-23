@@ -1,7 +1,6 @@
 package keyframe
 
 import sinty.cells
-import sinty.i18n
 import sinty.numeric
 import sinty.rasters
 import sinty.samples
@@ -136,9 +135,9 @@ fn PerDisplay(img rasters.FloatImage, f DisplayFunc) void {
 }
 
 fn EffectsColorRegister() void {
-    EffectRegistryAdd(NewEffectDef("brightness-contrast", i18n.Tr("Brightness & Contrast"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("brightness", i18n.Tr("Brightness"), 0.0).Range(-150.0, 150.0))
-        discard g.AddProp(Scalar("contrast", i18n.Tr("Contrast"), 0.0).Range(-100.0, 100.0))
+    EffectRegistryAdd(NewEffectDef("brightness-contrast", Tr("Brightness & Contrast"), Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("brightness", Tr("Brightness"), 0.0).Range(-150.0, 150.0))
+        discard g.AddProp(Scalar("contrast", Tr("Contrast"), 0.0).Range(-100.0, 100.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const br = values.Single(fx.Num("brightness", t) / 150.0 * 0.5)
         const co = values.Single(fx.Num("contrast", t) / 100.0)
@@ -149,13 +148,13 @@ fn EffectsColorRegister() void {
             b = values.Single(values.Single(values.Single(values.Single(b + br) - 0.5) * k) + 0.5)
         }))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("hue-saturation", i18n.Tr("Hue/Saturation"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Angle("hue", i18n.Tr("Master Hue"), 0.0))
-        discard g.AddProp(Scalar("saturation", i18n.Tr("Master Saturation"), 0.0).Range(-100.0, 100.0))
-        discard g.AddProp(Scalar("lightness", i18n.Tr("Master Lightness"), 0.0).Range(-100.0, 100.0))
-        discard g.AddProp(Toggle("colorize", i18n.Tr("Colorize"), false))
-        discard g.AddProp(Angle("colorize-hue", i18n.Tr("Colorize Hue"), 0.0))
-        discard g.AddProp(Scalar("colorize-saturation", i18n.Tr("Colorize Saturation"), 25.0).Range(0.0, 100.0))
+    EffectRegistryAdd(NewEffectDef("hue-saturation", Tr("Hue/Saturation"), Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Angle("hue", Tr("Master Hue"), 0.0))
+        discard g.AddProp(Scalar("saturation", Tr("Master Saturation"), 0.0).Range(-100.0, 100.0))
+        discard g.AddProp(Scalar("lightness", Tr("Master Lightness"), 0.0).Range(-100.0, 100.0))
+        discard g.AddProp(Toggle("colorize", Tr("Colorize"), false))
+        discard g.AddProp(Angle("colorize-hue", Tr("Colorize Hue"), 0.0))
+        discard g.AddProp(Scalar("colorize-saturation", Tr("Colorize Saturation"), 25.0).Range(0.0, 100.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const dh = values.Single(fx.Num("hue", t) / 360.0)
         const ds = values.Single(fx.Num("saturation", t) / 100.0)
@@ -180,13 +179,13 @@ fn EffectsColorRegister() void {
             HslToRgb(h, numeric.Clamp(s, 0.0, 1.0), numeric.Clamp(l, 0.0, 1.0), &r, &g, &b)
         }))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("levels", i18n.Tr("Levels"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Choice("channel", i18n.Tr("Channel"), cells.TextsOf([i18n.Tr("RGB"), i18n.Tr("Red"), i18n.Tr("Green"), i18n.Tr("Blue"), i18n.Tr("Alpha")]), 0))
-        discard g.AddProp(Scalar("input-black", i18n.Tr("Input Black"), 0.0).Range(0.0, 1.0).UiRange(0.0, 1.0))
-        discard g.AddProp(Scalar("input-white", i18n.Tr("Input White"), 1.0).Range(0.0, 1.0).UiRange(0.0, 1.0))
-        discard g.AddProp(Scalar("gamma", i18n.Tr("Gamma"), 1.0).Range(0.1, 10.0).UiRange(0.1, 4.0))
-        discard g.AddProp(Scalar("output-black", i18n.Tr("Output Black"), 0.0).Range(0.0, 1.0).UiRange(0.0, 1.0))
-        discard g.AddProp(Scalar("output-white", i18n.Tr("Output White"), 1.0).Range(0.0, 1.0).UiRange(0.0, 1.0))
+    EffectRegistryAdd(NewEffectDef("levels", Tr("Levels"), Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Choice("channel", Tr("Channel"), cells.TextsOf([Tr("RGB"), Tr("Red"), Tr("Green"), Tr("Blue"), Tr("Alpha")]), 0))
+        discard g.AddProp(Scalar("input-black", Tr("Input Black"), 0.0).Range(0.0, 1.0).UiRange(0.0, 1.0))
+        discard g.AddProp(Scalar("input-white", Tr("Input White"), 1.0).Range(0.0, 1.0).UiRange(0.0, 1.0))
+        discard g.AddProp(Scalar("gamma", Tr("Gamma"), 1.0).Range(0.1, 10.0).UiRange(0.1, 4.0))
+        discard g.AddProp(Scalar("output-black", Tr("Output Black"), 0.0).Range(0.0, 1.0).UiRange(0.0, 1.0))
+        discard g.AddProp(Scalar("output-white", Tr("Output White"), 1.0).Range(0.0, 1.0).UiRange(0.0, 1.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const ch = fx.Choice("channel", t)
         const ib = values.Single(fx.Num("input-black", t))
@@ -223,12 +222,12 @@ fn EffectsColorRegister() void {
             }
         }))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("curves", i18n.Tr("Curves"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+    EffectRegistryAdd(NewEffectDef("curves", Tr("Curves"), Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
         g.Attrs().Set("rgb", "0,0 1,1")
         g.Attrs().Set("red", "0,0 1,1")
         g.Attrs().Set("green", "0,0 1,1")
         g.Attrs().Set("blue", "0,0 1,1")
-        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+        discard g.AddProp(Percent("blend", Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const master = CurvePointsParse(fx.Attr("rgb", "0,0 1,1"))
         const cr = CurvePointsParse(fx.Attr("red", "0,0 1,1"))
@@ -250,10 +249,10 @@ fn EffectsColorRegister() void {
         }))
         MixOriginal(ctx.Buf().Img(), orig, 1.0 - fx.Num("blend", t) / 100.0)
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("exposure", i18n.Tr("Exposure"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("exposure", i18n.Tr("Exposure"), 0.0).Range(-20.0, 20.0).UiRange(-5.0, 5.0))
-        discard g.AddProp(Scalar("offset", i18n.Tr("Offset"), 0.0).Range(-2.0, 2.0).UiRange(-0.5, 0.5))
-        discard g.AddProp(Scalar("gamma", i18n.Tr("Gamma Correction"), 1.0).Range(0.01, 10.0).UiRange(0.1, 3.0))
+    EffectRegistryAdd(NewEffectDef("exposure", Tr("Exposure"), Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("exposure", Tr("Exposure"), 0.0).Range(-20.0, 20.0).UiRange(-5.0, 5.0))
+        discard g.AddProp(Scalar("offset", Tr("Offset"), 0.0).Range(-2.0, 2.0).UiRange(-0.5, 0.5))
+        discard g.AddProp(Scalar("gamma", Tr("Gamma Correction"), 1.0).Range(0.01, 10.0).UiRange(0.1, 3.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const k = values.Single(numeric.Pow(2.0, values.Single(fx.Num("exposure", t))))
         const off = values.Single(fx.Num("offset", t))
@@ -264,10 +263,10 @@ fn EffectsColorRegister() void {
             b = values.Single(numeric.Pow(numeric.Max(0.0, values.Single(values.Single(b * k) + off)), values.Single(1.0 / gm)))
         }))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("tint", i18n.Tr("Tint"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Color("black", i18n.Tr("Map Black To"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
-        discard g.AddProp(Color("white", i18n.Tr("Map White To"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
-        discard g.AddProp(Percent("amount", i18n.Tr("Amount to Tint"), 100.0).Range(0.0, 100.0))
+    EffectRegistryAdd(NewEffectDef("tint", Tr("Tint"), Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("black", Tr("Map Black To"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
+        discard g.AddProp(Color("white", Tr("Map White To"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard g.AddProp(Percent("amount", Tr("Amount to Tint"), 100.0).Range(0.0, 100.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const bl = fx.Vec("black", t)
         const wh = fx.Vec("white", t)
@@ -285,11 +284,11 @@ fn EffectsColorRegister() void {
             b = values.Single(b + values.Single(values.Single(tb - b) * amt))
         }))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("tritone", i18n.Tr("Tritone"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Color("highlights", i18n.Tr("Highlights"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
-        discard g.AddProp(Color("midtones", i18n.Tr("Midtones"), samples.DoublesOf([0.43, 0.32, 0.18, 1.0])))
-        discard g.AddProp(Color("shadows", i18n.Tr("Shadows"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
-        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+    EffectRegistryAdd(NewEffectDef("tritone", Tr("Tritone"), Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("highlights", Tr("Highlights"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard g.AddProp(Color("midtones", Tr("Midtones"), samples.DoublesOf([0.43, 0.32, 0.18, 1.0])))
+        discard g.AddProp(Color("shadows", Tr("Shadows"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
+        discard g.AddProp(Percent("blend", Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const hi = fx.Vec("highlights", t)
         const mi = fx.Vec("midtones", t)
@@ -318,11 +317,11 @@ fn EffectsColorRegister() void {
         }))
         MixOriginal(ctx.Buf().Img(), orig, 1.0 - fx.Num("blend", t) / 100.0)
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("color-balance", i18n.Tr("Color Balance"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+    EffectRegistryAdd(NewEffectDef("color-balance", Tr("Color Balance"), Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
         for tone in cells.TextsOf(["shadow", "midtone", "highlight"]).Items() {
-            discard g.AddProp(Scalar(tone + "-red", i18n.Tr("Shadow Red Balance") if tone == "shadow" else (i18n.Tr("Midtone Red Balance") if tone == "midtone" else i18n.Tr("Highlight Red Balance")), 0.0).Range(-100.0, 100.0))
-            discard g.AddProp(Scalar(tone + "-green", i18n.Tr("Shadow Green Balance") if tone == "shadow" else (i18n.Tr("Midtone Green Balance") if tone == "midtone" else i18n.Tr("Highlight Green Balance")), 0.0).Range(-100.0, 100.0))
-            discard g.AddProp(Scalar(tone + "-blue", i18n.Tr("Shadow Blue Balance") if tone == "shadow" else (i18n.Tr("Midtone Blue Balance") if tone == "midtone" else i18n.Tr("Highlight Blue Balance")), 0.0).Range(-100.0, 100.0))
+            discard g.AddProp(Scalar(tone + "-red", Tr("Shadow Red Balance") if tone == "shadow" else (Tr("Midtone Red Balance") if tone == "midtone" else Tr("Highlight Red Balance")), 0.0).Range(-100.0, 100.0))
+            discard g.AddProp(Scalar(tone + "-green", Tr("Shadow Green Balance") if tone == "shadow" else (Tr("Midtone Green Balance") if tone == "midtone" else Tr("Highlight Green Balance")), 0.0).Range(-100.0, 100.0))
+            discard g.AddProp(Scalar(tone + "-blue", Tr("Shadow Blue Balance") if tone == "shadow" else (Tr("Midtone Blue Balance") if tone == "midtone" else Tr("Highlight Blue Balance")), 0.0).Range(-100.0, 100.0))
         }
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const sv = samples.DoublesOf([fx.Num("shadow-red", t), fx.Num("shadow-green", t), fx.Num("shadow-blue", t)])
@@ -345,9 +344,9 @@ fn EffectsColorRegister() void {
             b = c.At(2)
         }))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("channel-mixer", i18n.Tr("Channel Mixer"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+    EffectRegistryAdd(NewEffectDef("channel-mixer", Tr("Channel Mixer"), Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
         const outs = cells.TextsOf(["red", "green", "blue"])
-        const labels = cells.TextsOf([i18n.Tr("Red-Red"), i18n.Tr("Red-Green"), i18n.Tr("Red-Blue"), i18n.Tr("Green-Red"), i18n.Tr("Green-Green"), i18n.Tr("Green-Blue"), i18n.Tr("Blue-Red"), i18n.Tr("Blue-Green"), i18n.Tr("Blue-Blue")])
+        const labels = cells.TextsOf([Tr("Red-Red"), Tr("Red-Green"), Tr("Red-Blue"), Tr("Green-Red"), Tr("Green-Green"), Tr("Green-Blue"), Tr("Blue-Red"), Tr("Blue-Green"), Tr("Blue-Blue")])
         var li = 0
         for o in outs.Items() {
             for i in outs.Items() {
@@ -356,7 +355,7 @@ fn EffectsColorRegister() void {
                 discard g.AddProp(Scalar(o + "-" + i, labels.At(before), 100.0 if strings.Equal(o, i) else 0.0).Range(-200.0, 200.0))
             }
         }
-        discard g.AddProp(Toggle("monochrome", i18n.Tr("Monochrome"), false))
+        discard g.AddProp(Toggle("monochrome", Tr("Monochrome"), false))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const m = samples.NewDoubles(9)
         const outs = cells.TextsOf(["red", "green", "blue"])
@@ -380,9 +379,9 @@ fn EffectsColorRegister() void {
             b = values.Single(numeric.Max(0.0, nb))
         }))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("black-white", i18n.Tr("Black & White"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Toggle("tint", i18n.Tr("Tint"), false))
-        discard g.AddProp(Color("tint-color", i18n.Tr("Tint Color"), samples.DoublesOf([0.9, 0.8, 0.6, 1.0])))
+    EffectRegistryAdd(NewEffectDef("black-white", Tr("Black & White"), Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Toggle("tint", Tr("Tint"), false))
+        discard g.AddProp(Color("tint-color", Tr("Tint Color"), samples.DoublesOf([0.9, 0.8, 0.6, 1.0])))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const tint = fx.Toggle("tint", t)
         const tc = fx.Vec("tint-color", t)
@@ -394,9 +393,9 @@ fn EffectsColorRegister() void {
             b = values.Single(l * values.Single(tc2.At(2))) if tint else l
         }))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("color-lut", i18n.Tr("Apply Color LUT"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+    EffectRegistryAdd(NewEffectDef("color-lut", Tr("Apply Color LUT"), Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
         g.Attrs().Set("file", "")
-        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+        discard g.AddProp(Percent("blend", Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const path = fx.Attr("file", "")
         if path == "" return
@@ -429,7 +428,7 @@ fn EffectsColorRegister() void {
         }))
         MixOriginal(ctx.Buf().Img(), orig, 1.0 - fx.Num("blend", t) / 100.0)
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("color-convert", i18n.Tr("Color Space Transform"), i18n.Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
+    EffectRegistryAdd(NewEffectDef("color-convert", Tr("Color Space Transform"), Tr("Color Correction"), NewEffectBuild(fn(g PropGroup) void {
         g.Attrs().Set("from", "srgb")
         g.Attrs().Set("to", "linear-srgb")
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {

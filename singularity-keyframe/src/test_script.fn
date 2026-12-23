@@ -1,0 +1,575 @@
+package main
+
+import sinty.appcore
+import sinty.cells
+import keyframe
+import sinty.numeric
+import sinty.platform
+import sinty.samples
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct testScriptData {
+    win KeyframeWindow
+    lines cells.List<String>
+    index i32
+}
+
+struct TestScript implements cells.Handle<TestScript> {
+    cell cells.Cell<testScriptData>
+
+    fn Clone(self) TestScript { TestScript { cell = self.cell.Clone() } }
+
+    fn Same(self, other TestScript) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Win(self) KeyframeWindow { cells.Read(self.cell, fn(data testScriptData) KeyframeWindow { data.win.Clone() }) }
+
+    fn SetWin(self, value KeyframeWindow) void { self.cell.Edit(fn(&data testScriptData) void capture(value) { data.win = value.Clone() }) }
+
+    fn Lines(self) cells.List<String> { cells.Read(self.cell, fn(data testScriptData) cells.List<String> { data.lines.Clone() }) }
+
+    fn SetLines(self, value cells.List<String>) void { self.cell.Edit(fn(&data testScriptData) void capture(value) { data.lines = value.Clone() }) }
+
+    fn Index(self) i32 { cells.Read(self.cell, fn(data testScriptData) i32 { data.index }) }
+
+    fn SetIndex(self, value i32) void { self.cell.Edit(fn(&data testScriptData) void capture(value) { data.index = value }) }
+
+    fn Step(self) void {
+        while self.Index() < self.Lines().Size() {
+            const before = self.Index()
+            self.SetIndex(self.Index() + 1)
+            const line = cells.Strip(self.Lines().At(before))
+            if line == "" || strings.StartsWith(line, "#") continue
+            var wait u32 = 400
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = self.Run(line) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                wait = got
+                break
+            }
+            match failure {
+                Some(e): {
+                    values.PrintError("script: " + line + " failed: " + e.Message + "\n")
+                }
+                None: {}
+            }
+            values.PrintError("script: ok " + line + "\n")
+            const owner = self.Clone()
+            discard sit.AddTimeout(0, wait, fn() bool capture($owner) {
+                owner.Step()
+                return false
+            })
+            return
+        }
+        values.PrintError("script: finished\n")
+        unported("50", "function GLib.Object.unref")
+    }
+
+    fn Run(self, line String) Result<u32, values.Fault> {
+        const a = cells.Split(line, " ", 0)
+        const rest = cells.Substring(line, cells.Length(a.At(0)) + 1, -1) if cells.Length(line) > cells.Length(a.At(0)) else ""
+        const subject = a.At(0)
+        if subject == "sleep" return .Ok(values.UintOfI32(numeric.ParseInt(a.At(1))))
+        if subject == "maximize" {
+            self.Win().base().Window.Maximize()
+            return .Ok(900)
+        }
+        if subject == "dark" {
+            unported("73", "call Singularity.Style.StyleManager.apply_color_scheme on Singularity.Style.StyleManager")
+            return .Ok(600)
+        }
+        if subject == "new" {
+            self.Win().NewProject()
+            return .Ok(900)
+        }
+        if subject == "open" {
+            self.Win().OpenProject(platform.FileForPath(rest))
+            return .Ok(1200)
+        }
+        if subject == "demo" {
+            self.Win().LoadIntoWorkspace(Build(rest))
+            return .Ok(1500)
+        }
+        if subject == "action" {
+            values.Must(self.Win().base().Window.AsApplicationWindow()).ActivateAction(a.At(1), appcore.PlainVariant(appcore.VariantString(a.At(2)) if a.Size() > 2 else appcore.NoVariant()))
+            return .Ok(900)
+        }
+        if subject == "action-int" {
+            values.Must(self.Win().base().Window.AsApplicationWindow()).ActivateAction(a.At(1), appcore.PlainVariant(appcore.VariantInt32(numeric.ParseInt(a.At(2)))))
+            return .Ok(900)
+        }
+        if subject == "time" {
+            self.Win().Doc().Seek(values.ParseReal(a.At(1)))
+            return .Ok(900)
+        }
+        if subject == "select" {
+            const c = self.Win().Doc().Comp()
+            const n = numeric.ParseInt(a.At(1)) - 1
+            if !c.IsNull() && n >= 0 && n < c.Layers().Size() {
+                self.Win().Doc().SelectLayer(c.Layers().At(n), false)
+            }
+            return .Ok(700)
+        }
+        if subject == "expand" {
+            const cc = self.Win().Doc().Comp()
+            const m = numeric.ParseInt(a.At(1)) - 1
+            if !cc.IsNull() && m >= 0 && m < cc.Layers().Size() {
+                self.Win().Timeline().RevealAnimated(cc.Layers().At(m))
+            }
+            return .Ok(700)
+        }
+        if subject == "property" {
+            const l = self.Win().Doc().Primary()
+            if !l.IsNull() {
+                const p = l.Root().Find(a.At(1)).Askeyframe.Property()
+                if !p.IsNull() {
+                    self.Win().Doc().SetActiveProperty(p.Clone())
+                    if p.Keys().Size() > 0 {
+                        self.Win().Doc().SelectKey(p, p.Keys().At(0), false)
+                    } else {
+                        self.Win().Doc().EmitSelectionChanged()
+                    }
+                }
+            }
+            return .Ok(700)
+        }
+        if subject == "lower" {
+            values.Must(self.Win().base().Window.AsApplicationWindow()).ActivateAction("graph-editor", .None)
+            return .Ok(900)
+        }
+        if subject == "tab" {
+            const stack = TestScriptFindStack(self.Win().Inspector().base().AsWidget())
+            if !stack.IsNone() {
+                values.Must(stack).SetVisibleChildName(a.At(1))
+            }
+            return .Ok(700)
+        }
+        if subject == "comp" {
+            for comp in self.Win().Doc().Project().Compositions().Items() {
+                if comp.base.Name() == rest {
+                    self.Win().Doc().OpenComp(comp)
+                }
+            }
+            return .Ok(900)
+        }
+        if subject == "zoom" {
+            self.Win().Viewer().ApplyZoom(values.ParseReal(a.At(1)), -1.0, -1.0)
+            return .Ok(700)
+        }
+        if subject == "click" {
+            var b Option<sit.WidgetRef> = .None
+            for top in unported("129", "function Sit.Window.list_toplevels").Items() {
+                if !top.GetVisible() continue
+                b = TestScriptFindButton(top.AsWidget(), rest)
+                if !b.IsNone() break
+            }
+            if b.IsNone() {
+                return .Err(values.NewFault("GLib.FileError.NOENT", "no button " + rest))
+            }
+            if !values.Must(b).AsMenuButton().IsNone() {
+                values.Must(values.Must(b).AsMenuButton()).Popup()
+            } else {
+                values.Must(values.Must(b).AsButton()).Click()
+            }
+            return .Ok(900)
+        }
+        if subject == "play" {
+            self.Win().Doc().Play()
+            return .Ok(values.UintOfI32(numeric.ParseInt(a.At(1)) if a.Size() > 1 else 2000))
+        }
+        if subject == "stop" {
+            self.Win().Doc().Stop()
+            return .Ok(500)
+        }
+        if subject == "save" {
+            const done = keyframe.NativeFormatSave(self.Win().Doc().Project(), rest) else fault { return .Err(fault) }
+            discard done
+            return .Ok(600)
+        }
+        if subject == "queue-output" {
+            const q = self.Win().Doc().Project().RenderQueue()
+            if q.Size() > 0 {
+                q.At(q.Size() - 1).Outputs().At(0).SetFormat(a.At(1))
+                q.At(q.Size() - 1).Outputs().At(0).SetPath(a.At(2))
+                q.At(q.Size() - 1).SetStart(0.0)
+                q.At(q.Size() - 1).SetEnd(values.ParseReal(a.At(3) if a.Size() > 3 else "1"))
+            }
+            return .Ok(300)
+        }
+        if subject == "viewer-drag" {
+            var src = unported("157", "initializer list for Graphene.Point")
+            var dst = unported("157", "initializer list for Graphene.Point")
+            const p1 = self.Win().Viewer().ToView(values.ParseReal(a.At(1)), values.ParseReal(a.At(2)))
+            const p2 = self.Win().Viewer().ToView(values.ParseReal(a.At(3)), values.ParseReal(a.At(4)))
+            const area = unported("160", "initializer list for Graphene.Point")
+            unported("160", "ComputePoint takes only target Widget, x f64, y f64")
+            const area2 = unported("161", "initializer list for Graphene.Point")
+            unported("161", "ComputePoint takes only target Widget, x f64, y f64")
+            values.PrintError("script: drag " + format.I32(values.IntOfF64(src.X)) + "," + format.I32(values.IntOfF64(src.Y)) + " to " + format.I32(values.IntOfF64(dst.X)) + "," + format.I32(values.IntOfF64(dst.Y)) + "\n")
+            TestScriptPointer("move " + format.I32(values.IntOfF64(src.X)) + " " + format.I32(values.IntOfF64(src.Y)) + " press left drag " + format.I32(values.IntOfF64(dst.X)) + " " + format.I32(values.IntOfF64(dst.Y)) + " 20 15 wait 150 release left")
+            return .Ok(1500)
+        }
+        if subject == "viewer-click" {
+            var at = unported("166", "initializer list for Graphene.Point")
+            const pv = self.Win().Viewer().ToView(values.ParseReal(a.At(1)), values.ParseReal(a.At(2)))
+            const area = unported("168", "initializer list for Graphene.Point")
+            unported("168", "ComputePoint takes only target Widget, x f64, y f64")
+            TestScriptPointer("move " + format.I32(values.IntOfF64(at.X)) + " " + format.I32(values.IntOfF64(at.Y)) + " click left")
+            return .Ok(900)
+        }
+        if subject == "import" {
+            self.Win().ImportPath(.Some(strings.Copy(rest)))
+            for it in self.Win().Doc().Project().Items().Items() {
+                const f = it.Askeyframe.Footage()
+                if !f.IsNull() && f.Path() == rest && !self.Win().Doc().Comp().IsNull() {
+                    self.Win().AddFootageLayer(f)
+                }
+            }
+            return .Ok(1500)
+        }
+        if subject == "dump" {
+            values.PrintError("script: dump layers=" + format.I32(self.Win().Doc().Comp().Layers().Size() if !self.Win().Doc().Comp().IsNull() else -1) + " selection=" + format.I32(self.Win().Doc().Selection().Size()) + " queue=" + format.I32(self.Win().Doc().Project().RenderQueue().Size()) + "\n")
+            for rq in self.Win().Doc().Project().RenderQueue().Items() {
+                values.PrintError("script: queue " + rq.Status().ToId() + " " + (rq.Outputs().At(0).Path() if rq.Outputs().Size() > 0 else "") + " " + rq.Error() + "\n")
+            }
+            return .Ok(100)
+        }
+        if subject == "measure" {
+            TestScriptMeasureTree(self.Win().Inspector().base().AsWidget(), 0, numeric.ParseInt(a.At(1)))
+            return .Ok(300)
+        }
+        if subject == "choice" {
+            const parts = cells.Split(rest, "|", 0)
+            const cr = TestScriptFindChoice(self.Win().Inspector().base().AsWidget(), parts.At(0))
+            if cr.IsNull() {
+                return .Err(values.NewFault("GLib.FileError.NOENT", "no choice " + parts.At(0)))
+            }
+            unported("189", "assignment to Singularity.Widgets.ExpanderRow.expanded")
+            unported("190", "emission of Singularity.Widgets.SelectionRow.selected")
+            const pl = self.Win().Doc().Primary()
+            values.PrintError("script: choice " + parts.At(0) + "=" + format.U32(cr.Selected()) + " blend=" + (pl.Blend().Label() if !pl.IsNull() else "") + "\n")
+            return .Ok(900)
+        }
+        if subject == "expand-choice" {
+            const er = TestScriptFindChoice(self.Win().Inspector().base().AsWidget(), rest)
+            if !er.IsNull() {
+                unported("196", "assignment to Singularity.Widgets.ExpanderRow.expanded")
+            }
+            return .Ok(900)
+        }
+        if subject == "expression" {
+            if !self.Win().Doc().ActiveProperty().IsNull() {
+                Expression(self.Win(), self.Win().Doc().ActiveProperty())
+            }
+            return .Ok(1200)
+        }
+        if subject == "focus-viewer" {
+            discard self.Win().Viewer().base().GrabFocus()
+            values.PrintError("script: viewer focus " + format.Bool(self.Win().Viewer().base().HasFocus()) + "\n")
+            return .Ok(600)
+        }
+        if subject == "add-effect" {
+            const el = self.Win().Doc().Primary()
+            if !el.IsNull() {
+                const el2 = el.Clone()
+                const rest2 = strings.Copy(rest)
+                self.Win().Doc().Edit("fx", NewDocumentCallback(fn() void capture($el2, $rest2) {
+                    discard keyframe.EffectRegistryAddToLayer(el2, rest2)
+                    el2.MarkChanged()
+                }))
+            }
+            return .Ok(900)
+        }
+        if subject == "timeline-drag" {
+            var tp = unported("213", "initializer list for Graphene.Point")
+            const area = unported("214", "initializer list for Graphene.Point")
+            unported("214", "ComputePoint takes only target Widget, x f64, y f64")
+            const tdx = numeric.ParseInt(a.At(1))
+            TestScriptPointer("move " + format.I32(values.IntOfF64(tp.X)) + " " + format.I32(values.IntOfF64(tp.Y)) + " press left drag " + format.I32(values.IntOfF64(tp.X) + tdx) + " " + format.I32(values.IntOfF64(tp.Y)) + " 20 15 wait 150 release left")
+            return .Ok(1500)
+        }
+        if subject == "inspector-end" {
+            const ist = TestScriptFindStack(self.Win().Inspector().base().AsWidget())
+            const isw = values.Must(values.Must(ist).GetVisibleChild()).AsScrolledWindow() if !ist.IsNone() else .None
+            if !isw.IsNone() {
+                values.Must(isw).GetVadjustment().SetValue(values.Must(isw).GetVadjustment().GetUpper() - values.Must(isw).GetVadjustment().GetPageSize() - (values.ParseReal(a.At(1)) if a.Size() > 1 else 0.0))
+            }
+            return .Ok(800)
+        }
+        if subject == "inspector-at" {
+            const ast = TestScriptFindStack(self.Win().Inspector().base().AsWidget())
+            const asw = values.Must(values.Must(ast).GetVisibleChild()).AsScrolledWindow() if !ast.IsNone() else .None
+            if !asw.IsNone() {
+                values.Must(asw).GetVadjustment().SetValue(values.ParseReal(a.At(1)))
+            }
+            if !asw.IsNone() {
+                values.PrintError("script: inspector upper " + values.Fixed(values.Must(asw).GetVadjustment().GetUpper(), 0) + "\n")
+            }
+            return .Ok(800)
+        }
+        if subject == "timeline-width" {
+            values.PrintError("script: timeline left " + format.I32(self.Win().Timeline().LeftWidth()) + "\n")
+            return .Ok(100)
+        }
+        if subject == "close-dialogs" {
+            for top in unported("233", "function Sit.Window.list_toplevels").Items() {
+                const dlg = unported("234", "cast from Sit.Window to Singularity.Widgets.AppDialog?")
+                if !dlg.IsNone() && values.Must(dlg).Window.GetVisible() {
+                    values.Must(dlg).CloseDialog()
+                }
+            }
+            return .Ok(900)
+        }
+        if subject == "deselect" {
+            self.Win().Doc().SelectLayer(keyframe.NoKeyframeLayer(), false)
+            return .Ok(500)
+        }
+        if subject == "shot" {
+            const dir = cells.Or(values.EnvironmentText("KEYFRAME_SHOTS"), values.TemporaryDirectory())
+            unported("243", "function GLib.Process.spawn_command_line_async")
+            return .Ok(1000)
+        }
+        return .Err(values.NewFault("GLib.FileError.INVAL", "unknown command " + a.At(0)))
+    }
+}
+
+fn NoTestScript() TestScript { TestScript { cell = cells.NullCell<testScriptData>() } }
+
+fn testScriptFields() testScriptData {
+
+    testScriptData {
+        win = NoKeyframeWindow()
+        lines = cells.NullList<String>()
+        index = 0
+    }
+}
+
+fn freshTestScript() TestScript {
+
+    TestScript { cell = cells.NewCell(testScriptFields()) }
+}
+
+fn NewTestScript() TestScript {
+    const made = freshTestScript()
+    made
+}
+
+@threadlocal
+var testScriptStartedKept bool = false
+
+fn TestScriptStarted() bool { testScriptStartedKept.With(fn(value bool) bool { value }) }
+
+fn SetTestScriptStarted(fresh bool) void {
+    testScriptStartedKept.Edit(fn(&value bool) void capture(fresh) { value = fresh })
+}
+
+fn TestScriptMaybeRun(win KeyframeWindow) void {
+    const path = values.EnvironmentText("SINGULARITY_KEYFRAME_TEST_SCRIPT")
+    if path.IsNone() || cells.IsText(path, "") || TestScriptStarted() return
+    SetTestScriptStarted(true)
+    var text Option<String> = .None
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(cells.OrEmpty(path)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        text = .Some(got.Text())
+        break
+    }
+    match failure {
+        Some(e): {
+            values.PrintError("script: " + e.Message + "\n")
+            return
+        }
+        None: {}
+    }
+    const s = NewTestScript()
+    s.SetWin(win.Clone())
+    s.SetLines(cells.Split(cells.OrEmpty(text), "\n", 0))
+    unported("25", "call GLib.Object.ref on x")
+    const s2 = s.Clone()
+    discard sit.AddTimeout(0, 900, fn() bool capture($s2) {
+        s2.Step()
+        return false
+    })
+}
+
+fn TestScriptFindButton(w sit.WidgetRef, label String) Option<sit.WidgetRef> {
+    if !w.AsButton().IsNone() && values.Must(w.AsButton()).GetLabel() == label && w.IsVisible() return .Some(w)
+    if !w.AsMenuButton().IsNone() && values.Must(w.AsMenuButton()).GetLabel() == label && w.IsVisible() return .Some(w)
+    var c = w.GetFirstChild()
+    while !c.IsNone() {
+        const r = TestScriptFindButton(values.Must(c), label)
+        if !r.IsNone() return r
+        c = values.Must(c).GetNextSibling()
+    }
+    return .None
+}
+
+fn TestScriptPointer(args String) void {
+    const vptr = cells.Or(values.EnvironmentText("KEYFRAME_VPTR"), "vptr")
+    var failure Option<values.Fault> = .None
+    while true {
+        unported("253", "function GLib.Process.spawn_command_line_async")
+        break
+    }
+    match failure {
+        Some(e): {
+            values.PrintError("script: pointer " + e.Message + "\n")
+        }
+        None: {}
+    }
+}
+
+fn TestScriptMeasureTree(w sit.WidgetRef, depth i32, limit i32) void {
+    var min = 0
+    var nat = 0
+    var mb = 0
+    var nb = 0
+    const found = w.Measure(sit.Orientation.Horizontal, -1)
+    min = found.Minimum
+    nat = found.Natural
+    mb = found.MinimumBaseline
+    nb = found.NaturalBaseline
+    if min >= limit {
+        var extra = ""
+        if !w.AsLabel().IsNone() {
+            extra = values.Must(w.AsLabel()).GetLabel()
+        }
+        values.PrintError("script: measure " + values.RepeatText(32, depth) + unported("265", "call GLib.Type.name on GLib.Type") + " min=" + format.I32(min) + " " + extra + "\n")
+    }
+    var c = w.GetFirstChild()
+    while !c.IsNone() {
+        TestScriptMeasureTree(values.Must(c), depth + 1, limit)
+        c = values.Must(c).GetNextSibling()
+    }
+}
+
+fn TestScriptFindChoice(w sit.WidgetRef, title String) ChoiceRow {
+    if unported("271", "type test Singularity.Apps.Keyframe.ChoiceRow") && unported("271", "member Singularity.Widgets.ActionRow.title of Singularity.Widgets.SelectionRow") == title && w.IsDrawable() return unported("271", "cast from Sit.Widget to Singularity.Apps.Keyframe.ChoiceRow")
+    var c = w.GetFirstChild()
+    while !c.IsNone() {
+        const r = TestScriptFindChoice(values.Must(c), title)
+        if !r.IsNull() return r.Clone()
+        c = values.Must(c).GetNextSibling()
+    }
+    return NoChoiceRow()
+}
+
+fn TestScriptFindStack(w sit.WidgetRef) Option<sit.Stack> {
+    if unported("280", "type test Sit.Stack") return .Some(unported("280", "cast from Sit.Widget to Sit.Stack"))
+    var c = w.GetFirstChild()
+    while !c.IsNone() {
+        const r = TestScriptFindStack(values.Must(c))
+        if !r.IsNone() return r
+        c = values.Must(c).GetNextSibling()
+    }
+    return .None
+}
+
+fn Build(kind String) keyframe.Project {
+    const p = keyframe.NewProject()
+    const comp = keyframe.NewComposition("Title", 1280, 720, 30.0, 4.0)
+    comp.SetBackground(samples.DoublesOf([0.04, 0.04, 0.07, 1.0]))
+    p.AddItem(comp.base)
+    const bg = keyframe.FactorySolid(comp, "Background", samples.DoublesOf([0.1, 0.1, 0.2, 1.0]), 0, 0)
+    const ramp = keyframe.EffectRegistryAddToLayer(bg, "gradient-ramp")
+    ramp.Prop("end").SetValue(samples.DoublesOf([1280.0, 720.0, 0.0]))
+    ramp.Prop("start-color").SetValue(samples.DoublesOf([0.03, 0.04, 0.12, 1.0]))
+    ramp.Prop("end-color").SetValue(samples.DoublesOf([0.32, 0.06, 0.24, 1.0]))
+    comp.AddLayer(bg, 0)
+    const shape = keyframe.ShapeLayer(comp, "Orbit")
+    const grp = keyframe.ShapeGroup("Star")
+    discard grp.Group("contents").AddGroup(keyframe.Star(false, 5, 46.0, 20.0))
+    discard grp.Group("contents").AddGroup(keyframe.Stroke(samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 3.0))
+    discard grp.Group("contents").AddGroup(keyframe.Fill(samples.DoublesOf([1.0, 0.55, 0.12, 1.0])))
+    discard shape.Contents().AddGroup(grp)
+    const rep = keyframe.Repeater(6)
+    rep.Group("transform").Prop("position").SetValue(samples.DoublesOf([0.0, 0.0]))
+    rep.Group("transform").Prop("anchor").SetValue(samples.DoublesOf([0.0, 160.0]))
+    rep.Group("transform").Prop("rotation").SetValue(samples.DoublesOf([60.0]))
+    rep.Group("transform").Prop("end-opacity").SetValue(samples.DoublesOf([35.0]))
+    discard shape.Contents().AddGroup(rep)
+    const pos = shape.Transform().Prop("position")
+    discard pos.SetKey(0.0, samples.DoublesOf([260.0, 520.0, 0.0]))
+    discard pos.SetKey(1.5, samples.DoublesOf([640.0, 300.0, 0.0]))
+    discard pos.SetKey(3.0, samples.DoublesOf([1020.0, 480.0, 0.0]))
+    for k in pos.Keys().Items() {
+        k.SetEasyEase()
+    }
+    const rot = shape.Transform().Prop("rotation")
+    discard rot.SetKey(0.0, samples.DoublesOf([0.0]))
+    discard rot.SetKey(4.0, samples.DoublesOf([240.0]))
+    shape.Transform().Prop("scale").SetValue(samples.DoublesOf([70.0, 70.0, 100.0]))
+    shape.SetMotionBlur(true)
+    comp.AddLayer(shape, 0)
+    const line = keyframe.ShapeLayer(comp, "Wave")
+    const lg = keyframe.ShapeGroup("Wave")
+    const path = keyframe.NewBezPath()
+    path.SetClosed(false)
+    path.Add(-420.0, 0.0, 0.0, 0.0, 140.0, -120.0)
+    path.Add(0.0, 0.0, -140.0, 120.0, 140.0, -120.0)
+    path.Add(420.0, 0.0, -140.0, 120.0, 0.0, 0.0)
+    discard lg.Group("contents").AddGroup(keyframe.PathShape(path))
+    const ls = keyframe.GradientStroke(8.0)
+    ls.Attrs().Set("cap", "round")
+    ls.Prop("stops").SetValue(samples.DoublesOf([0.0, 0.2, 0.8, 1.0, 1.0, 1.0, 0.9, 0.3, 0.9, 1.0]))
+    ls.Prop("start").SetValue(samples.DoublesOf([-420.0, 0.0]))
+    ls.Prop("end").SetValue(samples.DoublesOf([420.0, 0.0]))
+    discard lg.Group("contents").AddGroup(ls)
+    const trim = keyframe.FactoryTrim()
+    discard trim.Prop("end").SetKey(0.0, samples.DoublesOf([0.0]))
+    discard trim.Prop("end").SetKey(2.5, samples.DoublesOf([100.0]))
+    trim.Prop("end").Keys().At(0).SetEasyEase()
+    trim.Prop("end").Keys().At(1).SetEasyEase()
+    discard lg.Group("contents").AddGroup(trim)
+    discard line.Contents().AddGroup(lg)
+    line.Transform().Prop("position").SetValue(samples.DoublesOf([640.0, 600.0, 0.0]))
+    comp.AddLayer(line, 0)
+    const text = keyframe.TextLayer(comp, "Keyframe")
+    const doc = text.TextGroup().Prop("source-text").Text()
+    doc.SetSize(110.0)
+    doc.SetWeight(800)
+    text.Transform().Prop("position").SetValue(samples.DoublesOf([640.0, 230.0, 0.0]))
+    const an = keyframe.TextAnimator("Reveal")
+    const sel = keyframe.RangeSelector()
+    discard sel.Prop("start").SetKey(0.2, samples.DoublesOf([0.0]))
+    discard sel.Prop("start").SetKey(1.8, samples.DoublesOf([100.0]))
+    sel.Attrs().Set("shape", "ramp-up")
+    discard an.Group("selectors").AddGroup(sel)
+    const op = keyframe.AnimatorProperty("opacity")
+    op.SetValue(samples.DoublesOf([0.0]))
+    discard an.Group("properties").AddProp(op)
+    const ap = keyframe.AnimatorProperty("position")
+    ap.SetValue(samples.DoublesOf([0.0, 60.0]))
+    discard an.Group("properties").AddProp(ap)
+    discard text.TextGroup().Group("animators").AddGroup(an)
+    const shadow = keyframe.EffectRegistryAddToLayer(text, "drop-shadow")
+    shadow.Prop("distance").SetValue(samples.DoublesOf([6.0]))
+    shadow.Prop("softness").SetValue(samples.DoublesOf([12.0]))
+    comp.AddLayer(text, 0)
+    const sub = keyframe.TextLayer(comp, "Motion graphics, made here")
+    sub.TextGroup().Prop("source-text").Text().SetSize(36.0)
+    sub.Transform().Prop("position").SetValue(samples.DoublesOf([640.0, 330.0, 0.0]))
+    discard sub.Transform().Prop("opacity").SetKey(1.2, samples.DoublesOf([0.0]))
+    discard sub.Transform().Prop("opacity").SetKey(2.0, samples.DoublesOf([85.0]))
+    comp.AddLayer(sub, 0)
+    const glow = keyframe.Adjustment(comp)
+    const g = keyframe.EffectRegistryAddToLayer(glow, "glow")
+    g.Prop("threshold").SetValue(samples.DoublesOf([70.0]))
+    g.Prop("radius").SetValue(samples.DoublesOf([30.0]))
+    g.Prop("intensity").SetValue(samples.DoublesOf([0.6]))
+    comp.AddLayer(glow, 0)
+    p.SetModified(false)
+    return p
+}

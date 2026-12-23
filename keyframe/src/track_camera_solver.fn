@@ -679,7 +679,7 @@ fn EulerXyz(r Mat4, &a f64, &b f64, &c f64) void {
 
 fn CreateLayers(s CameraSolve, comp Composition, start f64, nulls bool, ground bool) KeyframeLayer {
     const cam = Camera(comp, 50.0)
-    cam.SetName(comp.UniqueLayerName(i18n.Tr("Solved Camera")))
+    cam.SetName(comp.UniqueLayerName(Tr("Solved Camera")))
     const cg = cam.Root().Group("camera")
     cg.Attrs().Set("one-node", "true")
     cg.Prop("zoom").SetValue(samples.DoublesOf([s.Zoom()]))
@@ -712,7 +712,7 @@ fn CreateLayers(s CameraSolve, comp Composition, start f64, nulls bool, ground b
             const n = NullLayer(comp)
             n.SetThreeD(true)
             idx += 1
-            n.SetName(comp.UniqueLayerName(i18n.Fill1(i18n.Tr("Track Point %d"), format.I32(idx))))
+            n.SetName(comp.UniqueLayerName(i18n.Fill1(Tr("Track Point %d"), format.I32(idx))))
             n.Transform().Prop("anchor").SetValue(samples.DoublesOf([50.0, 50.0, 0.0]))
             n.Transform().Prop("scale").SetValue(samples.DoublesOf([10.0, 10.0, 10.0]))
             n.Transform().Prop("position").SetValue(samples.DoublesOf([s.Points().At(p * 3), s.Points().At(p * 3 + 1), s.Points().At(p * 3 + 2)]))
@@ -776,7 +776,7 @@ fn GroundPlane(s CameraSolve, comp Composition) KeyframeLayer {
     EulerXyz(r, &a, &b, &c)
     const l = NullLayer(comp)
     l.SetThreeD(true)
-    l.SetName(comp.UniqueLayerName(i18n.Tr("Ground Plane")))
+    l.SetName(comp.UniqueLayerName(Tr("Ground Plane")))
     l.Transform().Prop("position").SetValue(samples.DoublesOf([cx, cy, cz]))
     l.Transform().Prop("orientation").SetValue(samples.DoublesOf([a, b, c]))
     return l

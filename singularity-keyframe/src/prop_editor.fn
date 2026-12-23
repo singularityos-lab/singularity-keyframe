@@ -1,0 +1,699 @@
+package main
+
+import sinty
+import sinty.cells
+import keyframe
+import sinty.numeric
+import sinty.samples
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct propActionsData {
+    doc KeyframeDocument
+    layer keyframe.KeyframeLayer
+    prop keyframe.Property
+    stopwatch Option<sit.ToggleButton>
+    exprButton Option<sit.Button>
+    host Option<sinty.ActionRow>
+    updating bool
+    requestExpressionEvent cells.Signal<keyframe.Property>
+}
+
+struct PropActions implements cells.Handle<PropActions> {
+    cell cells.Cell<propActionsData>
+
+    fn Clone(self) PropActions { PropActions { cell = self.cell.Clone() } }
+
+    fn Same(self, other PropActions) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) KeyframeDocument { cells.Read(self.cell, fn(data propActionsData) KeyframeDocument { data.doc.Clone() }) }
+
+    fn SetDoc(self, value KeyframeDocument) void { self.cell.Edit(fn(&data propActionsData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Layer(self) keyframe.KeyframeLayer { cells.Read(self.cell, fn(data propActionsData) keyframe.KeyframeLayer { data.layer.Clone() }) }
+
+    fn SetLayer(self, value keyframe.KeyframeLayer) void { self.cell.Edit(fn(&data propActionsData) void capture(value) { data.layer = value.Clone() }) }
+
+    fn Prop(self) keyframe.Property { cells.Read(self.cell, fn(data propActionsData) keyframe.Property { data.prop.Clone() }) }
+
+    fn SetProp(self, value keyframe.Property) void { self.cell.Edit(fn(&data propActionsData) void capture(value) { data.prop = value.Clone() }) }
+
+    fn Stopwatch(self) Option<sit.ToggleButton> { cells.Read(self.cell, fn(data propActionsData) Option<sit.ToggleButton> { data.stopwatch }) }
+
+    fn SetStopwatch(self, value Option<sit.ToggleButton>) void { self.cell.Edit(fn(&data propActionsData) void capture(value) { data.stopwatch = value }) }
+
+    fn ExprButton(self) sit.Button { cells.Read(self.cell, fn(data propActionsData) sit.Button { values.Must(data.exprButton) }) }
+
+    fn SetExprButton(self, value sit.Button) void { self.cell.Edit(fn(&data propActionsData) void capture(value) { data.exprButton = .Some(value) }) }
+
+    fn Host(self) sinty.ActionRow { cells.Read(self.cell, fn(data propActionsData) sinty.ActionRow { values.Must(data.host) }) }
+
+    fn SetHost(self, value sinty.ActionRow) void { self.cell.Edit(fn(&data propActionsData) void capture(value) { data.host = .Some(value) }) }
+
+    fn Updating(self) bool { cells.Read(self.cell, fn(data propActionsData) bool { data.updating }) }
+
+    fn SetUpdating(self, value bool) void { self.cell.Edit(fn(&data propActionsData) void capture(value) { data.updating = value }) }
+
+    fn OnRequestExpression(self, $handler fn(keyframe.Property) void) u64 { cells.Read(self.cell, fn(data propActionsData) cells.Signal<keyframe.Property> { data.requestExpressionEvent.Clone() }).Connect($handler) }
+
+    fn EmitRequestExpression(self, p keyframe.Property) void { cells.Read(self.cell, fn(data propActionsData) cells.Signal<keyframe.Property> { data.requestExpressionEvent.Clone() }).Emit(p) }
+
+    fn ForgetRequestExpression(self, id u64) void { cells.Read(self.cell, fn(data propActionsData) cells.Signal<keyframe.Property> { data.requestExpressionEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data propActionsData) cells.Signal<keyframe.Property> { data.requestExpressionEvent.Clone() }).Disconnect(id)
+    }
+
+    fn AddKey(self) void {
+        const lt = self.Layer().LayerTime(self.Doc().Time())
+        if self.Prop().Kind() == keyframe.PropKind.Path {
+            discard self.Prop().SetPathKey(lt, self.Prop().PathAt(lt))
+        } else {
+            if self.Prop().Kind() == keyframe.PropKind.Text {
+                discard self.Prop().SetTextKey(lt, self.Prop().TextAt(lt))
+            } else {
+                discard self.Prop().SetKey(lt, self.Prop().ValueAt(lt))
+            }
+        }
+    }
+
+    fn SetValue(self, v samples.Doubles) void {
+        const lt = self.Layer().LayerTime(self.Doc().Time())
+        const owner = self.Clone()
+        const v2 = v.Clone()
+        self.Doc().EditMerged("value:" + self.Layer().IdValue() + ":" + self.Prop().base.PathString(), Tr("Change Value"), NewDocumentCallback(fn() void capture($owner, lt, $v2) {
+            owner.Prop().SetValueAt(lt, v2)
+        }))
+    }
+
+    fn Refresh(self) void {
+        self.SetUpdating(true)
+        if !self.Stopwatch().IsNone() {
+            values.Must(self.Stopwatch()).SetActive(self.Prop().Keys().Size() > 0)
+        }
+        if self.Prop().HasExpression() {
+            self.ExprButton().AddCssClass("accent")
+        } else {
+            self.ExprButton().RemoveCssClass("accent")
+        }
+        self.Host().SetSubtitle(self.Prop().ExpressionError() if self.Prop().HasExpression() && self.Prop().ExpressionError() != "" else "")
+        self.SetUpdating(false)
+    }
+}
+
+fn NoPropActions() PropActions { PropActions { cell = cells.NullCell<propActionsData>() } }
+
+fn propActionsFields() propActionsData {
+
+    propActionsData {
+        doc = NoKeyframeDocument()
+        layer = keyframe.NoKeyframeLayer()
+        prop = keyframe.NoProperty()
+        stopwatch = .None
+        exprButton = .None
+        host = .None
+        updating = false
+        requestExpressionEvent = cells.NewSignal<keyframe.Property>()
+    }
+}
+
+fn freshPropActions() PropActions {
+
+    PropActions { cell = cells.NewCell(propActionsFields()) }
+}
+
+fn NewPropActions(doc KeyframeDocument, layer keyframe.KeyframeLayer, prop keyframe.Property, host sinty.ActionRow, suffix sit.Box, prefix Option<sit.Box>) PropActions {
+    const made = freshPropActions()
+    made.SetDoc(doc.Clone())
+    made.SetLayer(layer.Clone())
+    made.SetProp(prop.Clone())
+    made.SetHost(host)
+    if prop.Animatable() {
+        made.SetStopwatch(.Some(sit.NewToggleButton()))
+        values.Must(made.Stopwatch()).SetIconName("keyframe-stopwatch-symbolic")
+        values.Must(made.Stopwatch()).SetTooltipText(Tr("Animate This Property"))
+        values.Must(made.Stopwatch()).AddCssClass("flat")
+        values.Must(made.Stopwatch()).SetValign(sit.Align.Center)
+        values.Must(made.Stopwatch()).SetActive(prop.Keys().Size() > 0)
+        const owner2 = made.Clone()
+        const doc2 = doc.Clone()
+        const prop3 = prop.Clone()
+        discard values.Must(made.Stopwatch()).OnToggled(fn() void capture($owner2, $doc2, $prop3) {
+            if owner2.Updating() return
+            const owner = owner2.Clone()
+            const prop2 = prop3.Clone()
+            doc2.Edit(Tr("Toggle Animation"), NewDocumentCallback(fn() void capture($owner, $prop2) {
+                if values.Must(owner.Stopwatch()).GetActive() {
+                    owner.AddKey()
+                } else {
+                    prop2.ClearKeys()
+                }
+            }))
+        })
+        if !prefix.IsNone() {
+            values.Must(prefix).Append(values.Must(made.Stopwatch()))
+        } else {
+            host.AddPrefix(values.Must(made.Stopwatch()))
+        }
+        const keyBtn = sit.NewButtonFromIconName("keyframe-add-symbolic")
+        keyBtn.SetTooltipText(Tr("Add or Remove Keyframe at Current Time"))
+        keyBtn.AddCssClass("flat")
+        keyBtn.SetValign(sit.Align.Center)
+        const doc4 = doc.Clone()
+        const layer3 = layer.Clone()
+        const prop5 = prop.Clone()
+        const owner4 = made.Clone()
+        discard keyBtn.OnClicked(fn() void capture($doc4, $layer3, $prop5, $owner4) {
+            const layer2 = layer3.Clone()
+            const doc3 = doc4.Clone()
+            const prop4 = prop5.Clone()
+            const owner3 = owner4.Clone()
+            doc4.Edit(Tr("Keyframe"), NewDocumentCallback(fn() void capture($layer2, $doc3, $prop4, $owner3) {
+                const lt = layer2.LayerTime(doc3.Time())
+                const k = prop4.KeyAt(lt, 0.5 / (layer2.Comp().Fps() if !layer2.Comp().IsNull() else 30.0))
+                if !k.IsNull() {
+                    prop4.RemoveKey(k)
+                } else {
+                    owner3.AddKey()
+                }
+            }))
+        })
+        suffix.Append(keyBtn)
+    }
+    made.SetExprButton(sit.NewButtonWithLabel("="))
+    made.ExprButton().SetTooltipText(Tr("Expression"))
+    made.ExprButton().AddCssClass("flat")
+    made.ExprButton().SetValign(sit.Align.Center)
+    const owner = made.Clone()
+    const prop2 = prop.Clone()
+    discard made.ExprButton().OnClicked(fn() void capture($owner, $prop2) {
+        owner.EmitRequestExpression(prop2)
+    })
+    suffix.Append(made.ExprButton())
+    made
+}
+
+struct choicePropEditorData {
+    prop keyframe.Property
+    layer keyframe.KeyframeLayer
+    doc KeyframeDocument
+    actions PropActions
+    updating bool
+}
+
+struct ChoicePropEditor implements cells.Handle<ChoicePropEditor> {
+    base ChoiceRow
+    cell cells.Cell<choicePropEditorData>
+
+    fn Clone(self) ChoicePropEditor { ChoicePropEditor { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other ChoicePropEditor) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Prop(self) keyframe.Property { cells.Read(self.cell, fn(data choicePropEditorData) keyframe.Property { data.prop.Clone() }) }
+
+    fn SetProp(self, value keyframe.Property) void { self.cell.Edit(fn(&data choicePropEditorData) void capture(value) { data.prop = value.Clone() }) }
+
+    fn Layer(self) keyframe.KeyframeLayer { cells.Read(self.cell, fn(data choicePropEditorData) keyframe.KeyframeLayer { data.layer.Clone() }) }
+
+    fn SetLayer(self, value keyframe.KeyframeLayer) void { self.cell.Edit(fn(&data choicePropEditorData) void capture(value) { data.layer = value.Clone() }) }
+
+    fn Doc(self) KeyframeDocument { cells.Read(self.cell, fn(data choicePropEditorData) KeyframeDocument { data.doc.Clone() }) }
+
+    fn SetDoc(self, value KeyframeDocument) void { self.cell.Edit(fn(&data choicePropEditorData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Actions(self) PropActions { cells.Read(self.cell, fn(data choicePropEditorData) PropActions { data.actions.Clone() }) }
+
+    fn SetActions(self, value PropActions) void { self.cell.Edit(fn(&data choicePropEditorData) void capture(value) { data.actions = value.Clone() }) }
+
+    fn Updating(self) bool { cells.Read(self.cell, fn(data choicePropEditorData) bool { data.updating }) }
+
+    fn SetUpdating(self, value bool) void { self.cell.Edit(fn(&data choicePropEditorData) void capture(value) { data.updating = value }) }
+
+    fn Refresh(self) void {
+        self.SetUpdating(true)
+        const lt = self.Layer().LayerTime(self.Doc().Time())
+        if self.Prop().Kind() == keyframe.PropKind.Choice {
+            self.base.SetSelected(values.UintOfI32(numeric.ClampInt(values.IntOfF64(numeric.Round(self.Prop().ScalarAt(lt))), 0, self.Prop().Choices().Size() - 1)))
+        } else {
+            self.base.SetSelected(values.UintOfI32(numeric.ClampInt(values.IntOfF64(numeric.Round(self.Prop().ScalarAt(lt))) + 1, 0, 1000)))
+        }
+        self.Actions().Refresh()
+        self.SetUpdating(false)
+    }
+}
+
+fn NoChoicePropEditor() ChoicePropEditor { ChoicePropEditor { base = NoChoiceRow() cell = cells.NullCell<choicePropEditorData>() } }
+
+fn choicePropEditorFields() choicePropEditorData {
+
+    choicePropEditorData {
+        prop = keyframe.NoProperty()
+        layer = keyframe.NoKeyframeLayer()
+        doc = NoKeyframeDocument()
+        actions = NoPropActions()
+        updating = false
+    }
+}
+
+fn NewChoicePropEditor(doc KeyframeDocument, layer keyframe.KeyframeLayer, prop keyframe.Property) ChoicePropEditor {
+    const made = ChoicePropEditor {
+        base = NewChoiceRow(prop.base.Name(), ChoicePropEditorLabelsFor(layer, prop), .None)
+        cell = cells.NewCell(choicePropEditorFields())
+    }
+    made.SetDoc(doc.Clone())
+    made.SetLayer(layer.Clone())
+    made.SetProp(prop.Clone())
+    const box = sit.NewBox(sit.Orientation.Horizontal, 4)
+    box.SetValign(sit.Align.Center)
+    made.SetActions(NewPropActions(doc, layer, prop, made.base.Action(), box, .None))
+    made.base.Action().AddSuffix(box)
+    const owner2 = made.Clone()
+    const prop2 = prop.Clone()
+    discard made.base.OnSelected(fn(choice u32) void capture($owner2, $prop2) {
+        discard choice
+        if owner2.Updating() return
+        owner2.Actions().SetValue(samples.DoublesOf([f64.From(owner2.base.Selected()) - 1.0 if prop2.Kind() == keyframe.PropKind.Layer else f64.From(owner2.base.Selected())]))
+    })
+    made.Refresh()
+    made
+}
+
+fn ChoicePropEditorLabelsFor(layer keyframe.KeyframeLayer, prop keyframe.Property) cells.List<String> {
+    if prop.Kind() == keyframe.PropKind.Choice return prop.Choices().Copy()
+    var names = cells.TextsOf([Tr("None")])
+    if !layer.Comp().IsNull() {
+        for l in layer.Comp().Layers().Items() {
+            names.Add(format.I32(layer.Comp().IndexOf(l) + 1) + ". " + l.Name())
+        }
+    }
+    return names.Copy()
+}
+
+struct propEditorData {
+    prop keyframe.Property
+    layer keyframe.KeyframeLayer
+    doc KeyframeDocument
+    actions PropActions
+    spins cells.List<sit.SpinButton>
+    colorBtn Option<sinty.ColorPickerButton>
+    toggleSwitch Option<sit.Switch>
+    textEntry Option<sit.Entry>
+    updating bool
+    errorLabel Option<sit.Label>
+}
+
+struct PropEditor implements cells.Handle<PropEditor> {
+    native Option<sinty.ActionRow>
+    cell cells.Cell<propEditorData>
+
+    fn Clone(self) PropEditor { PropEditor { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other PropEditor) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.ActionRow { values.Must(self.native) }
+
+    fn Prop(self) keyframe.Property { cells.Read(self.cell, fn(data propEditorData) keyframe.Property { data.prop.Clone() }) }
+
+    fn SetProp(self, value keyframe.Property) void { self.cell.Edit(fn(&data propEditorData) void capture(value) { data.prop = value.Clone() }) }
+
+    fn Layer(self) keyframe.KeyframeLayer { cells.Read(self.cell, fn(data propEditorData) keyframe.KeyframeLayer { data.layer.Clone() }) }
+
+    fn SetLayer(self, value keyframe.KeyframeLayer) void { self.cell.Edit(fn(&data propEditorData) void capture(value) { data.layer = value.Clone() }) }
+
+    fn Doc(self) KeyframeDocument { cells.Read(self.cell, fn(data propEditorData) KeyframeDocument { data.doc.Clone() }) }
+
+    fn SetDoc(self, value KeyframeDocument) void { self.cell.Edit(fn(&data propEditorData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Actions(self) PropActions { cells.Read(self.cell, fn(data propEditorData) PropActions { data.actions.Clone() }) }
+
+    fn SetActions(self, value PropActions) void { self.cell.Edit(fn(&data propEditorData) void capture(value) { data.actions = value.Clone() }) }
+
+    fn Spins(self) cells.List<sit.SpinButton> { cells.Read(self.cell, fn(data propEditorData) cells.List<sit.SpinButton> { data.spins.Clone() }) }
+
+    fn SetSpins(self, value cells.List<sit.SpinButton>) void { self.cell.Edit(fn(&data propEditorData) void capture(value) { data.spins = value.Clone() }) }
+
+    fn ColorBtn(self) Option<sinty.ColorPickerButton> { cells.Read(self.cell, fn(data propEditorData) Option<sinty.ColorPickerButton> { data.colorBtn }) }
+
+    fn SetColorBtn(self, value Option<sinty.ColorPickerButton>) void { self.cell.Edit(fn(&data propEditorData) void capture(value) { data.colorBtn = value }) }
+
+    fn ToggleSwitch(self) Option<sit.Switch> { cells.Read(self.cell, fn(data propEditorData) Option<sit.Switch> { data.toggleSwitch }) }
+
+    fn SetToggleSwitch(self, value Option<sit.Switch>) void { self.cell.Edit(fn(&data propEditorData) void capture(value) { data.toggleSwitch = value }) }
+
+    fn TextEntry(self) Option<sit.Entry> { cells.Read(self.cell, fn(data propEditorData) Option<sit.Entry> { data.textEntry }) }
+
+    fn SetTextEntry(self, value Option<sit.Entry>) void { self.cell.Edit(fn(&data propEditorData) void capture(value) { data.textEntry = value }) }
+
+    fn Updating(self) bool { cells.Read(self.cell, fn(data propEditorData) bool { data.updating }) }
+
+    fn SetUpdating(self, value bool) void { self.cell.Edit(fn(&data propEditorData) void capture(value) { data.updating = value }) }
+
+    fn ErrorLabel(self) sit.Label { cells.Read(self.cell, fn(data propEditorData) sit.Label { values.Must(data.errorLabel) }) }
+
+    fn SetErrorLabel(self, value sit.Label) void { self.cell.Edit(fn(&data propEditorData) void capture(value) { data.errorLabel = .Some(value) }) }
+
+    fn Digits(self) i32 {
+        const subject = self.Prop().Kind()
+        if subject == keyframe.PropKind.Percent || subject == keyframe.PropKind.Angle return 1
+        if subject == keyframe.PropKind.Choice || subject == keyframe.PropKind.Toggle return 0
+        return 3 if self.Prop().UiMax() - self.Prop().UiMin() <= 10.0 else 1
+    }
+
+    fn BuildEditor(self, box sit.Box) void {
+        const subject = self.Prop().Kind()
+        match subject {
+            Color: {
+                self.SetColorBtn(.Some(sinty.NewColorPickerButton(sinty.Color { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 })))
+                values.Must(self.ColorBtn()).Button.SetValign(sit.Align.Center)
+                const owner = self.Clone()
+                discard values.Must(self.ColorBtn()).OnColorChanged(fn(c sinty.Color) void capture($owner) {
+                    if owner.Updating() return
+                    owner.Actions().SetValue(samples.DoublesOf([c.Red, c.Green, c.Blue, c.Alpha]))
+                })
+                box.Append(values.Must(self.ColorBtn()).Button)
+            }
+            Toggle: {
+                self.SetToggleSwitch(.Some(sit.NewSwitch()))
+                values.Must(self.ToggleSwitch()).SetValign(sit.Align.Center)
+                const owner = self.Clone()
+                discard values.Must(self.ToggleSwitch()).OnNotify("active", fn() void capture($owner) {
+                    if owner.Updating() return
+                    owner.Actions().SetValue(samples.DoublesOf([1.0 if values.Must(owner.ToggleSwitch()).GetActive() else 0.0]))
+                })
+                box.Append(values.Must(self.ToggleSwitch()))
+            }
+            Text: {
+                self.SetTextEntry(.Some(sit.NewEntry()))
+                values.Must(self.TextEntry()).SetWidthChars(14)
+                values.Must(self.TextEntry()).SetValign(sit.Align.Center)
+                const owner2 = self.Clone()
+                discard values.Must(self.TextEntry()).OnActivate(fn() void capture($owner2) {
+                    const lt = owner2.Layer().LayerTime(owner2.Doc().Time())
+                    const d = owner2.Prop().TextAt(lt).Copy()
+                    d.SetText(values.Must(owner2.TextEntry()).GetText())
+                    const owner = owner2.Clone()
+                    const d2 = d.Clone()
+                    owner2.Doc().Edit(Tr("Edit Text"), NewDocumentCallback(fn() void capture($owner, lt, $d2) {
+                        if owner.Prop().Keys().Size() > 0 {
+                            discard owner.Prop().SetTextKey(lt, d2)
+                        } else {
+                            owner.Prop().SetText(d2.Clone())
+                            owner.Prop().base.Touch()
+                        }
+                    }))
+                })
+                box.Append(values.Must(self.TextEntry()))
+            }
+            Path: {
+                const l = sit.NewLabel(Tr("Edit in the viewer"))
+                l.AddCssClass("dim-label")
+                box.Append(l)
+            }
+            _: {
+                var n = self.Prop().Dims()
+                if self.Prop().base.Key() == "position" || self.Prop().base.Key() == "anchor" || self.Prop().base.Key() == "scale" || self.Prop().base.Key() == "orientation" {
+                    if !self.Layer().ThreeD() && n > 2 {
+                        n = 2
+                    }
+                }
+                const spinBox = sit.NewBox(sit.Orientation.Vertical if n > 1 else sit.Orientation.Horizontal, 2)
+                spinBox.SetValign(sit.Align.Center)
+                box.Append(spinBox)
+                for i in range(0, n, 1) {
+                    const lo = self.Prop().Min() if self.Prop().Min() > -1e300 else -1e6
+                    const hi = self.Prop().Max() if self.Prop().Max() < 1e300 else 1e6
+                    const sb = sit.NewSpinButtonWithRange(lo, hi, 0.01 if self.Prop().UiMax() - self.Prop().UiMin() <= 10.0 else 1.0)
+                    sb.SetDigits(values.UintOfI32(self.Digits()))
+                    sb.SetWidthChars(7)
+                    sb.SetValign(sit.Align.Center)
+                    const idx = i
+                    const owner = self.Clone()
+                    discard sb.OnValueChanged(fn() void capture($owner, idx, sb) {
+                        if owner.Updating() return
+                        const v = owner.Prop().ValueAt(owner.Layer().LayerTime(owner.Doc().Time()))
+                        v.Set(idx, sb.GetValue())
+                        owner.Actions().SetValue(v)
+                    })
+                    self.Spins().Add(sb)
+                    spinBox.Append(sb)
+                }
+            }
+        }
+    }
+
+    fn Refresh(self) void {
+        self.SetUpdating(true)
+        const lt = self.Layer().LayerTime(self.Doc().Time())
+        const subject = self.Prop().Kind()
+        match subject {
+            Color: {
+                const v = self.Prop().ValueAt(lt)
+                const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+                c.Red = values.Single(numeric.Clamp(v.At(0), 0.0, 1.0))
+                c.Green = values.Single(numeric.Clamp(v.At(1), 0.0, 1.0))
+                c.Blue = values.Single(numeric.Clamp(v.At(2), 0.0, 1.0))
+                c.Alpha = values.Single(v.At(3) if v.Size() > 3 else 1.0)
+                values.Must(self.ColorBtn()).SetColor(c)
+            }
+            Toggle: {
+                values.Must(self.ToggleSwitch()).SetActive(self.Prop().ScalarAt(lt) > 0.5)
+            }
+            Text: {
+                if !values.Must(self.TextEntry()).HasFocus() {
+                    values.Must(self.TextEntry()).SetText(self.Prop().TextAt(lt).Text())
+                }
+            }
+            Path: {
+            }
+            _: {
+                const v = self.Prop().ValueAt(lt)
+                var i = 0
+                while i < self.Spins().Size() && i < v.Size() {
+                    if !self.Spins().At(i).HasFocus() {
+                        self.Spins().At(i).SetValue(v.At(i))
+                    }
+                    i += 1
+                }
+            }
+        }
+        self.Actions().Refresh()
+        self.ErrorLabel().SetLabel(self.Prop().ExpressionError() if self.Prop().HasExpression() && self.Prop().ExpressionError() != "" else "")
+        self.ErrorLabel().SetVisible(self.ErrorLabel().GetLabel() != "")
+        self.SetUpdating(false)
+    }
+}
+
+fn NoPropEditor() PropEditor { PropEditor { native = .None cell = cells.NullCell<propEditorData>() } }
+
+fn propEditorFields() propEditorData {
+
+    propEditorData {
+        prop = keyframe.NoProperty()
+        layer = keyframe.NoKeyframeLayer()
+        doc = NoKeyframeDocument()
+        actions = NoPropActions()
+        spins = cells.NewList<sit.SpinButton>(fn(value sit.SpinButton) sit.SpinButton { value }, fn(left sit.SpinButton, right sit.SpinButton) bool { false })
+        colorBtn = .None
+        toggleSwitch = .None
+        textEntry = .None
+        updating = false
+        errorLabel = .None
+    }
+}
+
+fn NewPropEditor(doc KeyframeDocument, layer keyframe.KeyframeLayer, prop keyframe.Property) PropEditor {
+    const made = PropEditor { native = .Some(sinty.NewActionRow(prop.base.Name(), "")) cell = cells.NewCell(propEditorFields()) }
+    made.SetDoc(doc.Clone())
+    made.SetLayer(layer.Clone())
+    made.SetProp(prop.Clone())
+    const box = sit.NewBox(sit.Orientation.Horizontal, 4)
+    box.SetValign(sit.Align.Center)
+    made.BuildEditor(box)
+    const head = sit.NewBox(sit.Orientation.Horizontal, 6)
+    made.SetActions(NewPropActions(doc, layer, prop, made.base(), box, .Some(head)))
+    const titleLabel = sit.NewLabel(prop.base.Name())
+    titleLabel.AddCssClass("title")
+    titleLabel.SetXalign(0)
+    titleLabel.SetHexpand(true)
+    titleLabel.SetValign(sit.Align.Center)
+    titleLabel.SetEllipsize(sit.EllipsizeMode.End)
+    titleLabel.SetTooltipText(prop.base.Name())
+    head.Append(titleLabel)
+    made.SetErrorLabel(sit.NewLabel(""))
+    made.ErrorLabel().AddCssClass("subtitle")
+    made.ErrorLabel().AddCssClass("error")
+    made.ErrorLabel().SetXalign(0)
+    made.ErrorLabel().SetWrap(true)
+    made.ErrorLabel().SetVisible(false)
+    const layout = sit.NewBox(sit.Orientation.Vertical, 6)
+    layout.SetMarginTop(8)
+    layout.SetMarginBottom(8)
+    layout.SetMarginStart(12)
+    layout.SetMarginEnd(12)
+    layout.Append(head)
+    const tnat = titleLabel.Measure(.Horizontal, -1).Natural
+    const bnat = box.Measure(.Horizontal, -1).Natural
+    var sw = 0
+    if !made.Actions().Stopwatch().IsNone() {
+        sw = 40
+    }
+    if sw + tnat + 12 + bnat > PropEditorRowAvailable() {
+        box.SetHalign(sit.Align.End)
+        layout.Append(box)
+    } else {
+        head.Append(box)
+    }
+    layout.Append(made.ErrorLabel())
+    made.base().Row.SetChild(layout)
+    made.Refresh()
+    made
+}
+
+fn PropEditorRowAvailable() i32 { 340 }
+
+struct choiceRowData {
+    row sinty.SelectionRow
+    labels cells.List<String>
+    selected u32
+    changed cells.Signal<u32>
+}
+
+/// A row that picks one of a list of names by its position.
+struct ChoiceRow implements cells.Handle<ChoiceRow> {
+    cell cells.Cell<choiceRowData>
+
+    fn Clone(self) ChoiceRow { ChoiceRow { cell = self.cell.Clone() } }
+
+    fn Same(self, other ChoiceRow) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Row(self) sinty.SelectionRow { cells.Read(self.cell, fn(data choiceRowData) sinty.SelectionRow { data.row }) }
+
+    fn Action(self) sinty.ActionRow { self.Row().Expander.Action }
+
+    fn AsWidget(self) sit.WidgetRef { self.Row().AsWidget() }
+
+    fn Labels(self) cells.List<String> { cells.Read(self.cell, fn(data choiceRowData) cells.List<String> { data.labels.Clone() }) }
+
+    fn Selected(self) u32 { cells.Read(self.cell, fn(data choiceRowData) u32 { data.selected }) }
+
+    /// Shows another choice and tells the handlers.
+    fn SetSelected(self, value u32) void {
+        const labels = self.Labels()
+        if value >= values.UintOfI32(labels.Size()) || value == self.Selected() return
+        self.cell.Edit(fn(&data choiceRowData) void capture(value) { data.selected = value })
+        self.Row().SetCurrentValue(labels.At(values.IntOfU32(value)))
+        self.tell()
+    }
+
+    fn OnSelected(self, $handler fn(u32) void) u64 { cells.Read(self.cell, fn(data choiceRowData) cells.Signal<u32> { data.changed.Clone() }).Connect($handler) }
+
+    fn tell(self) void { cells.Read(self.cell, fn(data choiceRowData) cells.Signal<u32> { data.changed.Clone() }).Emit(self.Selected()) }
+
+    fn choose(self, item String) void {
+        const labels = self.Labels()
+        for i in range(0, labels.Size(), 1) {
+            if labels.At(i) != item continue
+            const index = values.UintOfI32(i)
+            if index == self.Selected() return
+            self.cell.Edit(fn(&data choiceRowData) void capture(index) { data.selected = index })
+            self.tell()
+            return
+        }
+    }
+}
+
+fn NoChoiceRow() ChoiceRow { ChoiceRow { cell = cells.NullCell<choiceRowData>() } }
+
+fn NewChoiceRow(title String, labels cells.List<String>, subtitle Option<String>) ChoiceRow {
+    const row = sinty.NewSelectionRow(title, values.PlainTexts(labels), labels.At(0) if labels.Size() > 0 else "")
+    const made = ChoiceRow { cell = cells.NewCell(choiceRowData { row = row labels = labels.Copy() selected = 0 changed = cells.NewSignal<u32>() }) }
+    discard compactValue(row.AsWidget())
+    if !subtitle.IsNone() && !cells.IsText(subtitle, "") { row.Expander.Action.SetSubtitle(cells.OrEmpty(subtitle)) }
+    const owner = made.Clone()
+    row.OnSelected(fn(item String) void capture($owner) { owner.choose(item) })
+    made
+}
+
+fn compactValue(widget sit.Widget) bool {
+    match widget.AsLabel() {
+        Some(label): {
+            if label.HasCssClass("dim-label") {
+                label.SetEllipsize(.End)
+                label.SetMaxWidthChars(12)
+                discard label.OnNotify("label", fn() void capture(label) { label.SetTooltipText(label.GetLabel()) })
+                label.SetTooltipText(label.GetLabel())
+                return true
+            }
+        }
+        None: {}
+    }
+    var next = widget.GetFirstChild()
+    while true {
+        const child = next else { return false }
+        if compactValue(child) { return true }
+        next = child.GetNextSibling()
+    }
+    false
+}
+
+enum propRowKind {
+    Choice(ChoicePropEditor)
+    Value(PropEditor)
+}
+
+/// The row of one property, a list of choices or the editor its kind needs.
+struct PropRow implements cells.Handle<PropRow> {
+    kind propRowKind
+
+    fn Clone(self) PropRow {
+        PropRow { kind = match self.kind {
+            Choice(row): .Choice(row.Clone())
+            Value(row): .Value(row.Clone())
+        } }
+    }
+
+    fn Same(self, other PropRow) bool { self.AsWidget().Same(other.AsWidget()) }
+
+    fn AsWidget(self) sit.WidgetRef {
+        match self.kind {
+            Choice(row): row.base.AsWidget()
+            Value(row): row.base().AsWidget()
+        }
+    }
+
+    fn Refresh(self) void {
+        match self.kind {
+            Choice(row): row.Refresh()
+            Value(row): row.Refresh()
+        }
+    }
+
+    fn OnRequestExpression(self, $handler fn(keyframe.Property) void) u64 {
+        const actions = match self.kind {
+            Choice(row): row.Actions()
+            Value(row): row.Actions()
+        }
+        actions.OnRequestExpression($handler)
+    }
+}
+
+fn NewPropRow(doc KeyframeDocument, layer keyframe.KeyframeLayer, prop keyframe.Property) PropRow {
+    if prop.Kind() == keyframe.PropKind.Choice || prop.Kind() == keyframe.PropKind.Layer { return PropRow { kind = .Choice(NewChoicePropEditor(doc, layer, prop)) } }
+    PropRow { kind = .Value(NewPropEditor(doc, layer, prop)) }
+}

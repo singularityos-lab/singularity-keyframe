@@ -1,7 +1,6 @@
 package keyframe
 
 import sinty.cells
-import sinty.i18n
 import sinty.jsondoc
 import sinty.rasters
 import sinty.samples
@@ -209,7 +208,7 @@ fn ApplyOverrides(comp Composition, jsonValue String) Result<i32, values.Fault> 
     const got = JsonUtilParse(jsonValue) else fault { return .Err(fault) }
     const root = got.Clone()
     if root.GetNodeType() != jsondoc.NodeType.Object {
-        return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", i18n.Tr("Template values must be a JSON object")))
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", Tr("Template values must be a JSON object")))
     }
     const o = root.GetObject()
     var applied = 0

@@ -2,7 +2,6 @@ package keyframe
 
 import sinty
 import sinty.cells
-import sinty.i18n
 import sinty.jsondoc
 import sinty.numeric
 import sinty.samples
@@ -273,7 +272,7 @@ fn ParseJson(text String) Result<cells.List<TokenCurve>, values.Fault> {
     const got = JsonUtilParse(text) else fault { return .Err(fault) }
     const root = got.GetObject()
     if JsonUtilStr(root, "format", "") != "singularity-motion-tokens" {
-        return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", i18n.Tr("Not a motion tokens file")))
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", Tr("Not a motion tokens file")))
     }
     for e in root.GetArrayMember("tokens").GetElements().Items() {
         const o = e.GetObject()

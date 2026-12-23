@@ -1,0 +1,208 @@
+package main
+
+import sinty.cells
+import sinty.drawing
+import sinty.fibers
+import sinty.i18n
+import keyframe
+import sinty.numeric
+import sinty.printing
+import sinty.rasters
+import sinty.samples
+import sinty.values
+import sit
+import std.text as strings
+
+/// The page that holds one frame, fitted to the paper or filling it.
+fn FramePrintSource(frame rasters.FloatImage, title String) printing.PageSource {
+    const options = printing.NewExtraOptions(Tr("Frame"), Tr("How the frame is placed on the paper"))
+    discard options.AddSwitch("fill", Tr("Fill the Page"), .None, false)
+    const asked = options.Clone()
+    const image = frame.Clone()
+    const source = printing.NewCallbackSource(title, printing.NewPaginateFunc(fn(paper printing.PageFormat) i32 { 1 }), printing.NewRenderPageFunc(fn(cr sit.Canvas, page i32, paper printing.PageFormat) void capture($asked, $image) {
+        drawFrame(cr, paper, image, asked.GetBool("fill"))
+    }))
+    source.Base().SetExtraOptions(options)
+    source.Base().Clone()
+}
+
+fn drawFrame(cr sit.Canvas, paper printing.PageFormat, frame rasters.FloatImage, fill bool) void {
+    const width = f64.From(frame.Width())
+    const height = f64.From(frame.Height())
+    const sx = paper.ContentWidth() / width
+    const sy = paper.ContentHeight() / height
+    const scale = numeric.Max(sx, sy) if fill else numeric.Min(sx, sy)
+    cr.Save()
+    cr.Rectangle(paper.MarginLeft(), paper.MarginTop(), paper.ContentWidth(), paper.ContentHeight())
+    cr.Clip()
+    cr.Translate(paper.MarginLeft() + (paper.ContentWidth() - width * scale) / 2.0, paper.MarginTop() + (paper.ContentHeight() - height * scale) / 2.0)
+    cr.Scale(scale, scale)
+    cr.SetSourceSurface(framePicture(frame).Surface(), 0.0, 0.0)
+    cr.Paint()
+    cr.Restore()
+}
+
+fn framePicture(frame rasters.FloatImage) drawing.Picture {
+    drawing.PictureOfRows(frame.Width(), frame.Height(), 4, keyframe.Unpremultiplied(frame).ToRgba8(true))
+}
+
+fn CurrentFrame(w KeyframeWindow, withBackground bool) rasters.FloatImage {
+    const r = keyframe.NewKeyframeRenderer(w.Doc().Project())
+    const s = keyframe.NewRenderSettings()
+    s.SetUseCache(false)
+    const img = r.Render(w.Doc().Comp(), w.Doc().Time(), s)
+    r.Media().Close()
+    if withBackground {
+        const bg = w.Doc().Comp().Background().Copy()
+        const flat = rasters.NewFloatImageFilled(img.Width(), img.Height(), values.Single(bg.At(0)), values.Single(bg.At(1)), values.Single(bg.At(2)), 1.0)
+        keyframe.Blend(flat, keyframe.NewCompImage(img, 0, 0), rasters.BlendMode.Normal, true, false)
+        return flat
+    }
+    return img
+}
+
+fn ExportFrame(w KeyframeWindow) void {
+    if w.Doc().Comp().IsNull() return
+    const dlg = sit.NewFileDialog()
+    dlg.SetTitle(Tr("Save Frame As"))
+    dlg.SetInitialName(w.Doc().Comp().base.Name() + " " + values.Replaced(Format(w.Doc().Time(), w.Doc().Comp().Fps()), ":", "-") + ".png")
+    const w2 = w.Clone()
+    fibers.Start(fn() void capture(dlg, $w2) {
+        const outcome = dlg.Save(.Some(w2.Clone()), .None)
+        var failure Option<values.Fault> = .None
+        while true {
+            const f = outcome
+            if f.IsNull() return
+            const path = f.GetPath()
+            const lower = values.Down(cells.OrEmpty(path))
+            const img = CurrentFrame(w2, strings.EndsWith(lower, ".jpg") || strings.EndsWith(lower, ".jpeg"))
+            if strings.EndsWith(lower, ".exr") {
+                const got = keyframe.ExrEncode(img, true, true, true) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const done = values.WriteFile(cells.OrEmpty(path), got) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+            } else {
+                if strings.EndsWith(lower, ".tif") || strings.EndsWith(lower, ".tiff") {
+                    const got = keyframe.TiffEncode(img, 16, true, true) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    const done = values.WriteFile(cells.OrEmpty(path), got) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    discard done
+                } else {
+                    if strings.EndsWith(lower, ".jpg") || strings.EndsWith(lower, ".jpeg") {
+                        const done = keyframe.SavePixbuf(img, cells.OrEmpty(path), "jpeg", 92, false) else fault {
+                            failure = .Some(fault)
+                            break
+                        }
+                        discard done
+                    } else {
+                        if strings.EndsWith(lower, ".svg") {
+                            const done = Save(w2.Doc(), cells.OrEmpty(path)) else fault {
+                                failure = .Some(fault)
+                                break
+                            }
+                            discard done
+                        } else {
+                            const done = keyframe.SavePng(img, cells.OrEmpty(cells.CopyOption(path) if strings.EndsWith(cells.OrEmpty(path), ".png") else .Some(cells.OrEmpty(path) + ".png")), 16, true) else fault {
+                                failure = .Some(fault)
+                                break
+                            }
+                            discard done
+                        }
+                    }
+                }
+            }
+            w2.Toast(Tr("Frame saved"))
+            break
+        }
+        match failure {
+            Some(e): {
+                w2.Toast(i18n.Fill1(Tr("Can't save the frame: %s"), e.Message))
+            }
+            None: {}
+        }
+    })
+}
+
+fn PrintFrame(w KeyframeWindow) void {
+    if w.Doc().Comp().IsNull() return
+    const source = FramePrintSource(CurrentFrame(w, true), w.Doc().Comp().base.Name())
+    const parent = w.base().Window
+    fibers.Start(fn() void capture($source, parent) { discard printing.RunSource(.Some(parent), source, printing.NoJobOptions()) })
+}
+
+fn Save(doc KeyframeDocument, path String) Result<bool, values.Fault> {
+    const comp = doc.Comp()
+    const surface = unported("106", "new Cairo.SvgSurface (Cairo.SvgSurface)")
+    const cr = surface.Canvas()
+    cr.SetSourceRgb(comp.Background().At(0), comp.Background().At(1), comp.Background().At(2))
+    cr.Paint()
+    for i in range(comp.Layers().Size() - 1, 0 - 1, -1) {
+        const l = comp.Layers().At(i)
+        if !comp.LayerVisible(l, doc.Time()) continue
+        const lt = l.LayerTime(doc.Time())
+        const op = l.OpacityAt(doc.Time())
+        cr.Save()
+        cr.SetMatrix(l.WorldMatrix(doc.Time(), 0).ToCairo())
+        if l.Kind() == keyframe.LayerKind.Shape && !l.Contents().IsNull() {
+            const sr = keyframe.NewShapeRenderer(lt)
+            const scene = sr.Build(l.Contents(), keyframe.NewMat4())
+            for k in range(scene.Ops().Size() - 1, 0 - 1, -1) {
+                const dop = scene.Ops().At(k)
+                const st = dop.Style()
+                for p in dop.AllPaths().Items() {
+                    p.ToCairo(cr)
+                }
+                var c = st.Vec("color", lt)
+                if strings.StartsWith(st.Type(), "shape.gradient") {
+                    const stops = st.Vec("stops", lt)
+                    c = samples.DoublesOf([stops.At(1), stops.At(2), stops.At(3), stops.At(4)]) if stops.Size() >= 5 else c.Copy()
+                }
+                const a = (c.At(3) if c.Size() > 3 else 1.0) * st.Num("opacity", lt) / 100.0 * dop.Opacity() * op
+                cr.SetSourceRgba(c.At(0), c.At(1), c.At(2), a)
+                if st.Type() == "shape.stroke" || st.Type() == "shape.gradient-stroke" {
+                    cr.SetLineWidth(st.Num("width", lt))
+                    cr.Stroke()
+                } else {
+                    cr.SetFillRule(sit.FillRule.EvenOdd if st.Attr("rule", "nonzero") == "evenodd" else sit.FillRule.Winding)
+                    cr.Fill()
+                }
+            }
+        } else {
+            if l.Kind() == keyframe.LayerKind.Text && !l.TextGroup().IsNull() {
+                const d = l.TextGroup().Prop("source-text").TextAt(lt)
+                const tl = keyframe.TextRendererLayoutGlyphs(d)
+                keyframe.TextRendererApplyAnimators(l.TextGroup(), tl, lt, l, d)
+                const tw = keyframe.TextRendererTotalWidth(tl)
+                for g in tl.Glyphs().Items() {
+                    const m = keyframe.TextRendererGlyphMatrix(g, keyframe.NoBezPath(), l.TextGroup().Group("path-options"), lt, tw)
+                    for p in g.Paths().Items() {
+                        const c = p.Copy()
+                        c.Transform(m)
+                        c.ToCairo(cr)
+                    }
+                    cr.SetSourceRgba(g.Fill().At(0), g.Fill().At(1), g.Fill().At(2), (g.Fill().At(3) if g.Fill().Size() > 3 else 1.0) * g.Opacity() / 100.0 * op)
+                    cr.Fill()
+                }
+            } else {
+                if l.Kind() == keyframe.LayerKind.Solid && !l.Adjustment() {
+                    cr.Rectangle(0.0, 0.0, f64.From(l.SolidWidth()), f64.From(l.SolidHeight()))
+                    cr.SetSourceRgba(l.SolidColor().At(0), l.SolidColor().At(1), l.SolidColor().At(2), op)
+                    cr.Fill()
+                }
+            }
+        }
+        cr.Restore()
+    }
+    surface.Surface().Finish()
+    .Ok(true)
+}

@@ -1,0 +1,775 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import keyframe
+import sinty.numeric
+import sinty.samples
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+fn ExtraNames() cells.List<String> {
+    return cells.TextsOf(["ease-in-quad", "ease-out-quad", "ease-in-out-cubic", "ease-in-out-expo", "overshoot", "anticipate"])
+}
+
+fn EasingPresetsLabel(name String) String {
+    if name == "linear" return Tr("Linear")
+    if name == "standard" return Tr("Desktop Standard")
+    if name == "enter" return Tr("Desktop Enter")
+    if name == "exit" return Tr("Desktop Exit")
+    if name == "emphasized" return Tr("Desktop Emphasized")
+    if name == "ease-in-quad" return Tr("Ease In Quad")
+    if name == "ease-out-quad" return Tr("Ease Out Quad")
+    if name == "ease-in-out-cubic" return Tr("Ease In Out Cubic")
+    if name == "ease-in-out-expo" return Tr("Ease In Out Expo")
+    if name == "overshoot" return Tr("Overshoot")
+    if name == "anticipate" return Tr("Anticipate")
+    return strings.Copy(name)
+}
+
+fn Points(name String, &x1 f64, &y1 f64, &x2 f64, &y2 f64) bool {
+    for c in unported("29", "function Singularity.Motion.Curve.all").Items() {
+        if sinty.CurveCssName(c) == name {
+            const found = sinty.CurvePoints()
+            x1 = found.X1
+            y1 = found.Y1
+            x2 = found.X2
+            y2 = found.Y2
+            return true
+        }
+    }
+    if name == "ease-in-quad" {
+        x1 = 0.11
+        y1 = 0.0
+        x2 = 0.5
+        y2 = 0.0
+        return true
+    }
+    if name == "ease-out-quad" {
+        x1 = 0.5
+        y1 = 1.0
+        x2 = 0.89
+        y2 = 1.0
+        return true
+    }
+    if name == "ease-in-out-cubic" {
+        x1 = 0.65
+        y1 = 0.0
+        x2 = 0.35
+        y2 = 1.0
+        return true
+    }
+    if name == "ease-in-out-expo" {
+        x1 = 0.87
+        y1 = 0.0
+        x2 = 0.13
+        y2 = 1.0
+        return true
+    }
+    if name == "overshoot" {
+        x1 = 0.34
+        y1 = 1.56
+        x2 = 0.64
+        y2 = 1.0
+        return true
+    }
+    if name == "anticipate" {
+        x1 = 0.36
+        y1 = 0.0
+        x2 = 0.66
+        y2 = -0.56
+        return true
+    }
+    x1 = 0.0
+    y1 = 0.0
+    x2 = 1.0
+    y2 = 1.0
+    return false
+}
+
+fn EasingPresetsApply(name String, p keyframe.Property, k keyframe.Keyframe) void {
+    if p.IsNull() return
+    const i = p.Keys().IndexOf(k)
+    if i < 0 || i >= p.Keys().Size() - 1 return
+    var x1 = 0.0
+    var y1 = 0.0
+    var x2 = 0.0
+    var y2 = 0.0
+    discard Points(name, &x1, &y1, &x2, &y2)
+    const next = p.Keys().At(i + 1)
+    if name == "linear" {
+        k.SetOutInterp(keyframe.Interp.Linear)
+        next.SetInInterp(keyframe.Interp.Linear)
+        return
+    }
+    k.SetOutInterp(keyframe.Interp.Bezier)
+    k.SetEaseOutX(x1)
+    k.SetEaseOutY(y1)
+    k.SetAutoBezier(false)
+    next.SetInInterp(keyframe.Interp.Bezier)
+    next.SetEaseInX(x2)
+    next.SetEaseInY(y2)
+    next.SetAutoBezier(false)
+}
+
+struct textResultData {
+    run fn(String) void
+}
+
+struct TextResult implements cells.Handle<TextResult> {
+    cell cells.Cell<textResultData>
+
+    fn Clone(self) TextResult { TextResult { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextResult) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, text String) void { self.cell.With(fn(data textResultData) void capture(text) { runTextResult(data.run, text) }) }
+}
+
+fn NoTextResult() TextResult { TextResult { cell = cells.NullCell<textResultData>() } }
+
+fn NewTextResult($run fn(String) void) TextResult { TextResult { cell = cells.NewCell<textResultData>(textResultData { run = run }) } }
+
+fn runTextResult(call fn(String) void, text String) void { call(text) }
+
+fn Make(w KeyframeWindow, title String, primary String, style Unported_Singularity_Widgets_ConfirmDialog_ActionStyle) sinty.ConfirmDialog {
+    const d = sinty.NewConfirmDialog(w.App(), title, "", "", primary, style)
+    d.Dialog.Window.SetDefaultSize(460, 0)
+    d.Dialog.Window.SetTransientFor(w.Clone())
+    d.Dialog.Window.SetModal(true)
+    return d
+}
+
+fn TextPrompt(w KeyframeWindow, title String, initial String, done TextResult, field Option<String>) void {
+    const d = Make(w, title, Tr("OK"), sinty.ConfirmActionStyle.Suggested)
+    const g = sinty.NewPreferencesGroup("")
+    const row = sinty.NewEntryRow(cells.Or(field, Tr("Text")), "")
+    row.Entry.SetText(strings.Copy(initial))
+    g.AddRow(row.AsWidget())
+    d.CustomArea().Append(g.AsWidget())
+    discard row.Entry.OnActivate(fn() void capture(d) {
+        unported("93", "emission of Singularity.Widgets.ConfirmDialog.response")
+        d.CloseDialog()
+    })
+    const done2 = done.Clone()
+    discard d.OnResponse(fn(r sinty.ConfirmResponse) void capture(row, $done2) {
+        if r.Same(sinty.ConfirmResponse.Primary) && cells.Strip(row.Entry.GetText()) != "" {
+            done2.Call(row.Entry.GetText())
+        }
+    })
+    d.Present()
+    discard row.Row.GrabFocus()
+}
+
+fn RenameLayer(w KeyframeWindow, l keyframe.KeyframeLayer) void {
+    const w2 = w.Clone()
+    const l3 = l.Clone()
+    TextPrompt(w, Tr("Rename Layer"), l.Name(), NewTextResult(fn(t String) void capture($w2, $l3) {
+        const l2 = l3.Clone()
+        const t2 = strings.Copy(t)
+        w2.Doc().Edit(Tr("Rename Layer"), NewDocumentCallback(fn() void capture($l2, $t2) {
+            l2.SetName(strings.Copy(t2))
+            l2.Root().base.SetName(strings.Copy(t2))
+            l2.MarkChanged()
+        }))
+    }), .Some(Tr("Name")))
+}
+
+fn RenameItem(w KeyframeWindow, it keyframe.KeyframeItem) void {
+    const w3 = w.Clone()
+    const it3 = it.Clone()
+    TextPrompt(w, Tr("Rename"), it.Name(), NewTextResult(fn(t String) void capture($w3, $it3) {
+        const it2 = it3.Clone()
+        const t2 = strings.Copy(t)
+        const w2 = w3.Clone()
+        w3.Doc().Edit(Tr("Rename"), NewDocumentCallback(fn() void capture($it2, $t2, $w2) {
+            it2.SetName(strings.Copy(t2))
+            w2.Doc().Project().EmitStructureChanged()
+        }))
+    }), .Some(Tr("Name")))
+}
+
+fn ColorRow(title String, valueValue samples.Doubles, &btn sinty.ColorPickerButton) sinty.ActionRow {
+    btn = unported("119", "NewColorPickerButton wants initial Color")
+    const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+    c.Red = values.Single(valueValue.At(0))
+    c.Green = values.Single(valueValue.At(1))
+    c.Blue = values.Single(valueValue.At(2))
+    c.Alpha = 1.0
+    btn.SetColor(c)
+    btn.Button.SetValign(sit.Align.Center)
+    const row = sinty.NewActionRow(title, "")
+    row.AddSuffix(btn.Button)
+    return row
+}
+
+fn CompSettings(w KeyframeWindow, c keyframe.Composition, isNew bool) void {
+    const d = Make(w, Tr("New Composition") if isNew else Tr("Composition Settings"), Tr("Create") if isNew else Tr("Apply"), sinty.ConfirmActionStyle.Suggested)
+    const basic = sinty.NewPreferencesGroup(Tr("Composition"))
+    const name = sinty.NewEntryRow(Tr("Name"), "")
+    name.Entry.SetText(c.base.Name())
+    basic.AddRow(name.AsWidget())
+    const presets = NewChoiceRow(Tr("Preset"), cells.TextsOf([Tr("Custom"), "HD 1920 x 1080", "4K UHD 3840 x 2160", "HD 1280 x 720", Tr("Square 1080"), Tr("Vertical 1080 x 1920"), Tr("Icon 512")]), .None)
+    presets.base().AsWidget().SetValign(sit.Align.Center)
+    basic.AddRow(presets.base().AsWidget())
+    const width = sinty.NewSpinRow(Tr("Width"), Tr("Pixels"), 4.0, 16384.0, 1.0, f64.From(c.Width()))
+    const height = sinty.NewSpinRow(Tr("Height"), Tr("Pixels"), 4.0, 16384.0, 1.0, f64.From(c.Height()))
+    basic.AddRow(width.AsWidget())
+    basic.AddRow(height.AsWidget())
+    const presets2 = presets.Clone()
+    discard presets.OnNotify("selected", fn() void capture($presets2, width, height) {
+        const sizes = values.GridOf<i32>(cells.IntsOf([0, 0, 1920, 1080, 3840, 2160, 1280, 720, 1080, 1080, 1080, 1920, 512, 512]), 2)
+        const i = values.IntOfU32(presets2.Selected())
+        if i > 0 {
+            width.Spin.SetValue(f64.From(sizes.At(i, 0)))
+            height.Spin.SetValue(f64.From(sizes.At(i, 1)))
+        }
+    })
+    const fps = sinty.NewSpinRow(Tr("Frame Rate"), Tr("Frames per second"), 1.0, 240.0, 0.001, c.Fps())
+    fps.Spin.SetDigits(3)
+    basic.AddRow(fps.AsWidget())
+    const duration = sinty.NewSpinRow(Tr("Duration"), Tr("Seconds"), 0.04, 36000.0, 0.1, c.Duration())
+    duration.Spin.SetDigits(2)
+    basic.AddRow(duration.AsWidget())
+    const bg = values.NewVar<Option<sinty.ColorPickerButton>>(.None, fn(value Option<sinty.ColorPickerButton>) Option<sinty.ColorPickerButton> { value })
+    var result sinty.ColorPickerButton = unported("", "no empty value for Singularity.Widgets.ColorPickerButton")
+    const outcome = ColorRow(Tr("Background Color"), c.Background(), &result)
+    bg.Set(.Some(result))
+    basic.AddRow(outcome.AsWidget())
+    const form = sit.NewBox(sit.Orientation.Vertical, 12)
+    form.Append(basic.AsWidget())
+    const adv = sinty.NewPreferencesGroup(Tr("Motion Blur"))
+    const angle = sinty.NewSpinRow(Tr("Shutter Angle"), Tr("Degrees"), 0.0, 720.0, 1.0, c.ShutterAngle())
+    const phase = sinty.NewSpinRow(Tr("Shutter Phase"), Tr("Degrees"), -360.0, 360.0, 1.0, c.ShutterPhase())
+    const samplesValue = sinty.NewSpinRow(Tr("Samples per Frame"), "", 2.0, 64.0, 1.0, f64.From(c.MotionBlurSamples()))
+    adv.AddRow(angle.AsWidget())
+    adv.AddRow(phase.AsWidget())
+    adv.AddRow(samplesValue.AsWidget())
+    form.Append(adv.AsWidget())
+    const formScroll = sit.NewScrolledWindow()
+    const policy = formScroll.GetPolicy()
+    formScroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    formScroll.SetPropagateNaturalHeight(true)
+    formScroll.SetMaxContentHeight(480)
+    formScroll.SetChild(form)
+    d.CustomArea().Append(formScroll)
+    const w3 = w.Clone()
+    const c3 = c.Clone()
+    const bg3 = bg.Clone()
+    discard d.OnResponse(fn(r sinty.ConfirmResponse) void capture($w3, isNew, $c3, name, width, height, fps, duration, $bg3, angle, phase, samplesValue) {
+        if !r.Same(sinty.ConfirmResponse.Primary) return
+        const c2 = c3.Clone()
+        const bg2 = bg3.Clone()
+        const w2 = w3.Clone()
+        w3.Doc().Edit(Tr("New Composition") if isNew else Tr("Composition Settings"), NewDocumentCallback(fn() void capture($c2, name, width, height, fps, duration, $bg2, angle, phase, samplesValue, isNew, $w2) {
+            c2.base.SetName(name.Entry.GetText() if cells.Strip(name.Entry.GetText()) != "" else c2.base.Name())
+            c2.SetWidth(values.IntOfF64(width.Spin.GetValue()))
+            c2.SetHeight(values.IntOfF64(height.Spin.GetValue()))
+            c2.SetFps(fps.Spin.GetValue())
+            const old = c2.Duration()
+            c2.SetDuration(duration.Spin.GetValue())
+            for l in c2.Layers().Items() {
+                if numeric.Abs(l.OutPoint() - old) < 1e-6 {
+                    l.SetOutPoint(c2.Duration())
+                }
+            }
+            const bc = values.Must(bg2.Get()).Color()
+            c2.SetBackground(samples.DoublesOf([bc.Red, bc.Green, bc.Blue, 1.0]))
+            c2.SetShutterAngle(angle.Spin.GetValue())
+            c2.SetShutterPhase(phase.Spin.GetValue())
+            c2.SetMotionBlurSamples(values.IntOfF64(samplesValue.Spin.GetValue()))
+            if isNew {
+                w2.Doc().Project().AddItem(c2.base)
+            } else {
+                c2.LayerChanged(keyframe.NoKeyframeLayer())
+            }
+        }))
+        if isNew {
+            w3.Doc().OpenComp(c3)
+        } else {
+            w3.Doc().EmitStructureChanged()
+        }
+    })
+    d.Present()
+}
+
+fn NewSolid(w KeyframeWindow) void {
+    const c = w.Doc().Comp()
+    const d = Make(w, Tr("New Solid"), Tr("Create"), sinty.ConfirmActionStyle.Suggested)
+    const g = sinty.NewPreferencesGroup(Tr("Solid"))
+    const name = sinty.NewEntryRow(Tr("Name"), "")
+    name.Entry.SetText(c.UniqueLayerName(Tr("Solid")))
+    g.AddRow(name.AsWidget())
+    const width = sinty.NewSpinRow(Tr("Width"), "", 1.0, 30000.0, 1.0, f64.From(c.Width()))
+    const height = sinty.NewSpinRow(Tr("Height"), "", 1.0, 30000.0, 1.0, f64.From(c.Height()))
+    g.AddRow(width.AsWidget())
+    g.AddRow(height.AsWidget())
+    const colValue = values.NewVar<Option<sinty.ColorPickerButton>>(.None, fn(value Option<sinty.ColorPickerButton>) Option<sinty.ColorPickerButton> { value })
+    var result sinty.ColorPickerButton = unported("", "no empty value for Singularity.Widgets.ColorPickerButton")
+    const outcome = ColorRow(Tr("Color"), samples.DoublesOf([0.9, 0.3, 0.2, 1.0]), &result)
+    colValue.Set(.Some(result))
+    g.AddRow(outcome.AsWidget())
+    d.CustomArea().Append(g.AsWidget())
+    const w3 = w.Clone()
+    const colValue3 = colValue.Clone()
+    const c3 = c.Clone()
+    discard d.OnResponse(fn(r sinty.ConfirmResponse) void capture($w3, $colValue3, $c3, name, width, height) {
+        if !r.Same(sinty.ConfirmResponse.Primary) return
+        const colValue2 = colValue3.Clone()
+        const c2 = c3.Clone()
+        const w2 = w3.Clone()
+        w3.Doc().Edit(Tr("New Solid"), NewDocumentCallback(fn() void capture($colValue2, $c2, name, width, height, $w2) {
+            const cc = values.Must(colValue2.Get()).Color()
+            const l = keyframe.FactorySolid(c2, name.Entry.GetText(), samples.DoublesOf([cc.Red, cc.Green, cc.Blue, 1.0]), values.IntOfF64(width.Spin.GetValue()), values.IntOfF64(height.Spin.GetValue()))
+            c2.AddLayer(l, 0)
+            w2.Doc().SelectLayer(l, false)
+        }))
+    })
+    d.Present()
+}
+
+fn Solid(w KeyframeWindow, l keyframe.KeyframeLayer) void {
+    const d = Make(w, Tr("Solid Settings"), Tr("Apply"), sinty.ConfirmActionStyle.Suggested)
+    const g = sinty.NewPreferencesGroup(Tr("Solid"))
+    const width = sinty.NewSpinRow(Tr("Width"), "", 1.0, 30000.0, 1.0, f64.From(l.SolidWidth()))
+    const height = sinty.NewSpinRow(Tr("Height"), "", 1.0, 30000.0, 1.0, f64.From(l.SolidHeight()))
+    g.AddRow(width.AsWidget())
+    g.AddRow(height.AsWidget())
+    const colValue = values.NewVar<Option<sinty.ColorPickerButton>>(.None, fn(value Option<sinty.ColorPickerButton>) Option<sinty.ColorPickerButton> { value })
+    var result sinty.ColorPickerButton = unported("", "no empty value for Singularity.Widgets.ColorPickerButton")
+    const outcome = ColorRow(Tr("Color"), l.SolidColor(), &result)
+    colValue.Set(.Some(result))
+    g.AddRow(outcome.AsWidget())
+    d.CustomArea().Append(g.AsWidget())
+    const w2 = w.Clone()
+    const colValue3 = colValue.Clone()
+    const l3 = l.Clone()
+    discard d.OnResponse(fn(r sinty.ConfirmResponse) void capture($w2, $colValue3, $l3, width, height) {
+        if !r.Same(sinty.ConfirmResponse.Primary) return
+        const colValue2 = colValue3.Clone()
+        const l2 = l3.Clone()
+        w2.Doc().Edit(Tr("Solid Settings"), NewDocumentCallback(fn() void capture($colValue2, $l2, width, height) {
+            const cc = values.Must(colValue2.Get()).Color()
+            l2.SetSolidColor(samples.DoublesOf([cc.Red, cc.Green, cc.Blue, 1.0]))
+            l2.SetSolidWidth(values.IntOfF64(width.Spin.GetValue()))
+            l2.SetSolidHeight(values.IntOfF64(height.Spin.GetValue()))
+            l2.MarkChanged()
+        }))
+    })
+    d.Present()
+}
+
+fn ProjectSettings(w KeyframeWindow) void {
+    const p = w.Doc().Project()
+    const d = Make(w, Tr("Project Settings"), Tr("Apply"), sinty.ConfirmActionStyle.Suggested)
+    const g = sinty.NewPreferencesGroup(Tr("Color"))
+    const depth = NewChoiceRow(Tr("Depth"), cells.TextsOf([Tr("8 bits per channel"), Tr("16 bits per channel"), Tr("32 bits per channel, floating point")]), .None)
+    depth.SetSelected(0 if p.BitDepth() <= 8 else values.UintOfI32(1 if p.BitDepth() <= 16 else 2))
+    depth.base().AsWidget().SetValign(sit.Align.Center)
+    g.AddRow(depth.base().AsWidget())
+    const spaces = cells.TextsOf(["linear-srgb", "acescg", "linear-rec2020"])
+    const ws = NewChoiceRow(Tr("Working Space"), cells.TextsOf([keyframe.ColorManagementLabel("linear-srgb"), keyframe.ColorManagementLabel("acescg"), keyframe.ColorManagementLabel("linear-rec2020")]), .None)
+    for i in range(0, spaces.Size(), 1) {
+        if spaces.At(i) == p.WorkingSpace() {
+            ws.SetSelected(values.UintOfI32(i))
+        }
+    }
+    ws.base().AsWidget().SetValign(sit.Align.Center)
+    g.AddRow(ws.base().AsWidget())
+    const displays = cells.TextsOf(["srgb", "rec709", "display-p3", "aces-sdr"])
+    const disp = NewChoiceRow(Tr("Display Transform"), cells.TextsOf([keyframe.ColorManagementLabel("srgb"), keyframe.ColorManagementLabel("rec709"), keyframe.ColorManagementLabel("display-p3"), keyframe.ColorManagementLabel("aces-sdr")]), .None)
+    for i in range(0, displays.Size(), 1) {
+        if displays.At(i) == p.DisplaySpace() {
+            disp.SetSelected(values.UintOfI32(i))
+        }
+    }
+    disp.base().AsWidget().SetValign(sit.Align.Center)
+    g.AddRow(disp.base().AsWidget())
+    const blend = sinty.NewSwitchRow(Tr("Blend in Linear Light"), Tr("Off blends in gamma space like most design tools"), p.LinearBlending())
+    g.AddRow(blend.AsWidget())
+    const ocio = sinty.NewActionRow(Tr("OpenColorIO Configuration"), values.BaseName(p.OcioConfig()) if p.OcioConfig() != "" else Tr("Built-in color spaces"))
+    const pick = sit.NewButtonWithLabel(Tr("Choose"))
+    pick.SetValign(sit.Align.Center)
+    const chosen = values.NewVar<Option<String>>(.Some(p.OcioConfig()), fn(value Option<String>) Option<String> { cells.CopyOption(value) })
+    const w3 = w.Clone()
+    const chosen3 = chosen.Clone()
+    discard pick.OnClicked(fn() void capture($w3, $chosen3, ocio) {
+        const fd = sit.NewFileDialog()
+        fd.SetTitle(Tr("Choose an OpenColorIO Configuration"))
+        const w2 = w3.Clone()
+        const chosen2 = chosen3.Clone()
+        fibers.Start(fn() void capture(fd, $w2, $chosen2, ocio) {
+            const outcome = fd.Open(.Some(w2.Clone()), .None)
+            var failure Option<values.Fault> = .None
+            while true {
+                const f = outcome
+                if !f.IsNull() {
+                    chosen2.Set(f.GetPath())
+                    ocio.SetSubtitle(values.BaseName(cells.OrEmpty(chosen2.Get())))
+                }
+                break
+            }
+        })
+    })
+    ocio.AddSuffix(pick)
+    g.AddRow(ocio.AsWidget())
+    d.CustomArea().Append(g.AsWidget())
+    const w5 = w.Clone()
+    const p3 = p.Clone()
+    const depth3 = depth.Clone()
+    const spaces3 = spaces.Clone()
+    const ws3 = ws.Clone()
+    const displays3 = displays.Clone()
+    const disp3 = disp.Clone()
+    const chosen5 = chosen.Clone()
+    discard d.OnResponse(fn(r sinty.ConfirmResponse) void capture($w5, $p3, $depth3, $spaces3, $ws3, $displays3, $disp3, blend, $chosen5) {
+        if !r.Same(sinty.ConfirmResponse.Primary) return
+        const p2 = p3.Clone()
+        const depth2 = depth3.Clone()
+        const spaces2 = spaces3.Clone()
+        const ws2 = ws3.Clone()
+        const displays2 = displays3.Clone()
+        const disp2 = disp3.Clone()
+        const chosen4 = chosen5.Clone()
+        const w4 = w5.Clone()
+        w5.Doc().Edit(Tr("Project Settings"), NewDocumentCallback(fn() void capture($p2, $depth2, $spaces2, $ws2, $displays2, $disp2, blend, $chosen4, $w4) {
+            p2.SetBitDepth(8 if depth2.Selected() == 0 else (16 if depth2.Selected() == 1 else 32))
+            p2.SetWorkingSpace(spaces2.At(values.IntOfU32(ws2.Selected())))
+            p2.SetDisplaySpace(displays2.At(values.IntOfU32(disp2.Selected())))
+            p2.SetLinearBlending(blend.GetActive())
+            p2.SetOcioConfig(cells.OrEmpty(chosen4.Get()))
+            if !cells.IsText(chosen4.Get(), "") {
+                var failure Option<values.Fault> = .None
+                while true {
+                    const got = keyframe.OcioConfigLoad(cells.OrEmpty(chosen4.Get())) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    SetKeyframe.ActiveConfig(got.Clone())
+                    break
+                }
+                match failure {
+                    Some(e): {
+                        w4.Toast(i18n.Fill1(Tr("Can't read the configuration: %s"), e.Message))
+                    }
+                    None: {}
+                }
+            }
+            p2.EmitStructureChanged()
+        }))
+    })
+    d.Present()
+}
+
+fn InterpretFootage(w KeyframeWindow, f keyframe.Footage) void {
+    const d = Make(w, Tr("Interpret Footage"), Tr("Apply"), sinty.ConfirmActionStyle.Suggested)
+    const g = sinty.NewPreferencesGroup(f.base.Name())
+    const fps = sinty.NewSpinRow(Tr("Assume Frame Rate"), Tr("0 uses the file's rate"), 0.0, 240.0, 0.001, f.FpsOverride())
+    fps.Spin.SetDigits(3)
+    g.AddRow(fps.AsWidget())
+    const loop = sinty.NewSpinRow(Tr("Loop"), Tr("Times"), 1.0, 1000.0, 1.0, f64.From(f.Loop()))
+    g.AddRow(loop.AsWidget())
+    const premul = sinty.NewSwitchRow(Tr("Premultiplied Alpha"), "", f.Premultiplied())
+    g.AddRow(premul.AsWidget())
+    const spaces = keyframe.BuiltinSpaces()
+    var labels = cells.Texts()
+    for s in spaces.Items() {
+        labels.Add(keyframe.ColorManagementLabel(s))
+    }
+    const cs = NewChoiceRow(Tr("Input Color Space"), labels, .None)
+    for i in range(0, spaces.Size(), 1) {
+        if spaces.At(i) == f.ColorSpace() {
+            cs.SetSelected(values.UintOfI32(i))
+        }
+    }
+    cs.base().AsWidget().SetValign(sit.Align.Center)
+    g.AddRow(cs.base().AsWidget())
+    const proxy = sinty.NewActionRow(Tr("Proxy"), values.BaseName(f.ProxyPath()) if f.ProxyPath() != "" else Tr("None"))
+    const useProxy = sit.NewSwitch()
+    useProxy.SetActive(f.UseProxy())
+    useProxy.SetValign(sit.Align.Center)
+    const pick = sit.NewButtonWithLabel(Tr("Choose"))
+    pick.SetValign(sit.Align.Center)
+    const proxyPath = values.NewVar<Option<String>>(.Some(f.ProxyPath()), fn(value Option<String>) Option<String> { cells.CopyOption(value) })
+    const w3 = w.Clone()
+    const proxyPath3 = proxyPath.Clone()
+    discard pick.OnClicked(fn() void capture($w3, $proxyPath3, proxy) {
+        const fd = sit.NewFileDialog()
+        const w2 = w3.Clone()
+        const proxyPath2 = proxyPath3.Clone()
+        fibers.Start(fn() void capture(fd, $w2, $proxyPath2, proxy) {
+            const outcome = fd.Open(.Some(w2.Clone()), .None)
+            var failure Option<values.Fault> = .None
+            while true {
+                const file = outcome
+                if !file.IsNull() {
+                    proxyPath2.Set(file.GetPath())
+                    proxy.SetSubtitle(values.BaseName(cells.OrEmpty(proxyPath2.Get())))
+                }
+                break
+            }
+        })
+    })
+    proxy.AddSuffix(pick)
+    proxy.AddSuffix(useProxy)
+    g.AddRow(proxy.AsWidget())
+    d.CustomArea().Append(g.AsWidget())
+    const w5 = w.Clone()
+    const f3 = f.Clone()
+    const spaces3 = spaces.Clone()
+    const cs3 = cs.Clone()
+    const proxyPath5 = proxyPath.Clone()
+    discard d.OnResponse(fn(r sinty.ConfirmResponse) void capture($w5, $f3, fps, loop, premul, $spaces3, $cs3, $proxyPath5, useProxy) {
+        if !r.Same(sinty.ConfirmResponse.Primary) return
+        const f2 = f3.Clone()
+        const spaces2 = spaces3.Clone()
+        const cs2 = cs3.Clone()
+        const proxyPath4 = proxyPath5.Clone()
+        const w4 = w5.Clone()
+        w5.Doc().Edit(Tr("Interpret Footage"), NewDocumentCallback(fn() void capture($f2, fps, loop, premul, $spaces2, $cs2, $proxyPath4, useProxy, $w4) {
+            f2.SetFpsOverride(fps.Spin.GetValue())
+            f2.SetLoop(values.IntOfF64(loop.Spin.GetValue()))
+            f2.SetPremultiplied(premul.GetActive())
+            f2.SetColorSpace(spaces2.At(values.IntOfU32(cs2.Selected())))
+            f2.SetProxyPath(cells.OrEmpty(proxyPath4.Get()))
+            f2.SetUseProxy(useProxy.GetActive() && !cells.IsText(proxyPath4.Get(), ""))
+            w4.Doc().Service().Renderer().Media().Forget(f2.Path())
+            for c in w4.Doc().Project().CompsUsing(f2.base.IdValue()).Items() {
+                c.LayerChanged(keyframe.NoKeyframeLayer())
+            }
+            w4.Doc().Project().EmitStructureChanged()
+        }))
+    })
+    d.Present()
+}
+
+fn Precompose(w KeyframeWindow) void {
+    const doc = w.Doc()
+    if doc.Comp().IsNull() || doc.Selection().Size() == 0 return
+    const doc3 = doc.Clone()
+    TextPrompt(w, Tr("Pre-compose"), i18n.Fill1(Tr("Pre-comp %d"), format.I32(doc.Project().Compositions().Size())), NewTextResult(fn(name String) void capture($doc3) {
+        const doc2 = doc3.Clone()
+        const name2 = strings.Copy(name)
+        doc3.Edit(Tr("Pre-compose"), NewDocumentCallback(fn() void capture($doc2, $name2) {
+            const parent = doc2.Comp()
+            const nested = keyframe.NewComposition(name2, parent.Width(), parent.Height(), parent.Fps(), parent.Duration())
+            doc2.Project().AddItem(nested.base)
+            var index = parent.Layers().Size()
+            const moved = cells.Handles<keyframe.KeyframeLayer>()
+            for l in parent.Layers().Items() {
+                if doc2.Selection().Contains(l) {
+                    moved.Add(l.Clone())
+                }
+            }
+            for l2 in moved.Items() {
+                index = numeric.MinInt(index, parent.IndexOf(l2))
+            }
+            for l3 in moved.Items() {
+                discard parent.Layers().Remove(l3)
+                l3.SetComp(nested.Clone())
+                nested.Layers().Add(l3.Clone())
+            }
+            for l4 in moved.Items() {
+                if l4.ParentId() != "" && nested.LayerById(l4.ParentId()).IsNull() {
+                    l4.SetParentId("")
+                }
+                if l4.MatteId() != "" && nested.LayerById(l4.MatteId()).IsNull() {
+                    l4.SetMatteId("")
+                    l4.SetMatteMode(keyframe.MatteMode.None)
+                }
+            }
+            const pl = keyframe.PrecompLayer(parent, nested)
+            parent.AddLayer(pl, index)
+            doc2.Selection().Clear()
+            doc2.Selection().Add(pl.Clone())
+            nested.LayerChanged(keyframe.NoKeyframeLayer())
+        }))
+        doc3.EmitStructureChanged()
+        doc3.EmitSelectionChanged()
+    }), .Some(Tr("Name")))
+}
+
+fn Expression(w KeyframeWindow, p keyframe.Property) void {
+    const d = Make(w, i18n.Fill1(Tr("Expression: %s"), p.base.Name()), Tr("Apply"), sinty.ConfirmActionStyle.Suggested)
+    d.Dialog.Window.SetDefaultSize(560, 0)
+    const viewValue = sit.NewTextView()
+    viewValue.SetMonospace(true)
+    viewValue.SetWrapMode(sit.WrapMode.WordChar)
+    viewValue.GetBuffer().SetText(p.Expression(), -1)
+    viewValue.SetSizeRequest(viewValue.GetSizeRequest()[0], 180)
+    viewValue.AddCssClass("keyframe-source-text")
+    viewValue.SetTopMargin(10)
+    viewValue.SetLeftMargin(12)
+    viewValue.SetRightMargin(12)
+    viewValue.SetBottomMargin(10)
+    const sw = sit.NewScrolledWindow()
+    sw.SetChild(viewValue)
+    sw.SetMinContentHeight(180)
+    const code = sinty.NewDescribedPreferencesGroup(Tr("Expression"), Tr("Use time, value, wiggle(freq, amp), loopOut(), ease(), linear(), valueAtTime(t), thisComp.layer(\"Name\") and effect(\"Slider Control\")(\"Slider\")."))
+    const codeRow = sinty.NewPreferencesRow()
+    codeRow.Row.SetChild(sw)
+    codeRow.Row.SetActivatable(false)
+    code.AddRow(codeRow.AsWidget())
+    d.CustomArea().Append(code.AsWidget())
+    const enabled = sinty.NewSwitchRow(Tr("Enabled"), "", p.ExpressionEnabled())
+    const g = sinty.NewPreferencesGroup(Tr("Options"))
+    g.AddRow(enabled.AsWidget())
+    const links = NewChoiceRow(Tr("Link to Property"), LinkLabels(w, p), .Some(Tr("Choose a property to reference with a pick whip")))
+    links.base().AsWidget().SetValign(sit.Align.Center)
+    const w2 = w.Clone()
+    const p2 = p.Clone()
+    const links2 = links.Clone()
+    discard links.OnNotify("selected", fn() void capture($w2, $p2, $links2, viewValue) {
+        const refs = LinkTargets(w2, p2)
+        if links2.Selected() == 0 || links2.Selected() > values.UintOfI32(refs.Size()) return
+        const target = refs.At(values.IntOfU32(links2.Selected()) - 1)
+        const from = p2.base.OwnerLayer()
+        if !from.IsNull() {
+            viewValue.GetBuffer().SetText(keyframe.ReferenceFor(from, target), -1)
+        }
+    })
+    g.AddRow(links.base().AsWidget())
+    d.CustomArea().Append(g.AsWidget())
+    if p.ExpressionError() != "" {
+        const err = sit.NewLabel(p.ExpressionError())
+        err.SetWrap(true)
+        err.SetXalign(0)
+        err.AddCssClass("error")
+        d.CustomArea().Append(err)
+    }
+    const w3 = w.Clone()
+    const p4 = p.Clone()
+    discard d.OnResponse(fn(r sinty.ConfirmResponse) void capture($w3, $p4, viewValue, enabled) {
+        if !r.Same(sinty.ConfirmResponse.Primary) return
+        const p3 = p4.Clone()
+        w3.Doc().Edit(Tr("Expression"), NewDocumentCallback(fn() void capture($p3, viewValue, enabled) {
+            p3.SetExpression(sit.TextBufferText(viewValue.GetBuffer()))
+            p3.SetExpressionEnabled(enabled.GetActive())
+            p3.SetExpressionError("")
+            p3.base.Touch()
+        }))
+        w3.Timeline().Rebuild()
+    })
+    d.Present()
+}
+
+fn LinkTargets(w KeyframeWindow, selfValue keyframe.Property) cells.List<keyframe.Property> {
+    const r = cells.Handles<keyframe.Property>()
+    if w.Doc().Comp().IsNull() return r
+    for l in w.Doc().Comp().Layers().Items() {
+        for p in l.AllProps().Items() {
+            if p.Same(selfValue) || p.Kind() == keyframe.PropKind.Text continue
+            if strings.StartsWith(p.base.PathString(), "material") || strings.StartsWith(p.base.PathString(), "audio") continue
+            r.Add(p.Clone())
+        }
+    }
+    return r
+}
+
+fn LinkLabels(w KeyframeWindow, selfValue keyframe.Property) cells.List<String> {
+    var r = cells.TextsOf([Tr("Choose")])
+    for p in LinkTargets(w, selfValue).Items() {
+        const l = p.base.OwnerLayer()
+        r.Add((l.Name() if !l.IsNull() else "") + ": " + p.base.Name())
+    }
+    return r.Copy()
+}
+
+fn KeyframeVelocity(w KeyframeWindow, p keyframe.Property, k keyframe.Keyframe) void {
+    if p.IsNull() return
+    const i = p.Keys().IndexOf(k)
+    const times = p.EffectiveTimes()
+    const d = Make(w, Tr("Keyframe Velocity"), Tr("Apply"), sinty.ConfirmActionStyle.Suggested)
+    const g = sinty.NewPreferencesGroup(Tr("Incoming"))
+    var inSpeed = 0.0
+    var inInfl = 33.33
+    var outSpeed = 0.0
+    var outInfl = 33.33
+    if i > 0 {
+        const dt = times.At(i) - times.At(i - 1)
+        const dv = p.Keys().At(i).Value().At(0) - p.Keys().At(i - 1).Value().At(0) if p.Dims() == 1 else 1.0
+        inInfl = (1.0 - k.EaseInX()) * 100.0
+        const x = 1.0 - k.EaseInX()
+        inSpeed = (1.0 - k.EaseInY()) / x * dv / dt if x > 1e-6 else 0.0
+    }
+    if i < p.Keys().Size() - 1 {
+        const dt = times.At(i + 1) - times.At(i)
+        const dv = p.Keys().At(i + 1).Value().At(0) - p.Keys().At(i).Value().At(0) if p.Dims() == 1 else 1.0
+        outInfl = k.EaseOutX() * 100.0
+        outSpeed = k.EaseOutY() / k.EaseOutX() * dv / dt if k.EaseOutX() > 1e-6 else 0.0
+    }
+    const ins = sinty.NewSpinRow(Tr("Speed"), Tr("Units per second"), -1e6, 1e6, 0.1, inSpeed)
+    const inf = sinty.NewSpinRow(Tr("Influence"), Tr("Percent"), 0.1, 100.0, 1.0, inInfl)
+    g.AddRow(ins.AsWidget())
+    g.AddRow(inf.AsWidget())
+    d.CustomArea().Append(g.AsWidget())
+    const g2 = sinty.NewPreferencesGroup(Tr("Outgoing"))
+    const outs = sinty.NewSpinRow(Tr("Speed"), Tr("Units per second"), -1e6, 1e6, 0.1, outSpeed)
+    const outf = sinty.NewSpinRow(Tr("Influence"), Tr("Percent"), 0.1, 100.0, 1.0, outInfl)
+    g2.AddRow(outs.AsWidget())
+    g2.AddRow(outf.AsWidget())
+    d.CustomArea().Append(g2.AsWidget())
+    inf.Row.SetSensitive(i > 0)
+    ins.Row.SetSensitive(inf.Row.GetSensitive())
+    outf.Row.SetSensitive(i < p.Keys().Size() - 1)
+    outs.Row.SetSensitive(outf.Row.GetSensitive())
+    const w2 = w.Clone()
+    const times3 = times.Clone()
+    const p3 = p.Clone()
+    const k3 = k.Clone()
+    discard d.OnResponse(fn(r sinty.ConfirmResponse) void capture($w2, i, $times3, $p3, inf, $k3, ins, outf, outs) {
+        if !r.Same(sinty.ConfirmResponse.Primary) return
+        const times2 = times3.Clone()
+        const p2 = p3.Clone()
+        const k2 = k3.Clone()
+        w2.Doc().Edit(Tr("Keyframe Velocity"), NewDocumentCallback(fn() void capture(i, $times2, $p2, inf, $k2, ins, outf, outs) {
+            if i > 0 {
+                const dt = times2.At(i) - times2.At(i - 1)
+                const dv = p2.Keys().At(i).Value().At(0) - p2.Keys().At(i - 1).Value().At(0) if p2.Dims() == 1 else 1.0
+                const x = inf.Spin.GetValue() / 100.0
+                k2.SetInInterp(keyframe.Interp.Bezier)
+                k2.SetEaseInX(1.0 - x)
+                k2.SetEaseInY(1.0 - ins.Spin.GetValue() * x * dt / dv if numeric.Abs(dv) > 1e-12 else 1.0)
+                k2.SetAutoBezier(false)
+            }
+            if i < p2.Keys().Size() - 1 {
+                const dt = times2.At(i + 1) - times2.At(i)
+                const dv = p2.Keys().At(i + 1).Value().At(0) - p2.Keys().At(i).Value().At(0) if p2.Dims() == 1 else 1.0
+                const x = outf.Spin.GetValue() / 100.0
+                k2.SetOutInterp(keyframe.Interp.Bezier)
+                k2.SetEaseOutX(x)
+                k2.SetEaseOutY(outs.Spin.GetValue() * x * dt / dv if numeric.Abs(dv) > 1e-12 else 0.0)
+                k2.SetAutoBezier(false)
+            }
+            p2.base.Touch()
+        }))
+    })
+    d.Present()
+}
+
+fn ValuePopover(w KeyframeWindow, anchor sit.WidgetRef, p keyframe.Property, x f64, y f64) void {
+    const l = p.base.OwnerLayer()
+    if l.IsNull() return
+    const pop = sit.NewPopover()
+    pop.SetParent(anchor)
+    pop.SetPointingTo(.Some(unported("548", "initializer list for Sit.Rectangle")))
+    const g = sinty.NewPreferencesGroup("")
+    const ed = unported("550", "interface call Singularity.Apps.Keyframe.PropRow.create")
+    unported("551", "signal Singularity.Apps.Keyframe.PropRow.request_expression")
+    g.AddRow(unported("552", "widget from Singularity.Apps.Keyframe.PropRow"))
+    const place = g.AsWidget()
+    place.SetSizeRequest(360, place.GetSizeRequest()[1])
+    pop.SetChild(g.AsWidget())
+    discard pop.OnClosed(fn() void capture(pop) {
+        pop.Unparent()
+    })
+    pop.Popup()
+}

@@ -2,7 +2,6 @@ package keyframe
 
 import sinty
 import sinty.cells
-import sinty.i18n
 import sinty.numeric
 import sinty.samples
 import sinty.shapes
@@ -285,12 +284,12 @@ fn EvaluateValue(prop Property, time f64, pre samples.Doubles) samples.Doubles {
         }
         var d = got.Clone()
         if d.IsNull() {
-            prop.SetExpressionError(i18n.Tr("The expression result is not a number or an array"))
+            prop.SetExpressionError(Tr("The expression result is not a number or an array"))
             return samples.NoDoubles()
         }
         for x in d.Items() {
             if numeric.IsNaN(x) || values.InfinitySign(x) != 0 {
-                prop.SetExpressionError(i18n.Tr("The expression result is not a finite number"))
+                prop.SetExpressionError(Tr("The expression result is not a finite number"))
                 return samples.NoDoubles()
             }
         }
@@ -320,7 +319,7 @@ fn EvaluatePath(prop Property, time f64, pre BezPath) BezPath {
     if r.IsNull() return NoBezPath()
     const p = ToPath(r)
     if p.IsNull() {
-        prop.SetExpressionError(i18n.Tr("The expression result is not a path"))
+        prop.SetExpressionError(Tr("The expression result is not a path"))
     }
     return p
 }

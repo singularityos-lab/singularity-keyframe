@@ -1,7 +1,6 @@
 package keyframe
 
 import sinty.cells
-import sinty.i18n
 import sinty.numeric
 import sinty.rasters
 import sinty.samples
@@ -433,7 +432,7 @@ fn EffectRegistryAddToLayer(l KeyframeLayer, id String) PropGroup {
     if g.IsNull() return NoPropGroup()
     var fx = l.Effects()
     if fx.IsNull() {
-        fx = NewPropGroup("effects", "effects", i18n.Tr("Effects"))
+        fx = NewPropGroup("effects", "effects", Tr("Effects"))
         discard l.Root().AddGroup(fx)
     }
     g.base.SetKey(fx.UniqueKey(id))

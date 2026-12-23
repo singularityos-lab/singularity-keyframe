@@ -1,7 +1,6 @@
 package keyframe
 
 import sinty.cells
-import sinty.i18n
 import sinty.numeric
 import sinty.rasters
 import sinty.samples
@@ -69,11 +68,11 @@ fn Dominant(s samples.Doubles) i32 {
 }
 
 fn EffectsKeyingRegister() void {
-    EffectRegistryAdd(NewEffectDef("color-key", i18n.Tr("Color Key"), i18n.Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Color("key-color", i18n.Tr("Key Color"), samples.DoublesOf([0.0, 1.0, 0.0, 1.0])))
-        discard g.AddProp(Scalar("tolerance", i18n.Tr("Color Tolerance"), 40.0).Range(0.0, 255.0))
-        discard g.AddProp(Scalar("edge-thin", i18n.Tr("Edge Thin"), 0.0).Range(-5.0, 5.0))
-        discard g.AddProp(Scalar("edge-feather", i18n.Tr("Edge Feather"), 0.0).Range(0.0, 50.0))
+    EffectRegistryAdd(NewEffectDef("color-key", Tr("Color Key"), Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("key-color", Tr("Key Color"), samples.DoublesOf([0.0, 1.0, 0.0, 1.0])))
+        discard g.AddProp(Scalar("tolerance", Tr("Color Tolerance"), 40.0).Range(0.0, 255.0))
+        discard g.AddProp(Scalar("edge-thin", Tr("Edge Thin"), 0.0).Range(-5.0, 5.0))
+        discard g.AddProp(Scalar("edge-feather", Tr("Edge Feather"), 0.0).Range(0.0, 50.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const disp = StraightDisplay(img)
@@ -93,12 +92,12 @@ fn EffectsKeyingRegister() void {
         EffectsKeyingRefine(alpha, img.Width(), img.Height(), ctx.Px(fx.Num("edge-thin", t)), ctx.Px(fx.Num("edge-feather", t)), 0.0)
         WriteBack(img, disp, alpha)
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("linear-color-key", i18n.Tr("Linear Color Key"), i18n.Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Color("key-color", i18n.Tr("Key Color"), samples.DoublesOf([0.0, 0.0, 1.0, 1.0])))
-        discard g.AddProp(Choice("space", i18n.Tr("Match colors"), cells.TextsOf([i18n.Tr("Using RGB"), i18n.Tr("Using Hue"), i18n.Tr("Using Chroma")]), 0))
-        discard g.AddProp(Percent("tolerance", i18n.Tr("Matching Tolerance"), 10.0).Range(0.0, 100.0))
-        discard g.AddProp(Percent("softness", i18n.Tr("Matching Softness"), 10.0).Range(0.0, 100.0))
-        discard g.AddProp(Choice("operation", i18n.Tr("Key Operation"), cells.TextsOf([i18n.Tr("Key Colors"), i18n.Tr("Keep Colors")]), 0))
+    EffectRegistryAdd(NewEffectDef("linear-color-key", Tr("Linear Color Key"), Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("key-color", Tr("Key Color"), samples.DoublesOf([0.0, 0.0, 1.0, 1.0])))
+        discard g.AddProp(Choice("space", Tr("Match colors"), cells.TextsOf([Tr("Using RGB"), Tr("Using Hue"), Tr("Using Chroma")]), 0))
+        discard g.AddProp(Percent("tolerance", Tr("Matching Tolerance"), 10.0).Range(0.0, 100.0))
+        discard g.AddProp(Percent("softness", Tr("Matching Softness"), 10.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("operation", Tr("Key Operation"), cells.TextsOf([Tr("Key Colors"), Tr("Keep Colors")]), 0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const disp = StraightDisplay(img)
@@ -150,12 +149,12 @@ fn EffectsKeyingRegister() void {
         }
         WriteBack(img, disp, alpha)
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("luma-key", i18n.Tr("Luma Key"), i18n.Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Choice("type", i18n.Tr("Key Type"), cells.TextsOf([i18n.Tr("Key Out Brighter"), i18n.Tr("Key Out Darker"), i18n.Tr("Key Out Similar"), i18n.Tr("Key Out Dissimilar")]), 1))
-        discard g.AddProp(Scalar("threshold", i18n.Tr("Threshold"), 0.0).Range(0.0, 255.0))
-        discard g.AddProp(Scalar("tolerance", i18n.Tr("Tolerance"), 0.0).Range(0.0, 255.0))
-        discard g.AddProp(Scalar("edge-thin", i18n.Tr("Edge Thin"), 0.0).Range(-5.0, 5.0))
-        discard g.AddProp(Scalar("edge-feather", i18n.Tr("Edge Feather"), 0.0).Range(0.0, 50.0))
+    EffectRegistryAdd(NewEffectDef("luma-key", Tr("Luma Key"), Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Choice("type", Tr("Key Type"), cells.TextsOf([Tr("Key Out Brighter"), Tr("Key Out Darker"), Tr("Key Out Similar"), Tr("Key Out Dissimilar")]), 1))
+        discard g.AddProp(Scalar("threshold", Tr("Threshold"), 0.0).Range(0.0, 255.0))
+        discard g.AddProp(Scalar("tolerance", Tr("Tolerance"), 0.0).Range(0.0, 255.0))
+        discard g.AddProp(Scalar("edge-thin", Tr("Edge Thin"), 0.0).Range(-5.0, 5.0))
+        discard g.AddProp(Scalar("edge-feather", Tr("Edge Feather"), 0.0).Range(0.0, 50.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const disp = StraightDisplay(img)
@@ -186,18 +185,18 @@ fn EffectsKeyingRegister() void {
         EffectsKeyingRefine(alpha, img.Width(), img.Height(), ctx.Px(fx.Num("edge-thin", t)), ctx.Px(fx.Num("edge-feather", t)), 0.0)
         WriteBack(img, disp, alpha)
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("keylight", i18n.Tr("Keylight"), i18n.Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Choice("view", i18n.Tr("View"), cells.TextsOf([i18n.Tr("Final Result"), i18n.Tr("Combined Matte"), i18n.Tr("Status"), i18n.Tr("Screen Matte")]), 0))
-        discard g.AddProp(Color("screen-color", i18n.Tr("Screen Colour"), samples.DoublesOf([0.1, 0.75, 0.15, 1.0])))
-        discard g.AddProp(Scalar("screen-gain", i18n.Tr("Screen Gain"), 100.0).Range(0.0, 200.0))
-        discard g.AddProp(Scalar("screen-balance", i18n.Tr("Screen Balance"), 50.0).Range(0.0, 100.0))
-        discard g.AddProp(Color("despill-bias", i18n.Tr("Despill Bias"), samples.DoublesOf([0.5, 0.5, 0.5, 1.0])))
-        discard g.AddProp(Color("alpha-bias", i18n.Tr("Alpha Bias"), samples.DoublesOf([0.5, 0.5, 0.5, 1.0])))
-        discard g.AddProp(Toggle("despill", i18n.Tr("Despill"), true))
-        discard g.AddProp(Scalar("clip-black", i18n.Tr("Clip Black"), 0.0).Range(0.0, 100.0))
-        discard g.AddProp(Scalar("clip-white", i18n.Tr("Clip White"), 100.0).Range(0.0, 100.0))
-        discard g.AddProp(Scalar("shrink-grow", i18n.Tr("Screen Shrink/Grow"), 0.0).Range(-50.0, 50.0).UiRange(-10.0, 10.0))
-        discard g.AddProp(Scalar("softness", i18n.Tr("Screen Softness"), 0.0).Range(0.0, 100.0).UiRange(0.0, 20.0))
+    EffectRegistryAdd(NewEffectDef("keylight", Tr("Keylight"), Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Choice("view", Tr("View"), cells.TextsOf([Tr("Final Result"), Tr("Combined Matte"), Tr("Status"), Tr("Screen Matte")]), 0))
+        discard g.AddProp(Color("screen-color", Tr("Screen Colour"), samples.DoublesOf([0.1, 0.75, 0.15, 1.0])))
+        discard g.AddProp(Scalar("screen-gain", Tr("Screen Gain"), 100.0).Range(0.0, 200.0))
+        discard g.AddProp(Scalar("screen-balance", Tr("Screen Balance"), 50.0).Range(0.0, 100.0))
+        discard g.AddProp(Color("despill-bias", Tr("Despill Bias"), samples.DoublesOf([0.5, 0.5, 0.5, 1.0])))
+        discard g.AddProp(Color("alpha-bias", Tr("Alpha Bias"), samples.DoublesOf([0.5, 0.5, 0.5, 1.0])))
+        discard g.AddProp(Toggle("despill", Tr("Despill"), true))
+        discard g.AddProp(Scalar("clip-black", Tr("Clip Black"), 0.0).Range(0.0, 100.0))
+        discard g.AddProp(Scalar("clip-white", Tr("Clip White"), 100.0).Range(0.0, 100.0))
+        discard g.AddProp(Scalar("shrink-grow", Tr("Screen Shrink/Grow"), 0.0).Range(-50.0, 50.0).UiRange(-10.0, 10.0))
+        discard g.AddProp(Scalar("softness", Tr("Screen Softness"), 0.0).Range(0.0, 100.0).UiRange(0.0, 20.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const disp = StraightDisplay(img)
@@ -273,9 +272,9 @@ fn EffectsKeyingRegister() void {
             i2 = values.AddU64(i2, 1)
         }
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("spill-suppressor", i18n.Tr("Spill Suppressor"), i18n.Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Color("color", i18n.Tr("Color To Suppress"), samples.DoublesOf([0.0, 1.0, 0.0, 1.0])))
-        discard g.AddProp(Percent("amount", i18n.Tr("Suppression"), 100.0).Range(0.0, 200.0))
+    EffectRegistryAdd(NewEffectDef("spill-suppressor", Tr("Spill Suppressor"), Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("color", Tr("Color To Suppress"), samples.DoublesOf([0.0, 1.0, 0.0, 1.0])))
+        discard g.AddProp(Percent("amount", Tr("Suppression"), 100.0).Range(0.0, 200.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const disp = StraightDisplay(img)
@@ -296,10 +295,10 @@ fn EffectsKeyingRegister() void {
         }
         WriteBack(img, disp, alpha)
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("matte-refine", i18n.Tr("Refine Matte"), i18n.Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("choke", i18n.Tr("Choke"), 0.0).Range(-100.0, 100.0).UiRange(-20.0, 20.0))
-        discard g.AddProp(Scalar("soften", i18n.Tr("Soften"), 0.0).Range(0.0, 100.0).UiRange(0.0, 20.0))
-        discard g.AddProp(Percent("contrast", i18n.Tr("Contrast"), 0.0).Range(0.0, 100.0))
+    EffectRegistryAdd(NewEffectDef("matte-refine", Tr("Refine Matte"), Tr("Keying"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("choke", Tr("Choke"), 0.0).Range(-100.0, 100.0).UiRange(-20.0, 20.0))
+        discard g.AddProp(Scalar("soften", Tr("Soften"), 0.0).Range(0.0, 100.0).UiRange(0.0, 20.0))
+        discard g.AddProp(Percent("contrast", Tr("Contrast"), 0.0).Range(0.0, 100.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const disp = StraightDisplay(img)

@@ -19,7 +19,7 @@ fn singleOfBits(bits u32) f64 { numeric.SingleOfBits(bits) }
 /// The bits of a number.
 fn DoubleBits(value f64) u64 {
     // SAFETY: a pure function of its argument.
-    unsafe { nativeDoubleBits(value) }
+    unsafe { return nativeDoubleBits(value) }
 }
 
 /// Stops the calling thread for a while.

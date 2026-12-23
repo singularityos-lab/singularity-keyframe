@@ -254,7 +254,7 @@ fn NewVideoDecoder(path String) Result<VideoDecoder, values.Fault> {
 }
 
 struct mediaPoolData {
-    project weakProject
+    project WeakProject
     images cells.Map<String, rasters.FloatImage>
     videos cells.Map<String, VideoDecoder>
     audio cells.Map<String, AudioClip>

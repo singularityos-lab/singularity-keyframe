@@ -1,7 +1,6 @@
 package keyframe
 
 import sinty.cells
-import sinty.i18n
 import sinty.numeric
 import sinty.rasters
 import sinty.samples
@@ -444,7 +443,7 @@ fn AddChild(g PropGroup, typeIn String) PropGroup {
         const m = Mask(BezPathRect(0.0, 0.0, w, h), "add")
         m.base.SetKey(g.UniqueKey("mask"))
         const n = g.Children().Size() + 1
-        m.base.SetName(i18n.Tr("Mask") + " " + format.I32(n))
+        m.base.SetName(Tr("Mask") + " " + format.I32(n))
         discard g.AddGroup(m)
         g.base.Touch()
         return m
@@ -452,7 +451,7 @@ fn AddChild(g PropGroup, typeIn String) PropGroup {
     if g.Type() == "text" || g.Type() == "text.animators" {
         const animators = g.Group("animators") if g.Type() == "text" else g.Clone()
         if animators.IsNull() return NoPropGroup()
-        const an = TextAnimator(i18n.Tr("Animator") + " " + format.I32(animators.Children().Size() + 1))
+        const an = TextAnimator(Tr("Animator") + " " + format.I32(animators.Children().Size() + 1))
         an.base.SetKey(animators.UniqueKey("animator"))
         discard animators.AddGroup(an)
         animators.base.Touch()
@@ -836,7 +835,7 @@ fn LayersObject(comp Composition, c ExprContext) JsValue {
                 const colValue = got.Clone()
                 const got2 = ScriptHostNum(it, args, 2, f64.From(comp2.Width())) else fault { return .Err(fault) }
                 const got3 = ScriptHostNum(it, args, 3, f64.From(comp2.Height())) else fault { return .Err(fault) }
-                const l = FactorySolid(comp2, ScriptHostStr(it, args, 1, i18n.Tr("Solid")), colValue, values.IntOfF64(got2), values.IntOfF64(got3))
+                const l = FactorySolid(comp2, ScriptHostStr(it, args, 1, Tr("Solid")), colValue, values.IntOfF64(got2), values.IntOfF64(got3))
                 if args.Size() > 5 {
                     const got4 = ScriptHostNum(it, args, 5, comp2.Duration()) else fault { return .Err(fault) }
                     l.SetOutPoint(got4)
@@ -1398,7 +1397,7 @@ fn AppObject(project Project, c ExprContext) JsValue {
                 const got2 = ScriptHostNum(it, args, 2, 1080.0) else fault { return .Err(fault) }
                 const got3 = ScriptHostNum(it, args, 5, 30.0) else fault { return .Err(fault) }
                 const got4 = ScriptHostNum(it, args, 4, 10.0) else fault { return .Err(fault) }
-                const comp = NewComposition(ScriptHostStr(it, args, 0, i18n.Tr("Composition")), values.IntOfF64(got), values.IntOfF64(got2), got3, got4)
+                const comp = NewComposition(ScriptHostStr(it, args, 0, Tr("Composition")), values.IntOfF64(got), values.IntOfF64(got2), got3, got4)
                 const got5 = ScriptHostNum(it, args, 3, 1.0) else fault { return .Err(fault) }
                 comp.SetPixelAspect(got5)
                 project2.AddItem(comp.base)
@@ -1409,7 +1408,7 @@ fn AppObject(project Project, c ExprContext) JsValue {
             const project2 = project3.Clone()
             const c2 = c3.Clone()
             return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($project2, $c2) {
-                const f = NewFolder(ScriptHostStr(it, args, 0, i18n.Tr("Folder")))
+                const f = NewFolder(ScriptHostStr(it, args, 0, Tr("Folder")))
                 project2.AddItem(f.base)
                 return .Ok(ItemObject(f.base, c2))
             })))

@@ -1,7 +1,6 @@
 package keyframe
 
 import sinty.cells
-import sinty.i18n
 import sinty.numeric
 import sinty.rasters
 import sinty.samples
@@ -43,8 +42,8 @@ fn Align(src LayerBuffer, target LayerBuffer) rasters.FloatImage {
 
 fn EffectsTimeRegister() void {
     EffectRegistryAdd(EchoDef())
-    const posterize = NewEffectDef("posterize-time", i18n.Tr("Posterize Time"), i18n.Tr("Time"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("fps", i18n.Tr("Frame Rate"), 12.0).Range(0.1, 999.0).UiRange(1.0, 60.0))
+    const posterize = NewEffectDef("posterize-time", Tr("Posterize Time"), Tr("Time"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("fps", Tr("Frame Rate"), 12.0).Range(0.1, 999.0).UiRange(1.0, 60.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const fps = numeric.Max(0.1, fx.Num("fps", t))
         const qt = numeric.Floor(t * fps + 1e-6) / fps
@@ -54,11 +53,11 @@ fn EffectsTimeRegister() void {
     }), NoEffectMargin())
     posterize.SetTemporal(true)
     EffectRegistryAdd(posterize)
-    const displace = NewEffectDef("time-displacement", i18n.Tr("Time Displacement"), i18n.Tr("Time"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(LayerRef("map", i18n.Tr("Time Displacement Layer")))
-        discard g.AddProp(Scalar("max-time", i18n.Tr("Max Displacement Time [sec]"), 1.0).Range(-100.0, 100.0).UiRange(-5.0, 5.0))
-        discard g.AddProp(Scalar("resolution", i18n.Tr("Time Resolution [fps]"), 30.0).Range(1.0, 120.0))
-        discard g.AddProp(Toggle("stretch", i18n.Tr("Stretch Map to Fit"), true))
+    const displace = NewEffectDef("time-displacement", Tr("Time Displacement"), Tr("Time"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(LayerRef("map", Tr("Time Displacement Layer")))
+        discard g.AddProp(Scalar("max-time", Tr("Max Displacement Time [sec]"), 1.0).Range(-100.0, 100.0).UiRange(-5.0, 5.0))
+        discard g.AddProp(Scalar("resolution", Tr("Time Resolution [fps]"), 30.0).Range(1.0, 120.0))
+        discard g.AddProp(Toggle("stretch", Tr("Stretch Map to Fit"), true))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const mapLayer = ctx.LayerParam(fx, "map")
         if mapLayer.IsNull() return
@@ -97,12 +96,12 @@ fn EffectsTimeRegister() void {
 }
 
 fn EchoDef() EffectDef {
-    const d = NewEffectDef("echo", i18n.Tr("Echo"), i18n.Tr("Time"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("time", i18n.Tr("Echo Time (seconds)"), -0.033).Range(-60.0, 60.0).UiRange(-1.0, 1.0))
-        discard g.AddProp(Scalar("count", i18n.Tr("Number Of Echoes"), 1.0).Range(0.0, 100.0).UiRange(0.0, 20.0))
-        discard g.AddProp(Scalar("start", i18n.Tr("Starting Intensity"), 1.0).Range(0.0, 1.0))
-        discard g.AddProp(Scalar("decay", i18n.Tr("Decay"), 1.0).Range(0.0, 1.0))
-        discard g.AddProp(Choice("operator", i18n.Tr("Echo Operator"), cells.TextsOf([i18n.Tr("Add"), i18n.Tr("Maximum"), i18n.Tr("Minimum"), i18n.Tr("Screen"), i18n.Tr("Composite In Back"), i18n.Tr("Composite In Front"), i18n.Tr("Blend")]), 0))
+    const d = NewEffectDef("echo", Tr("Echo"), Tr("Time"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("time", Tr("Echo Time (seconds)"), -0.033).Range(-60.0, 60.0).UiRange(-1.0, 1.0))
+        discard g.AddProp(Scalar("count", Tr("Number Of Echoes"), 1.0).Range(0.0, 100.0).UiRange(0.0, 20.0))
+        discard g.AddProp(Scalar("start", Tr("Starting Intensity"), 1.0).Range(0.0, 1.0))
+        discard g.AddProp(Scalar("decay", Tr("Decay"), 1.0).Range(0.0, 1.0))
+        discard g.AddProp(Choice("operator", Tr("Echo Operator"), cells.TextsOf([Tr("Add"), Tr("Maximum"), Tr("Minimum"), Tr("Screen"), Tr("Composite In Back"), Tr("Composite In Front"), Tr("Blend")]), 0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const et = fx.Num("time", t)
         const n = values.IntOfF64(numeric.Round(fx.Num("count", t)))

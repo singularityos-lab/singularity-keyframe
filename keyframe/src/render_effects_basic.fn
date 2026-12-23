@@ -1,17 +1,16 @@
 package keyframe
 
 import sinty.cells
-import sinty.i18n
 import sinty.numeric
 import sinty.rasters
 import sinty.samples
 import sinty.values
 
 fn EffectsBasicRegister() void {
-    EffectRegistryAdd(NewEffectDef("gaussian-blur", i18n.Tr("Gaussian Blur"), i18n.Tr("Blur & Sharpen"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("blurriness", i18n.Tr("Blurriness"), 10.0).Range(0.0, 3000.0).UiRange(0.0, 200.0))
-        discard g.AddProp(Choice("dimensions", i18n.Tr("Blur Dimensions"), cells.TextsOf([i18n.Tr("Horizontal and Vertical"), i18n.Tr("Horizontal"), i18n.Tr("Vertical")]), 0))
-        discard g.AddProp(Toggle("repeat-edges", i18n.Tr("Repeat Edge Pixels"), false))
+    EffectRegistryAdd(NewEffectDef("gaussian-blur", Tr("Gaussian Blur"), Tr("Blur & Sharpen"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("blurriness", Tr("Blurriness"), 10.0).Range(0.0, 3000.0).UiRange(0.0, 200.0))
+        discard g.AddProp(Choice("dimensions", Tr("Blur Dimensions"), cells.TextsOf([Tr("Horizontal and Vertical"), Tr("Horizontal"), Tr("Vertical")]), 0))
+        discard g.AddProp(Toggle("repeat-edges", Tr("Repeat Edge Pixels"), false))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const b = ctx.Px(fx.Num("blurriness", t)) / 2.0
         const dim = fx.Choice("dimensions", t)
@@ -23,25 +22,25 @@ fn EffectsBasicRegister() void {
     }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
         0.0 if fx.Toggle("repeat-edges", t) else fx.Num("blurriness", t) * 1.6
     })))
-    EffectRegistryAdd(NewEffectDef("directional-blur", i18n.Tr("Directional Blur"), i18n.Tr("Blur & Sharpen"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Angle("direction", i18n.Tr("Direction"), 0.0))
-        discard g.AddProp(Scalar("length", i18n.Tr("Blur Length"), 10.0).Range(0.0, 1000.0).UiRange(0.0, 200.0))
+    EffectRegistryAdd(NewEffectDef("directional-blur", Tr("Directional Blur"), Tr("Blur & Sharpen"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Angle("direction", Tr("Direction"), 0.0))
+        discard g.AddProp(Scalar("length", Tr("Blur Length"), 10.0).Range(0.0, 1000.0).UiRange(0.0, 200.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         Directional(ctx.Buf().Img(), fx.Num("direction", t), ctx.Px(fx.Num("length", t)))
     }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
         fx.Num("length", t)
     })))
-    EffectRegistryAdd(NewEffectDef("radial-blur", i18n.Tr("Radial Blur"), i18n.Tr("Blur & Sharpen"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("amount", i18n.Tr("Amount"), 10.0).Range(0.0, 360.0).UiRange(0.0, 100.0))
-        discard g.AddProp(Point("center", i18n.Tr("Center"), samples.DoublesOf([0.0, 0.0])))
-        discard g.AddProp(Choice("type", i18n.Tr("Type"), cells.TextsOf([i18n.Tr("Spin"), i18n.Tr("Zoom")]), 0))
+    EffectRegistryAdd(NewEffectDef("radial-blur", Tr("Radial Blur"), Tr("Blur & Sharpen"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("amount", Tr("Amount"), 10.0).Range(0.0, 360.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Point("center", Tr("Center"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Choice("type", Tr("Type"), cells.TextsOf([Tr("Spin"), Tr("Zoom")]), 0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const c = PointInPixels(ctx, fx, "center")
         Radial(ctx.Buf().Img(), c.At(0), c.At(1), fx.Num("amount", t), fx.Choice("type", t) == 1)
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("sharpen", i18n.Tr("Sharpen"), i18n.Tr("Blur & Sharpen"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("amount", i18n.Tr("Sharpen Amount"), 20.0).Range(0.0, 500.0).UiRange(0.0, 100.0))
-        discard g.AddProp(Scalar("radius", i18n.Tr("Radius"), 1.5).Range(0.1, 50.0).UiRange(0.1, 10.0))
+    EffectRegistryAdd(NewEffectDef("sharpen", Tr("Sharpen"), Tr("Blur & Sharpen"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("amount", Tr("Sharpen Amount"), 20.0).Range(0.0, 500.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Scalar("radius", Tr("Radius"), 1.5).Range(0.1, 50.0).UiRange(0.1, 10.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const blurred = img.Copy()
@@ -56,14 +55,14 @@ fn EffectsBasicRegister() void {
             i = values.AddU64(i, 1)
         }
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("glow", i18n.Tr("Glow"), i18n.Tr("Stylize"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Percent("threshold", i18n.Tr("Glow Threshold"), 60.0).Range(0.0, 100.0))
-        discard g.AddProp(Scalar("radius", i18n.Tr("Glow Radius"), 10.0).Range(0.0, 1000.0).UiRange(0.0, 200.0))
-        discard g.AddProp(Scalar("intensity", i18n.Tr("Glow Intensity"), 1.0).Range(0.0, 255.0).UiRange(0.0, 4.0))
-        discard g.AddProp(Choice("colors", i18n.Tr("Glow Colors"), cells.TextsOf([i18n.Tr("Original Colors"), i18n.Tr("A & B Colors")]), 0))
-        discard g.AddProp(Color("color-a", i18n.Tr("Color A"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
-        discard g.AddProp(Color("color-b", i18n.Tr("Color B"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
-        discard g.AddProp(Choice("operation", i18n.Tr("Glow Operation"), cells.TextsOf([i18n.Tr("Add"), i18n.Tr("Screen")]), 0))
+    EffectRegistryAdd(NewEffectDef("glow", Tr("Glow"), Tr("Stylize"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Percent("threshold", Tr("Glow Threshold"), 60.0).Range(0.0, 100.0))
+        discard g.AddProp(Scalar("radius", Tr("Glow Radius"), 10.0).Range(0.0, 1000.0).UiRange(0.0, 200.0))
+        discard g.AddProp(Scalar("intensity", Tr("Glow Intensity"), 1.0).Range(0.0, 255.0).UiRange(0.0, 4.0))
+        discard g.AddProp(Choice("colors", Tr("Glow Colors"), cells.TextsOf([Tr("Original Colors"), Tr("A & B Colors")]), 0))
+        discard g.AddProp(Color("color-a", Tr("Color A"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard g.AddProp(Color("color-b", Tr("Color B"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
+        discard g.AddProp(Choice("operation", Tr("Glow Operation"), cells.TextsOf([Tr("Add"), Tr("Screen")]), 0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const th = values.Single(fx.Num("threshold", t) / 100.0)
@@ -117,13 +116,13 @@ fn EffectsBasicRegister() void {
     }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
         fx.Num("radius", t) * 1.6
     })))
-    EffectRegistryAdd(NewEffectDef("drop-shadow", i18n.Tr("Drop Shadow"), i18n.Tr("Perspective"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Color("color", i18n.Tr("Shadow Color"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
-        discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 50.0).Range(0.0, 100.0))
-        discard g.AddProp(Angle("direction", i18n.Tr("Direction"), 135.0))
-        discard g.AddProp(Scalar("distance", i18n.Tr("Distance"), 5.0).Range(0.0, 32000.0).UiRange(0.0, 200.0))
-        discard g.AddProp(Scalar("softness", i18n.Tr("Softness"), 0.0).Range(0.0, 1000.0).UiRange(0.0, 200.0))
-        discard g.AddProp(Toggle("shadow-only", i18n.Tr("Shadow Only"), false))
+    EffectRegistryAdd(NewEffectDef("drop-shadow", Tr("Drop Shadow"), Tr("Perspective"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("color", Tr("Shadow Color"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
+        discard g.AddProp(Percent("opacity", Tr("Opacity"), 50.0).Range(0.0, 100.0))
+        discard g.AddProp(Angle("direction", Tr("Direction"), 135.0))
+        discard g.AddProp(Scalar("distance", Tr("Distance"), 5.0).Range(0.0, 32000.0).UiRange(0.0, 200.0))
+        discard g.AddProp(Scalar("softness", Tr("Softness"), 0.0).Range(0.0, 1000.0).UiRange(0.0, 200.0))
+        discard g.AddProp(Toggle("shadow-only", Tr("Shadow Only"), false))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const colValue = fx.Vec("color", t)
@@ -164,11 +163,11 @@ fn EffectsBasicRegister() void {
     }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
         fx.Num("distance", t) + fx.Num("softness", t) * 1.6
     })))
-    EffectRegistryAdd(NewEffectDef("fill", i18n.Tr("Fill"), i18n.Tr("Generate"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Color("color", i18n.Tr("Color"), samples.DoublesOf([1.0, 0.0, 0.0, 1.0])))
-        discard g.AddProp(Toggle("invert", i18n.Tr("Invert"), false))
-        discard g.AddProp(Scalar("feather", i18n.Tr("Horizontal Feather"), 0.0).Range(0.0, 1000.0))
-        discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+    EffectRegistryAdd(NewEffectDef("fill", Tr("Fill"), Tr("Generate"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Color("color", Tr("Color"), samples.DoublesOf([1.0, 0.0, 0.0, 1.0])))
+        discard g.AddProp(Toggle("invert", Tr("Invert"), false))
+        discard g.AddProp(Scalar("feather", Tr("Horizontal Feather"), 0.0).Range(0.0, 1000.0))
+        discard g.AddProp(Percent("opacity", Tr("Opacity"), 100.0).Range(0.0, 100.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const colValue = fx.Vec("color", t)
@@ -191,14 +190,14 @@ fn EffectsBasicRegister() void {
             i = values.AddU64(i, 1)
         }
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("gradient-ramp", i18n.Tr("Gradient Ramp"), i18n.Tr("Generate"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Point("start", i18n.Tr("Start of Ramp"), samples.DoublesOf([0.0, 0.0])))
-        discard g.AddProp(Color("start-color", i18n.Tr("Start Color"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
-        discard g.AddProp(Point("end", i18n.Tr("End of Ramp"), samples.DoublesOf([0.0, 500.0])))
-        discard g.AddProp(Color("end-color", i18n.Tr("End Color"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
-        discard g.AddProp(Choice("shape", i18n.Tr("Ramp Shape"), cells.TextsOf([i18n.Tr("Linear Ramp"), i18n.Tr("Radial Ramp")]), 0))
-        discard g.AddProp(Scalar("scatter", i18n.Tr("Ramp Scatter"), 0.0).Range(0.0, 1000.0).UiRange(0.0, 100.0))
-        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+    EffectRegistryAdd(NewEffectDef("gradient-ramp", Tr("Gradient Ramp"), Tr("Generate"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("start", Tr("Start of Ramp"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Color("start-color", Tr("Start Color"), samples.DoublesOf([0.0, 0.0, 0.0, 1.0])))
+        discard g.AddProp(Point("end", Tr("End of Ramp"), samples.DoublesOf([0.0, 500.0])))
+        discard g.AddProp(Color("end-color", Tr("End Color"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
+        discard g.AddProp(Choice("shape", Tr("Ramp Shape"), cells.TextsOf([Tr("Linear Ramp"), Tr("Radial Ramp")]), 0))
+        discard g.AddProp(Scalar("scatter", Tr("Ramp Scatter"), 0.0).Range(0.0, 1000.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Percent("blend", Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const orig = img.Copy()
@@ -240,9 +239,9 @@ fn EffectsBasicRegister() void {
         }), 8)
         MixOriginal(img, orig, 1.0 - fx.Num("blend", t) / 100.0)
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("invert", i18n.Tr("Invert"), i18n.Tr("Channel"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Choice("channel", i18n.Tr("Channel"), cells.TextsOf([i18n.Tr("RGB"), i18n.Tr("Red"), i18n.Tr("Green"), i18n.Tr("Blue"), i18n.Tr("Alpha"), i18n.Tr("Luminance")]), 0))
-        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+    EffectRegistryAdd(NewEffectDef("invert", Tr("Invert"), Tr("Channel"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Choice("channel", Tr("Channel"), cells.TextsOf([Tr("RGB"), Tr("Red"), Tr("Green"), Tr("Blue"), Tr("Alpha"), Tr("Luminance")]), 0))
+        discard g.AddProp(Percent("blend", Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const orig = img.Copy()
@@ -293,9 +292,9 @@ fn EffectsBasicRegister() void {
         }
         MixOriginal(img, orig, 1.0 - fx.Num("blend", t) / 100.0)
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("mosaic", i18n.Tr("Mosaic"), i18n.Tr("Stylize"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("horizontal", i18n.Tr("Horizontal Blocks"), 10.0).Range(1.0, 4000.0).UiRange(1.0, 200.0))
-        discard g.AddProp(Scalar("vertical", i18n.Tr("Vertical Blocks"), 10.0).Range(1.0, 4000.0).UiRange(1.0, 200.0))
+    EffectRegistryAdd(NewEffectDef("mosaic", Tr("Mosaic"), Tr("Stylize"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("horizontal", Tr("Horizontal Blocks"), 10.0).Range(1.0, 4000.0).UiRange(1.0, 200.0))
+        discard g.AddProp(Scalar("vertical", Tr("Vertical Blocks"), 10.0).Range(1.0, 4000.0).UiRange(1.0, 200.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const bx = numeric.MaxInt(1, values.IntOfF64(fx.Num("horizontal", t)))
@@ -336,8 +335,8 @@ fn EffectsBasicRegister() void {
             }
         }
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("posterize", i18n.Tr("Posterize"), i18n.Tr("Stylize"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("level", i18n.Tr("Level"), 6.0).Range(2.0, 255.0).UiRange(2.0, 32.0))
+    EffectRegistryAdd(NewEffectDef("posterize", Tr("Posterize"), Tr("Stylize"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("level", Tr("Level"), 6.0).Range(2.0, 255.0).UiRange(2.0, 32.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const lv = values.Single(values.Single(fx.Num("level", t)) - 1.0)
         PerPixel(ctx.Buf().Img(), NewPixelFunc(fn(&r f64, &g f64, &b f64, &a f64) void capture(lv) {
@@ -346,9 +345,9 @@ fn EffectsBasicRegister() void {
             b = rasters.SrgbToLinear(values.Single(values.Single(numeric.Round(values.Single(rasters.LinearToSrgb(numeric.Clamp(b, 0.0, 1.0)) * lv))) / lv))
         }))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("find-edges", i18n.Tr("Find Edges"), i18n.Tr("Stylize"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Toggle("invert", i18n.Tr("Invert"), false))
-        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+    EffectRegistryAdd(NewEffectDef("find-edges", Tr("Find Edges"), Tr("Stylize"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Toggle("invert", Tr("Invert"), false))
+        discard g.AddProp(Percent("blend", Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const orig = img.Copy()
@@ -379,10 +378,10 @@ fn EffectsBasicRegister() void {
         }
         MixOriginal(img, orig, 1.0 - fx.Num("blend", t) / 100.0)
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("noise", i18n.Tr("Noise"), i18n.Tr("Noise & Grain"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Percent("amount", i18n.Tr("Amount of Noise"), 10.0).Range(0.0, 100.0))
-        discard g.AddProp(Toggle("color", i18n.Tr("Use Color Noise"), true))
-        discard g.AddProp(Toggle("animated", i18n.Tr("Animated"), true))
+    EffectRegistryAdd(NewEffectDef("noise", Tr("Noise"), Tr("Noise & Grain"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Percent("amount", Tr("Amount of Noise"), 10.0).Range(0.0, 100.0))
+        discard g.AddProp(Toggle("color", Tr("Use Color Noise"), true))
+        discard g.AddProp(Toggle("animated", Tr("Animated"), true))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const amt = values.Single(fx.Num("amount", t) / 100.0)
@@ -409,14 +408,14 @@ fn EffectsBasicRegister() void {
             }
         }), 8)
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("transform", i18n.Tr("Transform"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Point("anchor", i18n.Tr("Anchor Point"), samples.DoublesOf([0.0, 0.0])))
-        discard g.AddProp(Point("position", i18n.Tr("Position"), samples.DoublesOf([0.0, 0.0])))
-        discard g.AddProp(Vec("scale", i18n.Tr("Scale"), samples.DoublesOf([100.0, 100.0])))
-        discard g.AddProp(Scalar("skew", i18n.Tr("Skew"), 0.0).Range(-85.0, 85.0))
-        discard g.AddProp(Angle("skew-axis", i18n.Tr("Skew Axis"), 0.0))
-        discard g.AddProp(Angle("rotation", i18n.Tr("Rotation"), 0.0))
-        discard g.AddProp(Percent("opacity", i18n.Tr("Opacity"), 100.0).Range(0.0, 100.0))
+    EffectRegistryAdd(NewEffectDef("transform", Tr("Transform"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("anchor", Tr("Anchor Point"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Point("position", Tr("Position"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Vec("scale", Tr("Scale"), samples.DoublesOf([100.0, 100.0])))
+        discard g.AddProp(Scalar("skew", Tr("Skew"), 0.0).Range(-85.0, 85.0))
+        discard g.AddProp(Angle("skew-axis", Tr("Skew Axis"), 0.0))
+        discard g.AddProp(Angle("rotation", Tr("Rotation"), 0.0))
+        discard g.AddProp(Percent("opacity", Tr("Opacity"), 100.0).Range(0.0, 100.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const m = ShapeRendererGroupMatrix(fx, t)
         const toPx = Mat4Scaling(ctx.Buf().Scale(), ctx.Buf().Scale(), 1.0).Multiply(Mat4Translation(-ctx.Buf().X0(), -ctx.Buf().Y0(), 0.0))
@@ -450,11 +449,11 @@ fn EffectsBasicRegister() void {
         }), 8)
         ctx.Buf().SetImg(dst.Clone())
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("corner-pin", i18n.Tr("Corner Pin"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Point("upper-left", i18n.Tr("Upper Left"), samples.DoublesOf([0.0, 0.0])))
-        discard g.AddProp(Point("upper-right", i18n.Tr("Upper Right"), samples.DoublesOf([1920.0, 0.0])))
-        discard g.AddProp(Point("lower-left", i18n.Tr("Lower Left"), samples.DoublesOf([0.0, 1080.0])))
-        discard g.AddProp(Point("lower-right", i18n.Tr("Lower Right"), samples.DoublesOf([1920.0, 1080.0])))
+    EffectRegistryAdd(NewEffectDef("corner-pin", Tr("Corner Pin"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("upper-left", Tr("Upper Left"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Point("upper-right", Tr("Upper Right"), samples.DoublesOf([1920.0, 0.0])))
+        discard g.AddProp(Point("lower-left", Tr("Lower Left"), samples.DoublesOf([0.0, 1080.0])))
+        discard g.AddProp(Point("lower-right", Tr("Lower Right"), samples.DoublesOf([1920.0, 1080.0])))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const src = ctx.Buf().Img()
         const w = ctx.Buf().WidthUnits()
@@ -516,11 +515,11 @@ fn EffectsBasicRegister() void {
         }), 8)
         ctx.SetBuf(NewLayerBuffer(dst, minx.Get(), miny.Get(), sc))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("set-matte", i18n.Tr("Set Matte"), i18n.Tr("Channel"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(LayerRef("layer", i18n.Tr("Take Matte From Layer")))
-        discard g.AddProp(Choice("channel", i18n.Tr("Use For Matte"), cells.TextsOf([i18n.Tr("Alpha Channel"), i18n.Tr("Luminance"), i18n.Tr("Red"), i18n.Tr("Green"), i18n.Tr("Blue")]), 0))
-        discard g.AddProp(Toggle("invert", i18n.Tr("Invert Matte"), false))
-        discard g.AddProp(Toggle("premultiply", i18n.Tr("Premultiply Matte Layer"), true))
+    EffectRegistryAdd(NewEffectDef("set-matte", Tr("Set Matte"), Tr("Channel"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(LayerRef("layer", Tr("Take Matte From Layer")))
+        discard g.AddProp(Choice("channel", Tr("Use For Matte"), cells.TextsOf([Tr("Alpha Channel"), Tr("Luminance"), Tr("Red"), Tr("Green"), Tr("Blue")]), 0))
+        discard g.AddProp(Toggle("invert", Tr("Invert Matte"), false))
+        discard g.AddProp(Toggle("premultiply", Tr("Premultiply Matte Layer"), true))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const other = ctx.LayerParam(fx, "layer")
         if other.IsNull() return
@@ -557,8 +556,8 @@ fn EffectsBasicRegister() void {
             i = values.AddU64(i, 1)
         }
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("simple-choker", i18n.Tr("Simple Choker"), i18n.Tr("Matte"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("choke", i18n.Tr("Choke Matte"), 0.0).Range(-100.0, 100.0).UiRange(-20.0, 20.0))
+    EffectRegistryAdd(NewEffectDef("simple-choker", Tr("Simple Choker"), Tr("Matte"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("choke", Tr("Choke Matte"), 0.0).Range(-100.0, 100.0).UiRange(-20.0, 20.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const choke = ctx.Px(fx.Num("choke", t))

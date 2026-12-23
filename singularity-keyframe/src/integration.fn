@@ -1,0 +1,597 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.jsondoc
+import keyframe
+import sinty.numeric
+import sinty.samples
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+@threadlocal
+var pendingPointsKept cells.List<keyframe.TrackPoint> = cells.NullList<keyframe.TrackPoint>()
+
+fn PendingPoints() cells.List<keyframe.TrackPoint> { pendingPointsKept.With(fn(value cells.List<keyframe.TrackPoint>) cells.List<keyframe.TrackPoint> { value.Clone() }) }
+
+fn SetPendingPoints(fresh cells.List<keyframe.TrackPoint>) void {
+    pendingPointsKept.Edit(fn(&value cells.List<keyframe.TrackPoint>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn Pump(fraction f64) bool {
+    while unported("10", "call GLib.MainContext.pending on GLib.MainContext") {
+        unported("10", "call GLib.MainContext.iteration on GLib.MainContext")
+    }
+    return true
+}
+
+fn SourceLayer(w KeyframeWindow) keyframe.KeyframeLayer {
+    const l = w.Doc().Primary()
+    if l.IsNull() || l.Kind() != keyframe.LayerKind.Footage && l.Kind() != keyframe.LayerKind.Precomp && l.Kind() != keyframe.LayerKind.Solid {
+        w.Toast(Tr("Select a footage or precomposition layer to track"))
+        return keyframe.NoKeyframeLayer()
+    }
+    return l
+}
+
+fn LayerPoint(w KeyframeWindow, l keyframe.KeyframeLayer, x f64, y f64, &lx f64, &ly f64) void {
+    const found = l.WorldMatrix(w.Doc().Time(), 0).Inverted()
+    const inv = found.Clone() if !found.IsNull() else keyframe.NewMat4()
+    const p = inv.TransformPoint(keyframe.NewVec3(x, y, 0.0))
+    lx = p.X
+    ly = p.Y
+}
+
+fn PlacePoint(w KeyframeWindow, x f64, y f64) void {
+    const l = SourceLayer(w)
+    if l.IsNull() return
+    if PendingPoints().IsNull() {
+        SetPendingPoints(cells.Handles<keyframe.TrackPoint>())
+    }
+    if PendingPoints().Size() >= 2 {
+        PendingPoints().Clear()
+    }
+    var lx = 0.0
+    var ly = 0.0
+    LayerPoint(w, l, x, y, &lx, &ly)
+    PendingPoints().Add(keyframe.NewTrackPoint(lx, ly, 12, 24))
+    w.Toast(Tr("Track point placed") if PendingPoints().Size() == 1 else Tr("Second track point placed"))
+}
+
+fn AddPuppetPin(w KeyframeWindow, x f64, y f64) void {
+    const l = w.Doc().Primary()
+    if l.IsNull() || l.Kind() == keyframe.LayerKind.Camera || l.Kind() == keyframe.LayerKind.Light || l.Kind() == keyframe.LayerKind.Null {
+        w.Toast(Tr("Select a layer to add puppet pins"))
+        return
+    }
+    const lx = values.NewRealVar(0.0)
+    const ly = values.NewRealVar(0.0)
+    var result f64 = 0.0
+    var result2 f64 = 0.0
+    LayerPoint(w, l, x, y, &result, &result2)
+    lx.Set(result)
+    ly.Set(result2)
+    const l2 = l.Clone()
+    const lx2 = lx.Clone()
+    const ly2 = ly.Clone()
+    w.Doc().Edit(Tr("Puppet Pin"), NewDocumentCallback(fn() void capture($l2, $lx2, $ly2) {
+        var fx = keyframe.NoPropGroup()
+        if !l2.Effects().IsNull() {
+            for c in l2.Effects().Children().Items() {
+                if c.Askeyframe.PropGroup().Type() == "effect.puppet" {
+                    fx = c.Askeyframe.PropGroup()
+                }
+            }
+        }
+        if fx.IsNull() {
+            fx = keyframe.EffectRegistryAddToLayer(l2, "puppet")
+        }
+        if !fx.IsNull() {
+            discard keyframe.AddPin(fx, lx2.Get(), ly2.Get(), false)
+        }
+        l2.MarkChanged()
+    }))
+    w.Inspector().Rebuild()
+    w.Timeline().Rebuild()
+}
+
+fn Run(w KeyframeWindow, kind String) void {
+    const comp = w.Doc().Comp()
+    if comp.IsNull() return
+    const r = keyframe.NewKeyframeRenderer(w.Doc().Project())
+    if kind == "point" || kind == "two-points" {
+        const l = SourceLayer(w)
+        if l.IsNull() return
+        const two = kind == "two-points"
+        var pts = cells.Handles<keyframe.TrackPoint>()
+        if !PendingPoints().IsNull() {
+            for tp in PendingPoints().Items() {
+                pts.Add(tp.Clone())
+            }
+        }
+        if pts.Size() == 0 {
+            pts.Add(keyframe.NewTrackPoint(f64.From(l.SolidWidth()) / 2.0, f64.From(l.SolidHeight()) / 2.0, 12, 24))
+        }
+        if two && pts.Size() < 2 {
+            pts.Add(keyframe.NewTrackPoint(pts.At(0).X() + f64.From(l.SolidWidth()) / 4.0, pts.At(0).Y(), 12, 24))
+        }
+        if !two && pts.Size() > 1 {
+            const items = cells.Handles<keyframe.TrackPoint>()
+            items.Add(pts.At(0))
+            pts = items.Clone()
+        }
+        const res = keyframe.PointTrackerTrack(r, l, w.Doc().Time(), l.OutPoint() - 1.0 / comp.Fps(), pts, true, keyframe.NewTrackProgress(fn(value1 f64) bool { Pump(value1) }))
+        const res2 = res.Clone()
+        const l2 = l.Clone()
+        w.Doc().Edit(Tr("Track Motion"), NewDocumentCallback(fn() void capture($res2, $l2, two) {
+            discard keyframe.ApplyToNewNull(res2, l2, two, two)
+        }))
+        SetPendingPoints(cells.NullList<keyframe.TrackPoint>())
+        w.Toast(Tr("Tracked onto a new null"))
+    }
+    if kind == "planar" {
+        const l = SourceLayer(w)
+        if l.IsNull() return
+        var corners = samples.DoublesOf([f64.From(l.SolidWidth()) * 0.25, f64.From(l.SolidHeight()) * 0.25, f64.From(l.SolidWidth()) * 0.75, f64.From(l.SolidHeight()) * 0.25, f64.From(l.SolidWidth()) * 0.75, f64.From(l.SolidHeight()) * 0.75, f64.From(l.SolidWidth()) * 0.25, f64.From(l.SolidHeight()) * 0.75])
+        if !l.Masks().IsNull() && l.Masks().Children().Size() > 0 {
+            const mp = l.Masks().Children().At(0).Askeyframe.PropGroup().Prop("path")
+            const path = mp.PathAt(l.LayerTime(w.Doc().Time())) if !mp.IsNull() else keyframe.NoBezPath()
+            if !path.IsNull() && path.Count() >= 4 {
+                corners = samples.DoublesOf([path.V().At(0).X, path.V().At(0).Y, path.V().At(1).X, path.V().At(1).Y, path.V().At(2).X, path.V().At(2).Y, path.V().At(3).X, path.V().At(3).Y])
+            }
+        }
+        const res = keyframe.PlanarTrackerTrack(r, l, w.Doc().Time(), l.OutPoint() - 1.0 / comp.Fps(), corners, 200, keyframe.NewTrackProgress(fn(value1 f64) bool { Pump(value1) }))
+        const comp2 = comp.Clone()
+        const l2 = l.Clone()
+        const res2 = res.Clone()
+        const w2 = w.Clone()
+        w.Doc().Edit(Tr("Track Plane"), NewDocumentCallback(fn() void capture($comp2, $l2, $res2, $w2) {
+            const target = keyframe.FactorySolid(comp2, Tr("Screen Replacement"), samples.DoublesOf([0.2, 0.5, 1.0, 1.0]), l2.SolidWidth(), l2.SolidHeight())
+            comp2.AddLayer(target, comp2.IndexOf(l2))
+            discard keyframe.ApplyCornerPin(res2, l2, target)
+            w2.Doc().SelectLayer(target, false)
+        }))
+        w.Toast(Tr("Plane tracked, corner pin applied"))
+    }
+    if kind == "stabilize" {
+        const l = SourceLayer(w)
+        if l.IsNull() return
+        const r2 = r.Clone()
+        const l2 = l.Clone()
+        const comp2 = comp.Clone()
+        w.Doc().Edit(Tr("Stabilize"), NewDocumentCallback(fn() void capture($r2, $l2, $comp2) {
+            discard keyframe.Analyze(r2, l2, l2.InPoint(), l2.OutPoint() - 1.0 / comp2.Fps(), keyframe.NewTrackProgress(fn(value1 f64) bool { Pump(value1) }))
+        }))
+        w.Inspector().Rebuild()
+        w.Toast(Tr("Stabilization analysed"))
+    }
+    if kind == "camera" {
+        const l = SourceLayer(w)
+        if l.IsNull() return
+        const tracks = keyframe.TrackScene(r, l, l.InPoint(), l.OutPoint() - 1.0 / comp.Fps(), 150, keyframe.NewTrackProgress(fn(value1 f64) bool { Pump(value1) }))
+        const frames = numeric.MaxInt(2, values.IntOfF64(numeric.Round((l.OutPoint() - l.InPoint()) * comp.Fps())))
+        const solve = keyframe.CameraSolverSolve(tracks, frames, l.SolidWidth(), l.SolidHeight(), f64.From(comp.Width()) * 50.0 / 36.0, 40)
+        if solve.IsNull() {
+            w.Toast(Tr("Not enough detail to solve the camera"))
+            return
+        }
+        const solve2 = solve.Clone()
+        const comp2 = comp.Clone()
+        const l2 = l.Clone()
+        w.Doc().Edit(Tr("Track Camera"), NewDocumentCallback(fn() void capture($solve2, $comp2, $l2) {
+            discard keyframe.CreateLayers(solve2, comp2, l2.InPoint(), true, true)
+        }))
+        w.Toast(i18n.Fill1(Tr("Camera solved, reprojection error %.2f px"), values.Fixed(solve.ErrorPx(), 2)))
+    }
+    if kind == "roto" {
+        const l = w.Doc().Primary()
+        if l.IsNull() || l.Masks().IsNull() || l.Masks().Children().Size() == 0 {
+            w.Toast(Tr("Draw a mask on the layer first"))
+            return
+        }
+        const mask = l.Masks().Children().At(l.Masks().Children().Size() - 1).Askeyframe.PropGroup()
+        const n = values.NewIntVar(0)
+        const n2 = n.Clone()
+        const r2 = r.Clone()
+        const l2 = l.Clone()
+        const mask2 = mask.Clone()
+        const w2 = w.Clone()
+        const comp2 = comp.Clone()
+        w.Doc().Edit(Tr("Propagate Mask"), NewDocumentCallback(fn() void capture($n2, $r2, $l2, $mask2, $w2, $comp2) {
+            n2.Set(keyframe.Propagate(r2, l2, mask2, w2.Doc().Time(), l2.OutPoint() - 1.0 / comp2.Fps(), 4.0, 0.5, keyframe.NewTrackProgress(fn(value1 f64) bool { Pump(value1) })))
+        }))
+        w.Toast(i18n.Fill1(TrN("%d mask key written", "%d mask keys written", n.Get()), format.I32(n.Get())))
+    }
+    r.Media().Close()
+    w.Timeline().Rebuild()
+    w.Viewer().Refresh()
+}
+
+fn ImportInto(w KeyframeWindow, f keyframe.Footage) void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = keyframe.LayersFromFile(w.Doc().Comp(), f.Path()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const layers = got.Clone()
+        const layers2 = layers.Clone()
+        const w2 = w.Clone()
+        w.Doc().Edit(Tr("Import Vector Artwork"), NewDocumentCallback(fn() void capture($layers2, $w2) {
+            for l in layers2.Items() {
+                w2.Doc().Comp().AddLayer(l, 0)
+            }
+            if layers2.Size() > 0 {
+                w2.Doc().SelectLayer(layers2.At(0), false)
+            }
+        }))
+        break
+    }
+    match failure {
+        Some(e): {
+            w.Toast(i18n.Fill1(Tr("Can't import the artwork: %s"), e.Message))
+        }
+        None: {}
+    }
+}
+
+struct exportFuncData {
+    run fn(String) Result<bool, values.Fault>
+}
+
+struct ExportFunc implements cells.Handle<ExportFunc> {
+    cell cells.Cell<exportFuncData>
+
+    fn Clone(self) ExportFunc { ExportFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other ExportFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, path String) Result<bool, values.Fault> { cells.Read(self.cell, fn(data exportFuncData) Result<bool, values.Fault> capture(path) { runExportFunc(data.run, path) }) }
+}
+
+fn NoExportFunc() ExportFunc { ExportFunc { cell = cells.NullCell<exportFuncData>() } }
+
+fn NewExportFunc($run fn(String) Result<bool, values.Fault>) ExportFunc { ExportFunc { cell = cells.NewCell<exportFuncData>(exportFuncData { run = run }) } }
+
+fn runExportFunc(call fn(String) Result<bool, values.Fault>, path String) Result<bool, values.Fault> { call(path) }
+
+fn IsLottie(path String) bool {
+    var failure Option<values.Fault> = .None
+    while true {
+        var text Option<String> = .None
+        const got = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        text = .Some(got.Text())
+        const got2 = keyframe.JsonUtilParse(cells.OrEmpty(text)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const root = got2.Clone()
+        return root.GetNodeType() == jsondoc.NodeType.Object && root.GetObject().HasMember("layers") && root.GetObject().HasMember("fr")
+    }
+    match failure {
+        Some(e): {
+            return false
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn ShowWarningsPublic(w KeyframeWindow, done String, warnings cells.List<String>) void {
+    ShowWarnings(w, done, warnings)
+}
+
+fn ShowWarnings(w KeyframeWindow, done String, warnings cells.List<String>) void {
+    if warnings.Size() == 0 {
+        w.Toast(done)
+        return
+    }
+    const d = unported("176", "new Singularity.Widgets.ConfirmDialog (Singularity.Widgets.ConfirmDialog.message)")
+    d.Dialog.Window.SetTransientFor(w.Clone())
+    d.Present()
+}
+
+fn ImportLottie(w KeyframeWindow, path String) void {
+    const imp = keyframe.NewLottieImport(w.Doc().Project())
+    const c = values.NewVar<keyframe.Composition>(keyframe.NoComposition(), fn(value keyframe.Composition) keyframe.Composition { value.Clone() })
+    const c2 = c.Clone()
+    const imp2 = imp.Clone()
+    const path2 = strings.Copy(path)
+    const w2 = w.Clone()
+    w.Doc().Edit(Tr("Import Lottie"), NewDocumentCallback(fn() void capture($c2, $imp2, $path2, $w2) {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = imp2.ImportFile(path2) else fault {
+                failure = .Some(fault)
+                break
+            }
+            c2.Set(got.Clone())
+            break
+        }
+        match failure {
+            Some(e): {
+                w2.Toast(i18n.Fill1(Tr("Can't import the animation: %s"), e.Message))
+            }
+            None: {}
+        }
+    }))
+    if !c.Get().IsNull() {
+        w.Doc().OpenComp(c.Get())
+        ShowWarnings(w, Tr("Lottie animation imported"), imp.Warnings())
+    }
+}
+
+fn ImportOtio(w KeyframeWindow, path String) void {
+    const warnings = cells.Texts()
+    const c = values.NewVar<keyframe.Composition>(keyframe.NoComposition(), fn(value keyframe.Composition) keyframe.Composition { value.Clone() })
+    const path2 = strings.Copy(path)
+    const c2 = c.Clone()
+    const w2 = w.Clone()
+    const warnings2 = warnings.Clone()
+    w.Doc().Edit(Tr("Import OpenTimelineIO"), NewDocumentCallback(fn() void capture($path2, $c2, $w2, $warnings2) {
+        var failure Option<values.Fault> = .None
+        while true {
+            var text Option<String> = .None
+            const got = values.ReadFile(path2) else fault {
+                failure = .Some(fault)
+                break
+            }
+            text = .Some(got.Text())
+            const got2 = keyframe.ImportText(w2.Doc().Project(), cells.OrEmpty(text), warnings2) else fault {
+                failure = .Some(fault)
+                break
+            }
+            c2.Set(got2.Clone())
+            break
+        }
+        match failure {
+            Some(e): {
+                w2.Toast(i18n.Fill1(Tr("Can't import the timeline: %s"), e.Message))
+            }
+            None: {}
+        }
+    }))
+    if !c.Get().IsNull() {
+        w.Doc().OpenComp(c.Get())
+        ShowWarnings(w, Tr("Timeline imported"), warnings)
+    }
+}
+
+fn ExportText(w KeyframeWindow, title String, name String, f ExportFunc) void {
+    const dlg = sit.NewFileDialog()
+    dlg.SetTitle(title)
+    dlg.SetInitialName(name)
+    const w2 = w.Clone()
+    const f2 = f.Clone()
+    fibers.Start(fn() void capture(dlg, $w2, $f2) {
+        const outcome = dlg.Save(.Some(w2.Clone()), .None)
+        var failure Option<values.Fault> = .None
+        while true {
+            const file = outcome
+            if !file.IsNull() {
+                const done = f2.Call(cells.OrEmpty(file.GetPath())) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                if !e.Matches("GLib.IOError.CANCELLED") && !e.Matches("Sit.DialogError.DISMISSED") {
+                    w2.Toast(e.Message)
+                }
+            }
+            None: {}
+        }
+    })
+}
+
+fn AddComp(w KeyframeWindow, c keyframe.Composition) void {
+    const c2 = c.Clone()
+    const w2 = w.Clone()
+    w.Doc().Edit(Tr("Add to Render Queue"), NewDocumentCallback(fn() void capture($c2, $w2) {
+        const ri = keyframe.NewRenderItem(c2.base.IdValue())
+        ri.SetStart(c2.WorkStart())
+        ri.SetEnd(c2.WorkAreaEnd())
+        const om = keyframe.NewOutputModule()
+        om.SetFormat("h264-mp4")
+        var known = false
+        for f in keyframe.Formats().Items() {
+            if strings.Equal(f.IdValue(), om.Format()) && f.Available() {
+                known = true
+            }
+        }
+        if !known {
+            om.SetFormat("png-sequence")
+        }
+        ri.Outputs().Add(om.Clone())
+        w2.Doc().Project().RenderQueue().Add(ri.Clone())
+    }))
+    NewRenderQueueDialog(w).base().Present()
+}
+
+fn Install(w KeyframeWindow) void {
+    const w2 = w.Clone()
+    w.Action("run-script", NewAct(fn() void capture($w2) {
+        RunScript(w2)
+    }))
+    const w3 = w.Clone()
+    w.Action("export-tokens", NewAct(fn() void capture($w3) {
+        ExportTokens(w3)
+    }))
+    const w4 = w.Clone()
+    w.Action("render-queue", NewAct(fn() void capture($w4) {
+        NewRenderQueueDialog(w4).base().Present()
+    }))
+    const w5 = w.Clone()
+    w.Action("add-render-queue", NewAct(fn() void capture($w5) {
+        if !w5.Doc().Comp().IsNull() {
+            AddComp(w5, w5.Doc().Comp())
+        }
+    }))
+    const w7 = w.Clone()
+    w.Action("export-lottie", NewAct(fn() void capture($w7) {
+        if w7.Doc().Comp().IsNull() return
+        const w6 = w7.Clone()
+        ExportText(w7, Tr("Export Lottie"), w7.Doc().Comp().base.Name() + ".json", NewExportFunc(fn(path String) Result<bool, values.Fault> capture($w6) {
+            const ex = keyframe.NewLottieExport(w6.Doc().Project())
+            const done = values.WriteFile(path, values.OctetsOfText(ex.Export(w6.Doc().Comp()))) else fault { return .Err(fault) }
+            discard done
+            ShowWarningsPublic(w6, Tr("Lottie animation exported"), ex.Warnings())
+            .Ok(true)
+        }))
+    }))
+    const w9 = w.Clone()
+    w.Action("export-otio", NewAct(fn() void capture($w9) {
+        if w9.Doc().Comp().IsNull() return
+        const w8 = w9.Clone()
+        ExportText(w9, Tr("Export OpenTimelineIO"), w9.Doc().Comp().base.Name() + ".otio", NewExportFunc(fn(path String) Result<bool, values.Fault> capture($w8) {
+            const warnings = cells.Texts()
+            const done = values.WriteFile(path, values.OctetsOfText(keyframe.Export(w8.Doc().Project(), w8.Doc().Comp(), warnings))) else fault { return .Err(fault) }
+            discard done
+            ShowWarningsPublic(w8, Tr("Timeline exported"), warnings)
+            .Ok(true)
+        }))
+    }))
+    const w11 = w.Clone()
+    w.Action("save-template", NewAct(fn() void capture($w11) {
+        if w11.Doc().Comp().IsNull() return
+        if w11.Doc().Comp().Essential().Size() == 0 {
+            w11.Toast(Tr("Expose at least one property in the Essential panel first"))
+            return
+        }
+        const w10 = w11.Clone()
+        ExportText(w11, Tr("Save as Motion Template"), w11.Doc().Comp().base.Name() + ".keyframe", NewExportFunc(fn(path String) Result<bool, values.Fault> capture($w10) {
+            const done = keyframe.SaveTemplate(w10.Doc().Project(), w10.Doc().Comp(), strings.Copy(path) if strings.EndsWith(path, ".keyframe") else path + ".keyframe") else fault { return .Err(fault) }
+            discard done
+            w10.Toast(Tr("Motion template saved"))
+            .Ok(true)
+        }))
+    }))
+}
+
+fn RunScript(w KeyframeWindow) void {
+    const d = sinty.NewConfirmDialog(w.App(), Tr("Run Script"), "", Tr("Scripts create and change compositions, layers, keyframes and render queue items."), Tr("Run"), sinty.ConfirmActionStyle.Suggested)
+    d.Dialog.Window.SetTransientFor(w.Clone())
+    d.Dialog.Window.SetModal(true)
+    d.Dialog.Window.SetDefaultSize(560, 0)
+    const viewValue = sit.NewTextView()
+    viewValue.SetMonospace(true)
+    viewValue.SetWrapMode(sit.WrapMode.WordChar)
+    viewValue.GetBuffer().SetText("var comp = app.project.activeItem;\n", -1)
+    viewValue.SetTopMargin(8)
+    viewValue.SetLeftMargin(8)
+    viewValue.AddCssClass("card")
+    const sw = sit.NewScrolledWindow()
+    sw.SetChild(viewValue)
+    sw.SetMinContentHeight(220)
+    d.CustomArea().Append(sw)
+    const open = sit.NewButtonWithLabel(Tr("Load Script File"))
+    open.SetHalign(sit.Align.Start)
+    const w3 = w.Clone()
+    discard open.OnClicked(fn() void capture($w3, viewValue) {
+        const fd = sit.NewFileDialog()
+        const w2 = w3.Clone()
+        fibers.Start(fn() void capture(fd, $w2, viewValue) {
+            const outcome = fd.Open(.Some(w2.Clone()), .None)
+            var failure Option<values.Fault> = .None
+            while true {
+                const f = outcome
+                if f.IsNull() return
+                var data = values.NoOctets()
+                const got = f.LoadContents() else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                data = got
+                viewValue.GetBuffer().SetText(data.Text(), -1)
+                break
+            }
+        })
+    })
+    d.CustomArea().Append(open)
+    const w5 = w.Clone()
+    discard d.OnResponse(fn(r sinty.ConfirmResponse) void capture($w5, viewValue) {
+        if !r.Same(sinty.ConfirmResponse.Primary) return
+        const output = values.NewVar<Option<String>>(.Some(""), fn(value Option<String>) Option<String> { cells.CopyOption(value) })
+        const ok = values.NewFlagVar(false)
+        const ok2 = ok.Clone()
+        const w4 = w5.Clone()
+        const output2 = output.Clone()
+        w5.Doc().Edit(Tr("Run Script"), NewDocumentCallback(fn() void capture($ok2, $w4, viewValue, $output2) {
+            var result String = ""
+            const outcome = keyframe.ScriptingRun(w4.Doc().Project(), sit.TextBufferText(viewValue.GetBuffer()), &result)
+            output2.Set(.Some(strings.Copy(result)))
+            ok2.Set(outcome)
+        }))
+        w5.Doc().EmitStructureChanged()
+        if w5.Doc().Comp().IsNull() && w5.Doc().Project().Compositions().Size() > 0 {
+            w5.Doc().OpenComp(w5.Doc().Project().Compositions().At(0))
+        }
+        var message = output.Get()
+        if ok.Get() {
+            message = .Some(cells.Strip(cells.OrEmpty(output.Get()))) if cells.Strip(cells.OrEmpty(output.Get())) != "" else .Some(Tr("Script finished"))
+        }
+        w5.Toast(cells.OrEmpty(message))
+    })
+    d.Present()
+}
+
+fn ExportTokens(w KeyframeWindow) void {
+    const p = w.Doc().ActiveProperty()
+    if p.IsNull() || p.Keys().Size() < 2 {
+        w.Toast(Tr("Select an animated property in the timeline"))
+        return
+    }
+    const list = keyframe.ExportProperty(p, TokenName(p))
+    const fd = sit.NewFileDialog()
+    fd.SetInitialName("motion-tokens.json")
+    const w2 = w.Clone()
+    const list2 = list.Clone()
+    fibers.Start(fn() void capture(fd, $w2, $list2) {
+        const outcome = fd.Save(.Some(w2.Clone()), .None)
+        var failure Option<values.Fault> = .None
+        while true {
+            const f = outcome
+            if f.IsNull() return
+            const path = f.GetPath()
+            const text = keyframe.ToCss(list2) if strings.EndsWith(cells.OrEmpty(path), ".css") else (keyframe.ToVala(list2) if strings.EndsWith(cells.OrEmpty(path), ".vala") else keyframe.ToJson(list2))
+            const done = values.WriteFile(cells.OrEmpty(path), values.OctetsOfText(text)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            w2.Toast(Tr("Animation tokens exported"))
+            break
+        }
+        match failure {
+            Some(e): {
+                w2.Toast(e.Message)
+            }
+            None: {}
+        }
+    })
+}
+
+fn TokenName(p keyframe.Property) String {
+    const l = p.base.OwnerLayer()
+    const raw = (l.Name() + "-" if !l.IsNull() else "") + p.base.Key()
+    const sb = cells.NewWriter()
+    for c in values.OctetsOfText(values.Down(raw)).Items() {
+        sb.Append(values.ByteText(c if cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(c))) else 45))
+    }
+    return sb.Text()
+}

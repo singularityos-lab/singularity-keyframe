@@ -1,0 +1,523 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import keyframe
+import sinty.numeric
+import sinty.streams
+import sinty.values
+import sit
+import std.text as strings
+
+struct renderQueueDialogData {
+    win KeyframeWindow
+    list Option<sit.Box>
+    bars cells.Map<String, sit.ProgressBar>
+    statusRows cells.Map<String, sinty.ActionRow>
+    running streams.Subprocess
+    cancel streams.Cancellable
+    rendering bool
+}
+
+struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
+    native Option<sinty.ConfirmDialog>
+    cell cells.Cell<renderQueueDialogData>
+
+    fn Clone(self) RenderQueueDialog { RenderQueueDialog { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other RenderQueueDialog) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.ConfirmDialog { values.Must(self.native) }
+
+    fn Win(self) KeyframeWindow { cells.Read(self.cell, fn(data renderQueueDialogData) KeyframeWindow { data.win.Clone() }) }
+
+    fn SetWin(self, value KeyframeWindow) void { self.cell.Edit(fn(&data renderQueueDialogData) void capture(value) { data.win = value.Clone() }) }
+
+    fn List(self) sit.Box { cells.Read(self.cell, fn(data renderQueueDialogData) sit.Box { values.Must(data.list) }) }
+
+    fn SetList(self, value sit.Box) void { self.cell.Edit(fn(&data renderQueueDialogData) void capture(value) { data.list = .Some(value) }) }
+
+    fn Bars(self) cells.Map<String, sit.ProgressBar> { cells.Read(self.cell, fn(data renderQueueDialogData) cells.Map<String, sit.ProgressBar> { data.bars.Clone() }) }
+
+    fn SetBars(self, value cells.Map<String, sit.ProgressBar>) void { self.cell.Edit(fn(&data renderQueueDialogData) void capture(value) { data.bars = value.Clone() }) }
+
+    fn StatusRows(self) cells.Map<String, sinty.ActionRow> { cells.Read(self.cell, fn(data renderQueueDialogData) cells.Map<String, sinty.ActionRow> { data.statusRows.Clone() }) }
+
+    fn SetStatusRows(self, value cells.Map<String, sinty.ActionRow>) void { self.cell.Edit(fn(&data renderQueueDialogData) void capture(value) { data.statusRows = value.Clone() }) }
+
+    fn Running(self) streams.Subprocess { cells.Read(self.cell, fn(data renderQueueDialogData) streams.Subprocess { data.running.Clone() }) }
+
+    fn SetRunning(self, value streams.Subprocess) void { self.cell.Edit(fn(&data renderQueueDialogData) void capture(value) { data.running = value.Clone() }) }
+
+    fn Cancel(self) streams.Cancellable { cells.Read(self.cell, fn(data renderQueueDialogData) streams.Cancellable { data.cancel.Clone() }) }
+
+    fn SetCancel(self, value streams.Cancellable) void { self.cell.Edit(fn(&data renderQueueDialogData) void capture(value) { data.cancel = value.Clone() }) }
+
+    fn Rendering(self) bool { cells.Read(self.cell, fn(data renderQueueDialogData) bool { data.rendering }) }
+
+    fn SetRendering(self, value bool) void { self.cell.Edit(fn(&data renderQueueDialogData) void capture(value) { data.rendering = value }) }
+
+    fn CloseDialog(self) void {
+        if self.Rendering() return
+        self.base().CloseDialog()
+    }
+
+    fn Rebuild(self) void {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.List().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.List().Remove(values.Must(c))
+        }
+        self.Bars().Clear()
+        self.StatusRows().Clear()
+        const q = self.Win().Doc().Project().RenderQueue()
+        if q.Size() == 0 {
+            const sp = sinty.NewWelcomePage("", "", "")
+            sp.SetSection(true)
+            sp.SetCompact(true)
+            sp.SetEmbedded(true)
+            sp.SetTitle(Tr("Nothing to Render"))
+            sp.SetSubtitle(Tr("Queue a composition to export it as video, an image sequence or animation."))
+            if !self.Win().Doc().Comp().IsNull() {
+                const comp = self.Win().Doc().Comp()
+                const owner2 = self.Clone()
+                const comp3 = comp.Clone()
+                sp.AddAction("video-x-generic", Tr("Add Current Composition"), comp.base.Name(), fn() void capture($owner2, $comp3) {
+                    const comp2 = comp3.Clone()
+                    const owner = owner2.Clone()
+                    owner2.Win().Doc().Edit(Tr("Add to Render Queue"), NewDocumentCallback(fn() void capture($comp2, $owner) {
+                        const ri = keyframe.NewRenderItem(comp2.base.IdValue())
+                        ri.SetStart(comp2.WorkStart())
+                        ri.SetEnd(comp2.WorkAreaEnd())
+                        const om = keyframe.NewOutputModule()
+                        om.SetFormat("h264-mp4")
+                        var known = false
+                        for f in keyframe.Formats().Items() {
+                            if strings.Equal(f.IdValue(), om.Format()) && f.Available() {
+                                known = true
+                            }
+                        }
+                        if !known {
+                            om.SetFormat("png-sequence")
+                        }
+                        ri.Outputs().Add(om.Clone())
+                        owner.Win().Doc().Project().RenderQueue().Add(ri.Clone())
+                    }))
+                    owner2.Rebuild()
+                })
+            }
+            self.List().Append(sp.Root)
+            self.base().SetPrimarySensitive(false)
+            return
+        }
+        self.base().SetPrimarySensitive(true)
+        for item in q.Items() {
+            self.List().Append(self.ItemGroup(item))
+        }
+    }
+
+    fn LabelFor(self, f keyframe.OutputFormat) String {
+        return f.Label() if f.Available() else i18n.Fill1(Tr("%s (not available)"), f.Label())
+    }
+
+    fn ItemGroup(self, item keyframe.RenderItem) sit.WidgetRef {
+        const comp = self.Win().Doc().Project().CompById(item.CompId())
+        const g = sinty.NewPreferencesGroup(comp.base.Name() if !comp.IsNull() else Tr("Missing composition"))
+        const del = sit.NewButtonFromIconName("user-trash-symbolic")
+        del.AddCssClass("flat")
+        del.SetTooltipText(Tr("Remove From Queue"))
+        const owner2 = self.Clone()
+        const item3 = item.Clone()
+        discard del.OnClicked(fn() void capture($owner2, $item3) {
+            const owner = owner2.Clone()
+            const item2 = item3.Clone()
+            owner2.Win().Doc().Edit(Tr("Remove From Render Queue"), NewDocumentCallback(fn() void capture($owner, $item2) {
+                discard owner.Win().Doc().Project().RenderQueue().Remove(item2)
+            }))
+            owner2.Rebuild()
+        })
+        g.AddHeaderSuffix(del)
+        const status = sinty.NewActionRow(Tr("Status"), self.StatusText(item))
+        const bar = sit.NewProgressBar()
+        bar.SetFraction(item.Progress())
+        bar.SetValign(sit.Align.Center)
+        bar.SetSizeRequest(140, bar.GetSizeRequest()[1])
+        status.AddSuffix(bar)
+        self.Bars().Set(item.IdValue(), bar)
+        self.StatusRows().Set(item.IdValue(), status)
+        g.AddRow(status.AsWidget())
+        const om = item.Outputs().At(0) if item.Outputs().Size() > 0 else keyframe.NewOutputModule()
+        if item.Outputs().Size() == 0 {
+            item.Outputs().Add(om.Clone())
+        }
+        const formats = keyframe.Formats()
+        var labels = cells.Texts()
+        var current = 0
+        for i in range(0, formats.Size(), 1) {
+            labels.Add(self.LabelFor(formats.At(i)))
+            if formats.At(i).IdValue() == om.Format() {
+                current = i
+            }
+        }
+        const fmt = NewChoiceRow(Tr("Format"), labels, .Some("") if formats.At(current).Available() else .Some(formats.At(current).Reason()))
+        fmt.SetSelected(values.UintOfI32(current))
+        fmt.base().AsWidget().SetValign(sit.Align.Center)
+        g.AddRow(fmt.base().AsWidget())
+        const alpha = sinty.NewSwitchRow(Tr("Alpha Channel"), "", om.Alpha())
+        alpha.Action.Row.SetSensitive(formats.At(current).Alpha())
+        g.AddRow(alpha.AsWidget())
+        const depth = NewChoiceRow(Tr("Depth"), cells.TextsOf([Tr("8 bits per channel"), Tr("16 bits per channel"), Tr("32 bits per channel, floating point")]), .None)
+        depth.SetSelected(2 if om.BitDepth() >= 32 else values.UintOfI32(1 if om.BitDepth() >= 16 else 0))
+        depth.base().AsWidget().SetValign(sit.Align.Center)
+        g.AddRow(depth.base().AsWidget())
+        const outRow = sinty.NewActionRow(Tr("Output To"), om.Path() if om.Path() != "" else Tr("Not chosen"))
+        const choose = sit.NewButtonWithLabel(Tr("Choose"))
+        choose.SetValign(sit.Align.Center)
+        const owner3 = self.Clone()
+        const item4 = item.Clone()
+        const om2 = om.Clone()
+        const formats2 = formats.Clone()
+        const fmt2 = fmt.Clone()
+        discard choose.OnClicked(fn() void capture($owner3, $item4, $om2, $formats2, $fmt2, outRow) {
+            owner3.ChooseOutput(item4, om2, formats2.At(values.IntOfU32(fmt2.Selected())), outRow)
+        })
+        outRow.AddSuffix(choose)
+        g.AddRow(outRow.AsWidget())
+        const rangeValue = NewChoiceRow(Tr("Frames"), cells.TextsOf([Tr("Work Area"), Tr("Whole Composition")]), .None)
+        rangeValue.SetSelected(1 if item.End() < 0.0 && item.Start() == 0.0 else 0)
+        rangeValue.base().AsWidget().SetValign(sit.Align.Center)
+        g.AddRow(rangeValue.base().AsWidget())
+        const res = NewChoiceRow(Tr("Resolution"), cells.TextsOf([Tr("Full"), Tr("Half"), Tr("Third"), Tr("Quarter")]), .None)
+        res.SetSelected(values.UintOfI32(numeric.ClampInt(item.Resolution() - 1, 0, 3)))
+        res.base().AsWidget().SetValign(sit.Align.Center)
+        g.AddRow(res.base().AsWidget())
+        const mb = sinty.NewSwitchRow(Tr("Motion Blur"), "", item.MotionBlur())
+        g.AddRow(mb.AsWidget())
+        const audio = sinty.NewSwitchRow(Tr("Include Audio"), "", om.IncludeAudio())
+        audio.Action.Row.SetSensitive(formats.At(current).Audio())
+        g.AddRow(audio.AsWidget())
+        const formats3 = formats.Clone()
+        const fmt3 = fmt.Clone()
+        const om3 = om.Clone()
+        const owner4 = self.Clone()
+        discard fmt.OnNotify("selected", fn() void capture($formats3, $fmt3, $om3, alpha, audio, $owner4, outRow) {
+            const f = formats3.At(values.IntOfU32(fmt3.Selected()))
+            om3.SetFormat(f.IdValue())
+            unported("146", "assignment to Singularity.Widgets.ActionRow.subtitle")
+            alpha.Action.Row.SetSensitive(f.Alpha())
+            audio.Action.Row.SetSensitive(f.Audio())
+            if om3.Path() != "" {
+                om3.SetPath(owner4.WithExtension(om3.Path(), f))
+                outRow.SetSubtitle(om3.Path())
+            }
+        })
+        const om4 = om.Clone()
+        discard alpha.OnActiveChanged(fn() void capture($om4, alpha) {
+            om4.SetAlpha(alpha.GetActive())
+        })
+        const om5 = om.Clone()
+        const depth2 = depth.Clone()
+        discard depth.OnNotify("selected", fn() void capture($om5, $depth2) {
+            om5.SetBitDepth(8 if depth2.Selected() == 0 else (16 if depth2.Selected() == 1 else 32))
+        })
+        const om6 = om.Clone()
+        discard audio.OnActiveChanged(fn() void capture($om6, audio) {
+            om6.SetIncludeAudio(audio.GetActive())
+        })
+        const item5 = item.Clone()
+        discard mb.OnActiveChanged(fn() void capture($item5, mb) {
+            item5.SetMotionBlur(mb.GetActive())
+        })
+        const item6 = item.Clone()
+        const res2 = res.Clone()
+        discard res.OnNotify("selected", fn() void capture($item6, $res2) {
+            item6.SetResolution(values.IntOfU32(res2.Selected()) + 1)
+        })
+        const comp2 = comp.Clone()
+        const rangeValue2 = rangeValue.Clone()
+        const item7 = item.Clone()
+        discard rangeValue.OnNotify("selected", fn() void capture($comp2, $rangeValue2, $item7) {
+            if comp2.IsNull() return
+            if rangeValue2.Selected() == 1 {
+                item7.SetStart(0.0)
+                item7.SetEnd(-1.0)
+            } else {
+                item7.SetStart(comp2.WorkStart())
+                item7.SetEnd(comp2.WorkAreaEnd())
+            }
+        })
+        return g.AsWidget()
+    }
+
+    fn WithExtension(self, path String, f keyframe.OutputFormat) String {
+        var basePath = strings.Copy(path)
+        const dot = values.LastIndexOf(basePath, ".", 0)
+        const slash = values.LastIndexOf(basePath, "/", 0)
+        if dot > slash {
+            basePath = cells.Substring(basePath, 0, dot)
+        }
+        if f.Sequence() && !strings.Contains(basePath, "#") {
+            basePath += "_####"
+        }
+        if !f.Sequence() {
+            basePath = values.Replaced(basePath, "_####", "")
+        }
+        return basePath + "." + f.Extension()
+    }
+
+    fn ChooseOutput(self, item keyframe.RenderItem, om keyframe.OutputModule, f keyframe.OutputFormat, row sinty.ActionRow) void {
+        const comp = self.Win().Doc().Project().CompById(item.CompId())
+        const dlg = sit.NewFileDialog()
+        dlg.SetTitle(Tr("Render To"))
+        dlg.SetInitialName(self.WithExtension(comp.base.Name() if !comp.IsNull() else "render", f))
+        const owner = self.Clone()
+        const om2 = om.Clone()
+        const f2 = f.Clone()
+        fibers.Start(fn() void capture(dlg, $owner, $om2, $f2, row) {
+            const outcome = dlg.Save(.Some(owner.Win()), .None)
+            var failure Option<values.Fault> = .None
+            while true {
+                const file = outcome
+                if file.IsNull() return
+                om2.SetPath(owner.WithExtension(cells.OrEmpty(file.GetPath()), f2))
+                row.SetSubtitle(om2.Path())
+                owner.Win().Doc().Project().SetModified(true)
+                break
+            }
+        })
+    }
+
+    fn StatusText(self, item keyframe.RenderItem) String {
+        const subject = item.Status()
+        match subject {
+            Done: {
+                return Tr("Done")
+            }
+            Failed: {
+                return i18n.Fill1(Tr("Failed: %s"), item.Error())
+            }
+            Rendering: {
+                return Tr("Rendering")
+            }
+            Stopped: {
+                return Tr("Stopped")
+            }
+            Unqueued: {
+                return Tr("Not queued")
+            }
+            _: {
+                return Tr("Queued")
+            }
+        }
+    }
+
+    fn ProjectCopy(self) Result<String, values.Fault> {
+        const dir = values.JoinPath([values.UserCacheDirectory(), "keyframe", "render"])
+        discard values.MakeDirectories(dir)
+        const path = values.JoinPath([strings.Copy(dir), "queue-" + keyframe.KeyframeLayerNewId() + ".keyframe"])
+        const p = self.Win().Doc().Project()
+        const old = p.BaseDir()
+        p.SetBaseDir("")
+        var left Option<values.Fault> = .None
+        while true {
+            const got = keyframe.SaveBytes(p) else fault {
+                left = .Some(fault)
+                break
+            }
+            const done = values.WriteFile(path, got) else fault {
+                left = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        p.SetBaseDir(strings.Copy(old))
+        match left {
+            Some(raised): {
+                return .Err(raised)
+            }
+            None: {}
+        }
+        return .Ok(path)
+    }
+
+    fn RenderAll(self) void {
+        if self.Rendering() return
+        self.SetRendering(true)
+        self.base().SetPrimarySensitive(false)
+        self.SetCancel(streams.NewCancellable())
+        for item in self.Win().Doc().Project().RenderQueue().Items() {
+            if self.Cancel().IsCancelled() break
+            if item.Status() == keyframe.RenderStatus.Done || item.Status() == keyframe.RenderStatus.Unqueued continue
+            if item.Outputs().Size() == 0 || item.Outputs().At(0).Path() == "" {
+                item.SetStatus(keyframe.RenderStatus.Failed)
+                item.SetError(Tr("Choose where to render first"))
+                self.Update(item)
+                continue
+            }
+            self.RenderItem(item)
+        }
+        self.SetRendering(false)
+        self.base().SetPrimarySensitive(true)
+        self.SetCancel(streams.NoCancellable())
+        self.Win().Doc().Project().SetModified(true)
+    }
+
+    fn RenderItem(self, item keyframe.RenderItem) void {
+        var projectPath Option<String> = .None
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.ProjectCopy() else fault {
+                failure = .Some(fault)
+                break
+            }
+            projectPath = .Some(strings.Copy(got))
+            break
+        }
+        match failure {
+            Some(e): {
+                item.SetStatus(keyframe.RenderStatus.Failed)
+                item.SetError(strings.Copy(e.Message))
+                self.Update(item)
+                return
+            }
+            None: {}
+        }
+        item.SetStatus(keyframe.RenderStatus.Rendering)
+        item.SetProgress(0.0)
+        self.Update(item)
+        const argv = keyframe.HelperArgv(cells.OrEmpty(projectPath), item.IdValue())
+        var failure2 Option<values.Fault> = .None
+        while true {
+            const got = streams.NewSubprocess(argv, 4 | 64) else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            self.SetRunning(got.Clone())
+            const input = self.Running().StdoutPipe().Clone()
+            var line Option<String> = .None
+            var lastError Option<String> = .Some("")
+            while true {
+                const got2 = input.ReadLine(streams.NoCancellable()) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                line = cells.CopyOption(got2)
+                if !(!line.IsNone()) break
+                var kind Option<String> = .None
+                var valueValue Option<String> = .None
+                var result String = ""
+                var result2 String = ""
+                keyframe.ParseLine(cells.OrEmpty(line), &result, &result2)
+                kind = .Some(strings.Copy(result))
+                valueValue = .Some(strings.Copy(result2))
+                if cells.IsText(kind, "progress") {
+                    item.SetProgress(values.ParseReal(cells.OrEmpty(valueValue)))
+                    self.Update(item)
+                } else {
+                    if cells.IsText(kind, "error") {
+                        lastError = cells.CopyOption(valueValue)
+                    }
+                }
+            }
+            const got3 = self.Running().Wait(streams.NoCancellable()) else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            const code = self.Running().ExitStatus() if self.Running().IfExited() else -1
+            if code == 0 {
+                item.SetStatus(keyframe.RenderStatus.Done)
+                item.SetProgress(1.0)
+            } else {
+                if code == 4 || self.Cancel().IsCancelled() {
+                    item.SetStatus(keyframe.RenderStatus.Stopped)
+                } else {
+                    item.SetStatus(keyframe.RenderStatus.Failed)
+                    item.SetError(cells.OrEmpty(cells.CopyOption(lastError) if !cells.IsText(lastError, "") else .Some(Tr("The renderer stopped unexpectedly"))))
+                }
+            }
+            break
+        }
+        match failure2 {
+            Some(e): {
+                item.SetStatus(keyframe.RenderStatus.Failed)
+                item.SetError(strings.Copy(e.Message))
+            }
+            None: {}
+        }
+        self.SetRunning(streams.NoSubprocess())
+        discard values.RemoveFile(cells.OrEmpty(projectPath))
+        self.Update(item)
+    }
+
+    fn Update(self, item keyframe.RenderItem) void {
+        const bar = values.ValueOr<sit.ProgressBar>(self.Bars().Get(item.IdValue()), unported("", "no empty value for Sit.ProgressBar"))
+        if !bar.IsNull() {
+            bar.SetFraction(numeric.Clamp(item.Progress(), 0.0, 1.0))
+        }
+        const row = values.ValueOr<sinty.ActionRow>(self.StatusRows().Get(item.IdValue()), unported("", "no empty value for Singularity.Widgets.ActionRow"))
+        if !row.IsNull() {
+            row.SetSubtitle(self.StatusText(item))
+        }
+    }
+}
+
+fn NoRenderQueueDialog() RenderQueueDialog { RenderQueueDialog { native = .None cell = cells.NullCell<renderQueueDialogData>() } }
+
+fn renderQueueDialogFields() renderQueueDialogData {
+
+    renderQueueDialogData {
+        win = NoKeyframeWindow()
+        list = .None
+        bars = cells.TextMap<sit.ProgressBar>(fn(value sit.ProgressBar) sit.ProgressBar { value })
+        statusRows = cells.TextMap<sinty.ActionRow>(fn(value sinty.ActionRow) sinty.ActionRow { value })
+        running = streams.NoSubprocess()
+        cancel = streams.NoCancellable()
+        rendering = false
+    }
+}
+
+fn freshRenderQueueDialog() RenderQueueDialog {
+    const base = unported("src_ui_render_queue.vala", "base widget Singularity.Widgets.ConfirmDialog")
+    RenderQueueDialog { native = .Some(base) cell = cells.NewCell(renderQueueDialogFields()) }
+}
+
+fn NewRenderQueueDialog(win KeyframeWindow) RenderQueueDialog {
+    const made = freshRenderQueueDialog()
+    unported("16", "base constructor")
+    made.SetWin(win.Clone())
+    made.base().Dialog.Window.SetTransientFor(win.Clone())
+    made.base().Dialog.Window.SetDefaultSize(620, 640)
+    const sw = sit.NewScrolledWindow()
+    const policy = sw.GetPolicy()
+    sw.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    sw.SetMinContentHeight(460)
+    made.SetList(sit.NewBox(sit.Orientation.Vertical, 12))
+    sw.SetChild(made.List())
+    made.base().CustomArea().Append(sw)
+    const owner2 = made.Clone()
+    discard made.base().OnResponse(fn(r sinty.ConfirmResponse) void capture($owner2) {
+        if r.Same(sinty.ConfirmResponse.Primary) {
+            const owner = owner2.Clone()
+            fibers.Start(fn() void capture($owner) {
+                owner.RenderAll()
+            })
+        } else {
+            if !owner2.Cancel().IsNull() {
+                owner2.Cancel().Cancel()
+                if !owner2.Running().IsNull() {
+                    owner2.Running().ForceExit()
+                }
+            }
+        }
+    })
+    made.Rebuild()
+    made
+}

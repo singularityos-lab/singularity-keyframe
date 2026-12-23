@@ -679,7 +679,7 @@ struct compositionData {
     frameBlending bool
     markers cells.List<Marker>
     essential cells.List<EssentialProperty>
-    project weakProject
+    project WeakProject
     revision i32
     changedEvent cells.Signal<KeyframeLayer>
 }
@@ -1171,10 +1171,10 @@ fn NewRenderItem(compId String) RenderItem {
     made
 }
 
-struct weakProject {
+struct WeakProject {
     cell cells.Weak<projectData>
 
-    fn Clone(self) weakProject { weakProject { cell = self.cell.Clone() } }
+    fn Clone(self) WeakProject { WeakProject { cell = self.cell.Clone() } }
 
     fn Get(self) Project { Project { cell = self.cell.Get() } }
 }
@@ -1206,7 +1206,7 @@ struct Project implements cells.Handle<Project> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Weak(self) weakProject { weakProject { cell = self.cell.Weak() } }
+    fn Weak(self) WeakProject { WeakProject { cell = self.cell.Weak() } }
 
     fn Items(self) cells.List<KeyframeItem> { cells.Read(self.cell, fn(data projectData) cells.List<KeyframeItem> { data.items.Clone() }) }
 

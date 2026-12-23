@@ -1,0 +1,102 @@
+package chromatic
+
+import sinty.i18n
+import sinty.numeric
+import sinty.samples
+import sinty.values
+import texts
+
+@threadlocal
+var described texts.CText = texts.NewCText("")
+
+fn tr(message String) String { i18n.TrIn("singularity-keyframe", message) }
+
+/// The name, category and parameters of the effect.
+extern c fn Describe() *const u8 as keyframe_effect_describe {
+    const about = "{\"id\":\"chromatic-aberration\",\"label\":\"" + tr("Chromatic Aberration") + "\",\"category\":\"" + tr("Stylize") + "\",\"parameters\":[" + "{\"key\":\"amount\",\"label\":\"" + tr("Amount") + "\",\"kind\":\"scalar\",\"default\":[4],\"min\":0,\"max\":200}," + "{\"key\":\"angle\",\"label\":\"" + tr("Angle") + "\",\"kind\":\"angle\",\"default\":[0]}," + "{\"key\":\"radial\",\"label\":\"" + tr("Radial") + "\",\"kind\":\"toggle\",\"default\":[0]}]}"
+    described.Edit(fn(&kept texts.CText) void capture(about) { kept = texts.NewCText(about) })
+    described.With(fn(kept texts.CText) *const u8 { kept.Pointer() })
+}
+
+/// The pixels the effect reaches outside of its layer.
+extern c fn Margin(numbers *const f64, count i32) f64 as keyframe_effect_margin {
+    if count < 1 return 0.0
+    // SAFETY: the caller hands over count numbers.
+    unsafe { return numeric.Abs(*numbers) }
+}
+
+/// Splits the red and blue channels of premultiplied RGBA pixels.
+extern c fn Render(pixels *f32, width i32, height i32, scale f64, numbers *const f64, count i32) void as keyframe_effect_render {
+    const settings = samples.NewDoubles(count)
+    const size = width * height * 4
+    const source = samples.NewSingles(size)
+    const bytes = usize.From(size) else { return }
+    // SAFETY: the caller hands over count numbers and width by height by four pixels.
+    unsafe {
+        for at in range(0, count, 1) {
+            const place = usize.From(at) else { return }
+            settings.Set(at, *(numbers + place))
+        }
+        copyMemory(pointerCast<*void>(source.Data(0)), pointerCast<*const void>(pixels), bytes * 4)
+    }
+    const amount = (settings.At(0) if count > 0 else 4.0) * scale
+    const angle = (settings.At(1) if count > 1 else 0.0) * numeric.Pi() / 180.0
+    const radial = count > 2 && settings.At(2) > 0.5
+    const made = samples.NewSingles(size)
+    const cx = f64.From(width) / 2.0
+    const cy = f64.From(height) / 2.0
+    const reach = numeric.Hypot(cx, cy)
+    for y in range(0, height, 1) {
+        for x in range(0, width, 1) {
+            const px = f64.From(x) + 0.5
+            const py = f64.From(y) + 0.5
+            var dx = numeric.Cos(angle) * amount
+            var dy = numeric.Sin(angle) * amount
+            if radial {
+                const vx = px - cx
+                const vy = py - cy
+                const d = numeric.Hypot(vx, vy)
+                dx = vx / d * amount * d / reach if d > 0.0 else 0.0
+                dy = vy / d * amount * d / reach if d > 0.0 else 0.0
+            }
+            const place = (y * width + x) * 4
+            var red = 0.0
+            var redAlpha = 0.0
+            var green = 0.0
+            var greenAlpha = 0.0
+            var blue = 0.0
+            var blueAlpha = 0.0
+            sample(source, width, height, px - dx, py - dy, 0, &red, &redAlpha)
+            sample(source, width, height, px, py, 1, &green, &greenAlpha)
+            sample(source, width, height, px + dx, py + dy, 2, &blue, &blueAlpha)
+            made.Set(place, red)
+            made.Set(place + 1, green)
+            made.Set(place + 2, blue)
+            made.Set(place + 3, numeric.Max(redAlpha, numeric.Max(greenAlpha, blueAlpha)))
+        }
+    }
+    // SAFETY: both runs hold width by height by four pixels and do not overlap.
+    unsafe { copyMemory(pointerCast<*void>(pixels), pointerCast<*const void>(made.Data(0)), bytes * 4) }
+}
+
+fn sample(source samples.Singles, width i32, height i32, x f64, y f64, channel i32, &value f64, &alpha f64) void {
+    const fx = x - 0.5
+    const fy = y - 0.5
+    const left = values.IntOfF64(numeric.Floor(fx))
+    const top = values.IntOfF64(numeric.Floor(fy))
+    const tx = fx - f64.From(left)
+    const ty = fy - f64.From(top)
+    value = 0.0
+    alpha = 0.0
+    for j in range(0, 2, 1) {
+        for i in range(0, 2, 1) {
+            const xx = left + i
+            const yy = top + j
+            if xx < 0 || yy < 0 || xx >= width || yy >= height continue
+            const weight = (1.0 - tx if i == 0 else tx) * (1.0 - ty if j == 0 else ty)
+            const place = (yy * width + xx) * 4
+            value += source.At(place + channel) * weight
+            alpha += source.At(place + 3) * weight
+        }
+    }
+}

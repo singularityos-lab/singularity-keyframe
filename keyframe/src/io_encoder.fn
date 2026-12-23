@@ -443,7 +443,7 @@ struct SequenceSink implements cells.Handle<SequenceSink> {
             discard done
         }
         if subject != "png-sequence" && subject != "tiff-sequence" && subject != "exr-sequence" && subject != "jpeg-sequence" && subject != "webp-sequence" {
-            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", i18n.Tr("Unknown image sequence format")))
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", Tr("Unknown image sequence format")))
         }
         self.base.Written().Add(strings.Copy(file))
         .Ok(true)
@@ -574,7 +574,7 @@ struct GstVideoSink implements cells.Handle<GstVideoSink> {
         self.base.SetHeight(height)
         self.base.SetFps(fps)
         if self.Format().IdValue() == "dnxhr-mov" && (width < 256 || height < 120) {
-            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", i18n.Tr("DNxHR needs frames of at least 256 by 120 pixels")))
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", Tr("DNxHR needs frames of at least 256 by 120 pixels")))
         }
         const needsEven = self.Format().IdValue() != "png-mov"
         self.SetEncW(width + width % 2 if needsEven else width)
@@ -595,11 +595,11 @@ struct GstVideoSink implements cells.Handle<GstVideoSink> {
         }
         self.SetPipeline(MediaGraphParse(desc.Text()))
         if self.Pipeline().IsNull() {
-            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("Cannot build the encoder")))
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", Tr("Cannot build the encoder")))
         }
         self.Pipeline().SetLocation("sink", self.base.Path())
         if !self.Pipeline().Play() {
-            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The encoder could not start")))
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", Tr("The encoder could not start")))
         }
         if withAudio {
             PushAudio(self.Pipeline(), "a", self.base.Audio(), self.base.Audio().Duration())
@@ -620,14 +620,14 @@ struct GstVideoSink implements cells.Handle<GstVideoSink> {
             discard done2
         }
         if waited >= 120000 {
-            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The encoder stopped responding")))
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", Tr("The encoder stopped responding")))
         }
         const taken = self.Pipeline().Push("v", data, i64.From(self.Frames()) * self.FrameNs(), self.FrameNs())
         self.SetFrames(self.Frames() + 1)
         if !taken {
             const done2 = self.CheckBus() else fault { return .Err(fault) }
             discard done2
-            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The encoder stopped accepting frames")))
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", Tr("The encoder stopped accepting frames")))
         }
         .Ok(true)
     }
@@ -727,7 +727,7 @@ struct FfmpegSink implements cells.Handle<FfmpegSink> {
             return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", self.Format().Reason()))
         }
         if self.Format().IdValue() == "dnxhr-mov" && (width < 256 || height < 120) {
-            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", i18n.Tr("DNxHR needs frames of at least 256 by 120 pixels")))
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", Tr("DNxHR needs frames of at least 256 by 120 pixels")))
         }
         var args = cells.TextsOf([cells.OrEmpty(ff), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba64le", "-s", format.I32(width) + "x" + format.I32(height), "-framerate", values.Fixed(fps, 6), "-i", "-"])
         if !self.base.Audio().IsNull() && self.base.Module().IncludeAudio() {
@@ -814,7 +814,7 @@ struct FfmpegSink implements cells.Handle<FfmpegSink> {
             discard values.RemoveFile(self.AudioTmp())
         }
         if !self.Proc().Successful() {
-            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Fill1(i18n.Tr("FFmpeg failed: %s"), cells.Strip(cells.Or(errText, "")))))
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Fill1(Tr("FFmpeg failed: %s"), cells.Strip(cells.Or(errText, "")))))
         }
         self.base.Written().Add(self.base.Path())
         .Ok(true)
@@ -1197,7 +1197,7 @@ struct WebmAlphaSink implements cells.Handle<WebmAlphaSink> {
         self.ColorPipe().Stop()
         self.AlphaPipe().Stop()
         if self.ColorPackets().Size() == 0 {
-            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The VP9 encoder produced no frames")))
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", Tr("The VP9 encoder produced no frames")))
         }
         const got = self.EncodeOpus() else fault { return .Err(fault) }
         const opus = got.Clone()
@@ -1383,42 +1383,42 @@ fn FfmpegPath() Option<String> {
 fn Formats() cells.List<OutputFormat> {
     if !EncodersCache().IsNull() return EncodersCache()
     SetEncodersCache(cells.Handles<OutputFormat>())
-    EncodersCache().Add(NewOutputFormat("png-sequence", i18n.Tr("PNG Sequence"), "png", true, true, cells.IntsOf([8, 16])))
-    EncodersCache().Add(NewOutputFormat("tiff-sequence", i18n.Tr("TIFF Sequence"), "tif", true, true, cells.IntsOf([8, 16, 32])))
-    EncodersCache().Add(NewOutputFormat("exr-sequence", i18n.Tr("OpenEXR Sequence"), "exr", true, true, cells.IntsOf([16, 32])))
-    const jpeg = NewOutputFormat("jpeg-sequence", i18n.Tr("JPEG Sequence"), "jpg", true, false, cells.IntsOf([8]))
+    EncodersCache().Add(NewOutputFormat("png-sequence", Tr("PNG Sequence"), "png", true, true, cells.IntsOf([8, 16])))
+    EncodersCache().Add(NewOutputFormat("tiff-sequence", Tr("TIFF Sequence"), "tif", true, true, cells.IntsOf([8, 16, 32])))
+    EncodersCache().Add(NewOutputFormat("exr-sequence", Tr("OpenEXR Sequence"), "exr", true, true, cells.IntsOf([16, 32])))
+    const jpeg = NewOutputFormat("jpeg-sequence", Tr("JPEG Sequence"), "jpg", true, false, cells.IntsOf([8]))
     if !PixbufCanSave("jpeg") {
         jpeg.SetAvailable(false)
-        jpeg.SetReason(i18n.Tr("JPEG saving is not available on this system"))
+        jpeg.SetReason(Tr("JPEG saving is not available on this system"))
     }
     EncodersCache().Add(jpeg.Clone())
-    const webp = NewOutputFormat("webp-sequence", i18n.Tr("WebP Sequence"), "webp", true, true, cells.IntsOf([8]))
+    const webp = NewOutputFormat("webp-sequence", Tr("WebP Sequence"), "webp", true, true, cells.IntsOf([8]))
     if !PixbufCanSave("webp") {
         webp.SetAvailable(false)
-        webp.SetReason(i18n.Tr("WebP saving is not available on this system"))
+        webp.SetReason(Tr("WebP saving is not available on this system"))
     }
     EncodersCache().Add(webp.Clone())
-    const gif = NewOutputFormat("gif", i18n.Tr("Animated GIF"), "gif", false, true, cells.IntsOf([8]))
+    const gif = NewOutputFormat("gif", Tr("Animated GIF"), "gif", false, true, cells.IntsOf([8]))
     EncodersCache().Add(gif.Clone())
-    AddGst(NewOutputFormat("h264-mp4", i18n.Tr("H.264 in MP4"), "mp4", false, false, cells.IntsOf([8])), cells.TextsOf(["x264enc", "h264parse", "mp4mux"]))
-    AddGst(NewOutputFormat("hevc-mp4", i18n.Tr("HEVC in MP4"), "mp4", false, false, cells.IntsOf([8])), cells.TextsOf(["x265enc", "h265parse", "mp4mux"]))
-    const av1 = NewOutputFormat("av1-mp4", i18n.Tr("AV1 in MP4"), "mp4", false, false, cells.IntsOf([8]))
+    AddGst(NewOutputFormat("h264-mp4", Tr("H.264 in MP4"), "mp4", false, false, cells.IntsOf([8])), cells.TextsOf(["x264enc", "h264parse", "mp4mux"]))
+    AddGst(NewOutputFormat("hevc-mp4", Tr("HEVC in MP4"), "mp4", false, false, cells.IntsOf([8])), cells.TextsOf(["x265enc", "h265parse", "mp4mux"]))
+    const av1 = NewOutputFormat("av1-mp4", Tr("AV1 in MP4"), "mp4", false, false, cells.IntsOf([8]))
     AddGst(av1, cells.TextsOf(["svtav1enc" if HasElement("svtav1enc") else "av1enc", "av1parse", "mp4mux"]))
-    AddGst(NewOutputFormat("av1-webm", i18n.Tr("AV1 in WebM"), "webm", false, false, cells.IntsOf([8])), cells.TextsOf(["svtav1enc" if HasElement("svtav1enc") else "av1enc", "av1parse", "webmmux"]))
-    AddGst(NewOutputFormat("vp9-webm", i18n.Tr("VP9 in WebM"), "webm", false, true, cells.IntsOf([8])), cells.TextsOf(["vp9enc", "webmmux"]))
-    AddGst(NewOutputFormat("png-mov", i18n.Tr("QuickTime PNG (with alpha)"), "mov", false, true, cells.IntsOf([8])), cells.TextsOf(["pngenc", "qtmux"]))
-    AddPro(NewOutputFormat("prores-422-mov", i18n.Tr("Apple ProRes 422 HQ"), "mov", false, false, cells.IntsOf([10])), "avenc_prores_ks", "prores_ks")
-    AddPro(NewOutputFormat("prores-4444-mov", i18n.Tr("Apple ProRes 4444 (with alpha)"), "mov", false, true, cells.IntsOf([10])), "avenc_prores_ks", "prores_ks")
-    AddPro(NewOutputFormat("dnxhr-mov", i18n.Tr("Avid DNxHR HQ"), "mov", false, false, cells.IntsOf([8])), "avenc_dnxhd", "dnxhd")
-    const wav = NewOutputFormat("wav", i18n.Tr("WAV Audio"), "wav", false, false, cells.IntsOf([16]))
+    AddGst(NewOutputFormat("av1-webm", Tr("AV1 in WebM"), "webm", false, false, cells.IntsOf([8])), cells.TextsOf(["svtav1enc" if HasElement("svtav1enc") else "av1enc", "av1parse", "webmmux"]))
+    AddGst(NewOutputFormat("vp9-webm", Tr("VP9 in WebM"), "webm", false, true, cells.IntsOf([8])), cells.TextsOf(["vp9enc", "webmmux"]))
+    AddGst(NewOutputFormat("png-mov", Tr("QuickTime PNG (with alpha)"), "mov", false, true, cells.IntsOf([8])), cells.TextsOf(["pngenc", "qtmux"]))
+    AddPro(NewOutputFormat("prores-422-mov", Tr("Apple ProRes 422 HQ"), "mov", false, false, cells.IntsOf([10])), "avenc_prores_ks", "prores_ks")
+    AddPro(NewOutputFormat("prores-4444-mov", Tr("Apple ProRes 4444 (with alpha)"), "mov", false, true, cells.IntsOf([10])), "avenc_prores_ks", "prores_ks")
+    AddPro(NewOutputFormat("dnxhr-mov", Tr("Avid DNxHR HQ"), "mov", false, false, cells.IntsOf([8])), "avenc_dnxhd", "dnxhd")
+    const wav = NewOutputFormat("wav", Tr("WAV Audio"), "wav", false, false, cells.IntsOf([16]))
     wav.SetAudioOnly(true)
     wav.SetVideo(false)
     EncodersCache().Add(wav.Clone())
-    const flac = NewOutputFormat("flac", i18n.Tr("FLAC Audio"), "flac", false, false, cells.IntsOf([16]))
+    const flac = NewOutputFormat("flac", Tr("FLAC Audio"), "flac", false, false, cells.IntsOf([16]))
     flac.SetAudioOnly(true)
     flac.SetVideo(false)
     AddGst(flac, cells.TextsOf(["flacenc"]))
-    const aac = NewOutputFormat("aac", i18n.Tr("AAC Audio (M4A)"), "m4a", false, false, cells.IntsOf([16]))
+    const aac = NewOutputFormat("aac", Tr("AAC Audio (M4A)"), "m4a", false, false, cells.IntsOf([16]))
     aac.SetAudioOnly(true)
     aac.SetVideo(false)
     AddGst(aac, cells.TextsOf(["voaacenc", "mp4mux"]))
@@ -1435,7 +1435,7 @@ fn AddGst(f OutputFormat, elements cells.List<String>) void {
     for e in elements.Items() {
         if !HasElement(e) {
             f.SetAvailable(false)
-            f.SetReason(i18n.Fill1(i18n.Tr("The GStreamer element “%s” is not available on this system"), e))
+            f.SetReason(i18n.Fill1(Tr("The GStreamer element “%s” is not available on this system"), e))
             break
         }
     }
@@ -1450,7 +1450,7 @@ fn AddPro(f OutputFormat, gstElement String, ffmpegCodec String) void {
             f.SetBackend("ffmpeg")
         } else {
             f.SetAvailable(false)
-            f.SetReason(i18n.Tr("Not available on this system: install the GStreamer libav plugins or FFmpeg"))
+            f.SetReason(Tr("Not available on this system: install the GStreamer libav plugins or FFmpeg"))
         }
     }
     EncodersCache().Add(f.Clone())
@@ -1511,7 +1511,7 @@ fn Resize(img rasters.FloatImage, w i32, h i32) rasters.FloatImage {
 fn Create(om OutputModule) Result<FrameSink, values.Fault> {
     const f = EncodersFind(om.Format())
     if f.IsNull() {
-        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", i18n.Fill1(i18n.Tr("Unknown output format “%s”"), om.Format())))
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", i18n.Fill1(Tr("Unknown output format “%s”"), om.Format())))
     }
     if !f.Available() {
         return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", f.Reason()))
@@ -1573,7 +1573,7 @@ fn Rgba8(premul rasters.FloatImage, alpha bool, padW i32, padH i32) values.Octet
 fn WaitEos(graph MediaGraph, timeoutS i32) Result<bool, values.Fault> {
     if !graph.Finish(timeoutS) {
         graph.Stop()
-        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The encoder did not finish in time")))
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", Tr("The encoder did not finish in time")))
     }
     if graph.Error() != "" {
         graph.Stop()

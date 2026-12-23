@@ -1,0 +1,269 @@
+package main
+
+import keyframe
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.i18n as i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sit
+import sit.gio
+import std.text as strings
+import texts
+
+fn appId() String { "dev.sinty.keyframe" }
+
+/// The application as its windows see it. Copies reach the same application.
+struct KeyframeApp {
+    host sinty.AppHost
+    settings appcore.Settings
+
+    fn Clone(self) KeyframeApp { KeyframeApp { host = self.host settings = self.settings.Clone() } }
+
+    fn base(self) sinty.Application { self.host.Application }
+
+    fn Host(self) sinty.AppHost { self.host }
+
+    fn Settings(self) appcore.Settings { self.settings.Clone() }
+
+    fn hasKey(self, key String) bool {
+        if self.settings.IsNull() return false
+        gio.SettingsHasKey(self.settings.Store(), key)
+    }
+
+    fn SettingsInt(self, key String, fallback i32) i32 {
+        if !self.hasKey(key) { return fallback }
+        const held = self.settings.GetValue(key)
+        if held.IsOfType("s") { return numeric.ParseInt(held.GetString()) }
+        self.settings.GetInt(key)
+    }
+
+    fn SettingsDouble(self, key String, fallback f64) f64 {
+        if !self.hasKey(key) { return fallback }
+        self.settings.GetDouble(key)
+    }
+
+    fn SettingsResolution(self) i32 {
+        if self.settings.IsNull() return 0
+        const subject = self.settings.GetString("preview-resolution")
+        if subject == "full" return 1
+        if subject == "half" return 2
+        if subject == "third" return 3
+        if subject == "quarter" return 4
+        0
+    }
+
+    fn NoteRecent(self, path String) void {
+        discard values.Must(sit.RecentManagerGetDefault()).AddFull(platform.FileForPath(path).GetUri(), sit.RecentData { DisplayName = .Some(values.BaseName(path)) Description = .None MimeType = "application/x-keyframe" AppName = "Keyframe" AppExec = "singularity-keyframe %u" Groups = unported("", "no empty value for #collections.Vec<String>") IsPrivate = false })
+    }
+
+    fn OpenFiles(self, files cells.List<platform.File>) void {
+        for file in files.Items() {
+            var w = self.activeWindow()
+            if w.IsNull() || w.Doc().Project().Items().Size() > 0 { w = NewKeyframeWindow(self) }
+            w.OpenProject(file)
+            w.base().Present()
+        }
+    }
+
+    fn activeWindow(self) KeyframeWindow { KeyframeWindowOf(self.host.Application.Native.GetActiveWindow()) }
+
+    /// The window in front, made when there is none, brought to the front.
+    fn ShownWindow(self) KeyframeWindow {
+        const w = self.Window()
+        w.base().Present()
+        w
+    }
+
+    fn Window(self) KeyframeWindow {
+        const current = self.activeWindow()
+        if current.IsNull() { return NewKeyframeWindow(self) }
+        current
+    }
+
+    fn installActions(self) void {
+        const first = self.Clone()
+        discard self.host.AddCommand("new", fn() void capture($first) { first.Window().NewProject() })
+        const second = self.Clone()
+        discard self.host.AddCommand("open", fn() void capture($second) { second.Window().ChooseOpen() })
+        const host = self.host
+        discard self.host.AddCommand("quit", fn() void capture(host) {
+            sinty.ApplicationWindows(host.Application.Native).Each(fn(index i32, window sit.Window) void {
+                discard index
+                window.Close()
+            })
+        })
+    }
+
+    fn installAccels(self) void {
+        const accels = values.GridOf<String>(cells.TextsOf(["app.new", "<Control><Alt>n", "app.open", "<Control>o", "app.quit", "<Control>q", "win.save", "<Control>s", "win.save-as", "<Control><Shift>s", "win.close-project", "<Control>w", "win.undo", "<Control>z", "win.import", "<Control>i", "win.new-comp", "<Control>n", "win.comp-settings", "<Control>k", "win.new-solid", "<Control>y", "win.new-null", "<Control><Alt><Shift>y", "win.new-adjustment", "<Control><Alt>y", "win.new-text", "<Control><Alt><Shift>t", "win.new-camera", "<Control><Alt><Shift>c", "win.new-light", "<Control><Alt><Shift>l", "win.precompose", "<Control><Shift>c", "win.duplicate", "<Control>d", "win.split-layer", "<Control><Shift>d", "win.delete", "Delete", "win.select-all", "<Control>a", "win.play", "space", "win.next-frame", "Page_Down", "win.prev-frame", "Page_Up", "win.next-frame-10", "<Shift>Page_Down", "win.prev-frame-10", "<Shift>Page_Up", "win.go-start", "Home", "win.go-end", "End", "win.set-in", "bracketleft", "win.set-out", "bracketright", "win.work-start", "b", "win.work-end", "n", "win.easy-ease", "<Control>F9", "win.easy-ease-in", "<Shift>F9", "win.easy-ease-out", "<Control><Shift>F9", "win.key-hold", "<Control><Alt>h", "win.reveal-animated", "u", "win.graph-editor", "<Shift>F3", "win.toggle-sidebar", "F9", "win.add-marker", "asterisk", "win.print", "<Control>p", "win.export-frame", "<Control><Alt>s", "win.project-settings", "<Control><Alt><Shift>k"]), 2)
+        for i in range(0, accels.Rows(), 1) {
+            const keys = accels.At(i, 1)
+            self.base().SetAccels(accels.At(i, 0), [keys])
+        }
+        self.base().SetAccels("win.redo", ["<Control><Shift>z", "<Control>y"])
+        self.base().SetAccels("win.tool::select", ["v"])
+        self.base().SetAccels("win.tool::hand", ["h"])
+        self.base().SetAccels("win.tool::rect", ["q"])
+        self.base().SetAccels("win.tool::pen", ["g"])
+        self.base().SetAccels("win.tool::text", ["<Control>t"])
+    }
+
+    fn buildMenu(self) void {
+        const menu = sit.NewMenu()
+        const file = sit.NewMenu()
+        file.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("New Project"), "app.new", Tr("Open…"), "app.open", Tr("Import…"), "win.import"]), 2)))
+        file.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Save"), "win.save", Tr("Save As…"), "win.save-as", Tr("Save as Motion Template…"), "win.save-template"]), 2)))
+        file.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Add to Render Queue"), "win.add-render-queue", Tr("Render Queue"), "win.render-queue", Tr("Export Lottie…"), "win.export-lottie", Tr("Export OpenTimelineIO…"), "win.export-otio", Tr("Save Frame As…"), "win.export-frame", Tr("Export Animation Tokens…"), "win.export-tokens"]), 2)))
+        file.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Print Frame…"), "win.print"]), 2)))
+        file.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Run Script…"), "win.run-script"]), 2)))
+        file.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Project Settings"), "win.project-settings", Tr("Close Project"), "win.close-project", Tr("Quit"), "app.quit"]), 2)))
+        menu.AppendSubmenu(.Some(Tr("File")), file)
+        const editValue = sit.NewMenu()
+        editValue.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Undo"), "win.undo", Tr("Redo"), "win.redo"]), 2)))
+        editValue.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Duplicate"), "win.duplicate", Tr("Split Layer"), "win.split-layer", Tr("Delete"), "win.delete", Tr("Select All"), "win.select-all"]), 2)))
+        menu.AppendSubmenu(.Some(Tr("Edit")), editValue)
+        const comp = sit.NewMenu()
+        comp.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("New Composition…"), "win.new-comp", Tr("Composition Settings…"), "win.comp-settings"]), 2)))
+        comp.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Preview"), "win.play", Tr("Add Marker"), "win.add-marker"]), 2)))
+        menu.AppendSubmenu(.Some(Tr("Composition")), comp)
+        const layer = sit.NewMenu()
+        layer.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("New Text"), "win.new-text", Tr("New Solid…"), "win.new-solid", Tr("New Shape Layer"), "win.new-shape", Tr("New Null Object"), "win.new-null", Tr("New Adjustment Layer"), "win.new-adjustment", Tr("New Camera"), "win.new-camera", Tr("New Light"), "win.new-light"]), 2)))
+        layer.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Pre-compose…"), "win.precompose"]), 2)))
+        menu.AppendSubmenu(.Some(Tr("Layer")), layer)
+        const anim = sit.NewMenu()
+        anim.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Easy Ease"), "win.easy-ease", Tr("Easy Ease In"), "win.easy-ease-in", Tr("Easy Ease Out"), "win.easy-ease-out"]), 2)))
+        anim.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Linear"), "win.key-linear", Tr("Auto Bezier"), "win.key-auto", Tr("Hold"), "win.key-hold", Tr("Rove Across Time"), "win.key-rove"]), 2)))
+        anim.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Reveal Animated Properties"), "win.reveal-animated", Tr("Graph Editor"), "win.graph-editor"]), 2)))
+        menu.AppendSubmenu(.Some(Tr("Animation")), anim)
+        const viewValue = sit.NewMenu()
+        viewValue.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Project"), "win.toggle-sidebar", Tr("Region of Interest"), "win.toggle-roi"]), 2)))
+        viewValue.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Auto Resolution"), "win.resolution(0)", Tr("Full Resolution"), "win.resolution(1)", Tr("Half Resolution"), "win.resolution(2)", Tr("Third Resolution"), "win.resolution(3)", Tr("Quarter Resolution"), "win.resolution(4)"]), 2)))
+        menu.AppendSubmenu(.Some(Tr("View")), viewValue)
+        self.base().SetMenubar(menu)
+    }
+}
+
+fn filesOf(uris texts.List) cells.List<platform.File> {
+    const files = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { left.GetUri() == right.GetUri() })
+    for i in range(0, uris.Len(), 1) { files.Add(platform.FileForUri(uris.At(i))) }
+    files
+}
+
+/// The state that RunApp serves.
+struct keyframeState implements sinty.AppState<keyframeState> {
+    app KeyframeApp
+
+    fn Startup(&self, host sinty.AppHost) void {
+        var about = sinty.NewAboutInfo()
+        about.Version = "0.1.0"
+        about.License = Tr("GNU General Public License, version 3 only")
+        host.Application.SetAbout($about)
+        host.AddIcons("singularity-keyframe/icons")
+        sinty.LoadCss(KeyframeAppCss())
+        keyframe.EffectRegistryEnsure()
+        discard keyframe.EffectPluginsLoadAll()
+        keyframe.ExpressionsInstall()
+        self.app.installActions()
+        self.app.buildMenu()
+        KeyframeIntentsInstall(self.app)
+        self.app.installAccels()
+    }
+
+    fn CommandLine(&self, arguments texts.List, directory String) Option<sinty.StartupRequest> { sinty.CommandLineRequest(arguments, directory) }
+
+    fn BuildPlan(&self, $request sinty.StartupRequest) sinty.StartupPlan<keyframeState> {
+        if sinty.IsServiceRequest(request) return sinty.ServicePlan<keyframeState>("keyframe-1")
+        const files = request.Files()
+        const opening = sinty.IsOpenRequest(request)
+        sinty.SingleTaskPlan<keyframeState>("keyframe-1", "open-file" if opening else "window", .Shell, fn(&state keyframeState, context sinty.StartupContext) Result<void, sinty.StartupError> capture($files, opening) {
+            if opening { state.app.OpenFiles(filesOf(files)) } else { discard state.app.ShownWindow() }
+            context.SetWindow(state.app.host.Application.Native.GetActiveWindow())
+            .Ok
+        })
+    }
+
+    fn HandleRequest(&self, $request sinty.StartupRequest) void {
+        if sinty.IsOpenRequest(request) {
+            self.app.OpenFiles(filesOf(request.Files()))
+            return
+        }
+        discard self.app.ShownWindow()
+    }
+
+    fn SaveModel(&self) sinty.Variant { emptyVariant() }
+
+    fn RestoreModel(&self, model sinty.Variant) Result<void, sinty.MigrationError> {
+        discard model
+        .Ok
+    }
+
+    fn WindowKind(&self, window sit.Window) String { "editor" if !KeyframeWindowOf(.Some(window)).IsNull() else "" }
+
+    fn SaveWindow(&self, window sit.Window) sinty.Variant {
+        const found = KeyframeWindowOf(.Some(window))
+        if found.IsNull() return emptyVariant()
+        appcore.SintyVariant(found.SaveMigration())
+    }
+
+    fn MigrationFiles(&self) texts.List {
+        var all = texts.NewList()
+        sinty.ApplicationWindows(self.app.host.Application.Native).Each(fn(index i32, window sit.Window) void capture(&all) {
+            discard index
+            const editor = KeyframeWindowOf(.Some(window))
+            if editor.IsNull() return
+            for f in editor.MigrationFiles().Items() { all.Append(strings.Copy(f)) }
+        })
+        all
+    }
+
+    fn RebuildWindow(&self, kind String, data sinty.Variant) Option<sit.Window> {
+        if kind != "editor" return .None
+        const empty = cells.NewCell<Option<KeyframeWindow>>(.None)
+        sinty.ApplicationWindows(self.app.host.Application.Native).Each(fn(index i32, window sit.Window) void capture(empty) {
+            discard index
+            const found = KeyframeWindowOf(.Some(window))
+            if found.IsNull() || found.Doc().Project().Items().Size() > 0 return
+            empty.Edit(fn(&held Option<KeyframeWindow>) void capture(found) { held = .Some(found.Clone()) })
+        })
+        const kept = empty.Edit(fn(&held Option<KeyframeWindow>) Option<KeyframeWindow> { replace held with .None })
+        const editor = match kept {
+            Some(found): found
+            None: NewKeyframeWindow(self.app)
+        }
+        const done = editor.RestoreMigration(appcore.VariantFromSinty(data)) else fault {
+            values.Warn(fault.Message)
+            return .None
+        }
+        discard done
+        .Some(editor.base().Window)
+    }
+}
+
+fn emptyVariant() sinty.Variant {
+    var builder = sinty.NewVariantBuilder("a{sv}")
+    builder.End()
+}
+
+fn main(args [String]) i32 {
+    cells.UseThreads()
+    i18n.SetLocale("singularity-keyframe", i18n.ProgramLocaleDirectory())
+    sinty.RunApp<keyframeState>(appId(), "singularity-keyframe", "Keyframe", true, args, fn(host sinty.AppHost) keyframeState {
+        const settings = appcore.NewSettings(appId()) if sinty.AppSettings(appId()).IsSome() else appcore.NoSettings()
+        keyframeState { app = KeyframeApp { host = host settings = settings } }
+    })
+}
+
+fn KeyframeAppCss() String { "\n.keyframe-source-text,\n.keyframe-source-text text {\n    background-color: transparent;\n}\n\n.keyframe-viewer:focus-visible,\n.keyframe-viewer:focus,\n.keyframe-timeline:focus-visible,\n.keyframe-timeline:focus,\n.keyframe-graph:focus-visible,\n.keyframe-graph:focus {\n    outline: none;\n    box-shadow: none;\n}\n" }
+
+fn KeyframeAppSection(items values.Grid<String>) sit.Menu {
+    const result = sit.NewMenu()
+    var i = 0
+    while i < items.Rows() {
+        result.Append(.Some(items.At(i, 0)), .Some(items.At(i, 1)))
+        i += 1
+    }
+    return result
+}

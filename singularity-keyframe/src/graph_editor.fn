@@ -1,0 +1,535 @@
+package main
+
+import sinty.cells
+import keyframe
+import sinty.numeric
+import sinty.samples
+import sinty.values
+import sit
+import std.text as strings
+
+struct graphEditorData {
+    doc KeyframeDocument
+    speedMode bool
+    tMin f64
+    tMax f64
+    vMin f64
+    vMax f64
+    drag String
+    dragKey keyframe.Keyframe
+    dragSeg i32
+    dragOut bool
+    pressX f64
+    pressY f64
+    keyT0 f64
+    keyV0 samples.Doubles
+    dimColors values.Grid<f64>
+}
+
+struct GraphEditor implements cells.Handle<GraphEditor> {
+    native Option<sit.DrawingArea>
+    cell cells.Cell<graphEditorData>
+
+    fn Clone(self) GraphEditor { GraphEditor { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other GraphEditor) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.DrawingArea { values.Must(self.native) }
+
+    fn Doc(self) KeyframeDocument { cells.Read(self.cell, fn(data graphEditorData) KeyframeDocument { data.doc.Clone() }) }
+
+    fn SetDoc(self, value KeyframeDocument) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn SpeedMode(self) bool { cells.Read(self.cell, fn(data graphEditorData) bool { data.speedMode }) }
+
+    fn SetSpeedMode(self, value bool) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.speedMode = value }) }
+
+    fn TMin(self) f64 { cells.Read(self.cell, fn(data graphEditorData) f64 { data.tMin }) }
+
+    fn SetTMin(self, value f64) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.tMin = value }) }
+
+    fn TMax(self) f64 { cells.Read(self.cell, fn(data graphEditorData) f64 { data.tMax }) }
+
+    fn SetTMax(self, value f64) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.tMax = value }) }
+
+    fn VMin(self) f64 { cells.Read(self.cell, fn(data graphEditorData) f64 { data.vMin }) }
+
+    fn SetVMin(self, value f64) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.vMin = value }) }
+
+    fn VMax(self) f64 { cells.Read(self.cell, fn(data graphEditorData) f64 { data.vMax }) }
+
+    fn SetVMax(self, value f64) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.vMax = value }) }
+
+    fn Drag(self) String { cells.Read(self.cell, fn(data graphEditorData) String { strings.Copy(data.drag) }) }
+
+    fn SetDrag(self, value String) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.drag = strings.Copy(value) }) }
+
+    fn DragKey(self) keyframe.Keyframe { cells.Read(self.cell, fn(data graphEditorData) keyframe.Keyframe { data.dragKey.Clone() }) }
+
+    fn SetDragKey(self, value keyframe.Keyframe) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.dragKey = value.Clone() }) }
+
+    fn DragSeg(self) i32 { cells.Read(self.cell, fn(data graphEditorData) i32 { data.dragSeg }) }
+
+    fn SetDragSeg(self, value i32) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.dragSeg = value }) }
+
+    fn DragOut(self) bool { cells.Read(self.cell, fn(data graphEditorData) bool { data.dragOut }) }
+
+    fn SetDragOut(self, value bool) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.dragOut = value }) }
+
+    fn PressX(self) f64 { cells.Read(self.cell, fn(data graphEditorData) f64 { data.pressX }) }
+
+    fn SetPressX(self, value f64) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.pressX = value }) }
+
+    fn PressY(self) f64 { cells.Read(self.cell, fn(data graphEditorData) f64 { data.pressY }) }
+
+    fn SetPressY(self, value f64) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.pressY = value }) }
+
+    fn KeyT0(self) f64 { cells.Read(self.cell, fn(data graphEditorData) f64 { data.keyT0 }) }
+
+    fn SetKeyT0(self, value f64) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.keyT0 = value }) }
+
+    fn KeyV0(self) samples.Doubles { cells.Read(self.cell, fn(data graphEditorData) samples.Doubles { data.keyV0.Clone() }) }
+
+    fn SetKeyV0(self, value samples.Doubles) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.keyV0 = value.Clone() }) }
+
+    fn DimColors(self) values.Grid<f64> { cells.Read(self.cell, fn(data graphEditorData) values.Grid<f64> { data.dimColors.Clone() }) }
+
+    fn SetDimColors(self, value values.Grid<f64>) void { self.cell.Edit(fn(&data graphEditorData) void capture(value) { data.dimColors = value.Clone() }) }
+
+    fn HasCurve(self) bool {
+        const p = self.Property()
+        return !p.IsNull() && !p.base.OwnerLayer().IsNull() && p.Dims() > 0 && p.Kind() != keyframe.PropKind.Path
+    }
+
+    fn Property(self) keyframe.Property {
+        return self.Doc().ActiveProperty()
+    }
+
+    fn Layer(self) keyframe.KeyframeLayer {
+        const p = self.Property()
+        return p.base.OwnerLayer() if !p.IsNull() else keyframe.NoKeyframeLayer()
+    }
+
+    fn Fit(self) void {
+        const p = self.Property()
+        const l = self.Layer()
+        if p.IsNull() || l.IsNull() || self.Doc().Comp().IsNull() || p.Dims() == 0 return
+        if p.Keys().Size() >= 2 {
+            self.SetTMin(l.CompTime(p.Keys().At(0).Time()))
+            self.SetTMax(l.CompTime(p.Keys().At(p.Keys().Size() - 1).Time()))
+        } else {
+            self.SetTMin(0.0)
+            self.SetTMax(self.Doc().Comp().Duration())
+        }
+        const pad = (self.TMax() - self.TMin()) * 0.08 + 0.05
+        self.SetTMin(self.TMin() - pad)
+        self.SetTMax(self.TMax() + pad)
+        self.SetVMin(numeric.MaxReal())
+        self.SetVMax(-numeric.MaxReal())
+        const n = 200
+        for i in range(0, n + 1, 1) {
+            const t = self.TMin() + (self.TMax() - self.TMin()) * f64.From(i) / f64.From(n)
+            const lt = l.LayerTime(t)
+            if self.SpeedMode() {
+                const s = p.SpeedAt(lt)
+                self.SetVMin(numeric.Min(self.VMin(), s))
+                self.SetVMax(numeric.Max(self.VMax(), s))
+            } else {
+                const v = p.ValueAt(lt)
+                var d = 0
+                while d < numeric.MinInt(p.Dims(), 3) {
+                    self.SetVMin(numeric.Min(self.VMin(), v.At(d)))
+                    self.SetVMax(numeric.Max(self.VMax(), v.At(d)))
+                    d += 1
+                }
+            }
+        }
+        if self.SpeedMode() {
+            self.SetVMin(numeric.Min(0.0, self.VMin()))
+        }
+        var vp = (self.VMax() - self.VMin()) * 0.12 + 1e-3
+        if self.VMax() - self.VMin() < 1e-6 {
+            vp = numeric.Max(1.0, numeric.Abs(self.VMax()) * 0.2)
+        }
+        self.SetVMin(self.VMin() - vp)
+        self.SetVMax(self.VMax() + vp)
+        self.base().QueueDraw()
+    }
+
+    fn Tx(self, t f64) f64 {
+        return f64.From(GraphEditorMargin()) + (t - self.TMin()) / (self.TMax() - self.TMin()) * f64.From(self.base().GetWidth() - GraphEditorMargin() * 2)
+    }
+
+    fn Vy(self, v f64) f64 {
+        return f64.From(self.base().GetHeight() - GraphEditorMargin()) - (v - self.VMin()) / (self.VMax() - self.VMin()) * f64.From(self.base().GetHeight() - GraphEditorMargin() * 2)
+    }
+
+    fn Xt(self, x f64) f64 {
+        return self.TMin() + (x - f64.From(GraphEditorMargin())) / f64.From(self.base().GetWidth() - GraphEditorMargin() * 2) * (self.TMax() - self.TMin())
+    }
+
+    fn Yv(self, y f64) f64 {
+        return self.VMin() + (f64.From(self.base().GetHeight() - GraphEditorMargin()) - y) / f64.From(self.base().GetHeight() - GraphEditorMargin() * 2) * (self.VMax() - self.VMin())
+    }
+
+    fn Color(self, cr sit.Canvas, name String, alpha f64) void {
+        var c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        if self.base() {
+            cr.SetSourceRgba(c.Red, c.Green, c.Blue, c.Alpha * alpha)
+        } else {
+            cr.SetSourceRgba(0.85, 0.85, 0.85, alpha)
+        }
+    }
+
+    fn Draw(self, a sit.DrawingArea, cr sit.Canvas, w i32, h i32) void {
+        self.Color(cr, "view_bg_color", 1.0)
+        cr.Paint()
+        const p = self.Property()
+        const l = self.Layer()
+        const layout = self.base().CreatePangoLayout("")
+        if !self.HasCurve() return
+        self.Color(cr, "window_fg_color", 0.08)
+        cr.SetLineWidth(1.0)
+        for i in range(0, 4 + 1, 1) {
+            const y = f64.From(GraphEditorMargin()) + f64.From((h - GraphEditorMargin() * 2) * i) / 4.0
+            cr.MoveTo(f64.From(GraphEditorMargin()), y)
+            cr.LineTo(f64.From(w - GraphEditorMargin()), y)
+            cr.Stroke()
+            layout.SetText(values.Fixed(self.Yv(y), 1))
+            self.Color(cr, "window_fg_color", 0.5)
+            cr.MoveTo(2.0, y - 8.0)
+            layout.Show(cr)
+            self.Color(cr, "window_fg_color", 0.08)
+        }
+        layout.SetText(p.base.Name() + "  " + (Tr("Speed Graph") if self.SpeedMode() else Tr("Value Graph")))
+        self.Color(cr, "window_fg_color", 0.8)
+        cr.MoveTo(f64.From(GraphEditorMargin()), 4.0)
+        layout.Show(cr)
+        const n = numeric.MaxInt(100, w)
+        if self.SpeedMode() {
+            cr.SetSourceRgba(0.95, 0.8, 0.3, 1.0)
+            cr.SetLineWidth(1.6)
+            for i in range(0, n + 1, 1) {
+                const t = self.TMin() + (self.TMax() - self.TMin()) * f64.From(i) / f64.From(n)
+                const s = p.SpeedAt(l.LayerTime(t))
+                if i == 0 {
+                    cr.MoveTo(self.Tx(t), self.Vy(s))
+                } else {
+                    cr.LineTo(self.Tx(t), self.Vy(s))
+                }
+            }
+            cr.Stroke()
+        } else {
+            var d = 0
+            while d < numeric.MinInt(p.Dims(), 4) {
+                if p.Kind() == keyframe.PropKind.Color {
+                    cr.SetSourceRgba(self.DimColors().At(d, 0), self.DimColors().At(d, 1), self.DimColors().At(d, 2), 1.0)
+                } else {
+                    cr.SetSourceRgba(self.DimColors().At(d, 0), self.DimColors().At(d, 1), self.DimColors().At(d, 2), 1.0 if d == 0 else 0.8)
+                }
+                if !l.ThreeD() && (p.base.Key() == "position" || p.base.Key() == "anchor" || p.base.Key() == "scale") && d == 2 {
+                    d += 1
+                    continue
+                }
+                cr.SetLineWidth(1.6)
+                for i in range(0, n + 1, 1) {
+                    const t = self.TMin() + (self.TMax() - self.TMin()) * f64.From(i) / f64.From(n)
+                    const v = p.ValueAt(l.LayerTime(t))
+                    if i == 0 {
+                        cr.MoveTo(self.Tx(t), self.Vy(v.At(d)))
+                    } else {
+                        cr.LineTo(self.Tx(t), self.Vy(v.At(d)))
+                    }
+                }
+                cr.Stroke()
+                d += 1
+            }
+        }
+        const times = p.EffectiveTimes()
+        var k = 0
+        while k < p.Keys().Size() {
+            const key = p.Keys().At(k)
+            const kt = l.CompTime(times.At(k))
+            const kv = p.SpeedAt(times.At(k) + (-1e-3 if k == p.Keys().Size() - 1 else 1e-3)) if self.SpeedMode() else key.Value().At(0)
+            if k < p.Keys().Size() - 1 && (key.OutInterp() == keyframe.Interp.Bezier || p.Keys().At(k + 1).InInterp() == keyframe.Interp.Bezier) {
+                self.DrawHandles(cr, p, l, k, times)
+            }
+            const sel = self.Doc().SelectedKeys().Contains(key)
+            cr.SetSourceRgba(1.0 if sel else 0.9, 0.85 if sel else 0.9, 0.25 if sel else 0.9, 1.0)
+            cr.Rectangle(self.Tx(kt) - 4.0, self.Vy(kv) - 4.0, 8.0, 8.0)
+            cr.Fill()
+            k += 1
+        }
+        cr.SetSourceRgba(0.93, 0.33, 0.25, 1.0)
+        cr.MoveTo(self.Tx(self.Doc().Time()), f64.From(GraphEditorMargin()))
+        cr.LineTo(self.Tx(self.Doc().Time()), f64.From(h - GraphEditorMargin()))
+        cr.Stroke()
+    }
+
+    fn HandlePoints(self, p keyframe.Property, l keyframe.KeyframeLayer, s i32, times cells.List<f64>, &hx1 f64, &hy1 f64, &hx2 f64, &hy2 f64) void {
+        var x1 = 0.0
+        var y1 = 0.0
+        var x2 = 0.0
+        var y2 = 0.0
+        p.SegmentEase(s, times, &x1, &y1, &x2, &y2)
+        const t0 = l.CompTime(times.At(s))
+        const t1 = l.CompTime(times.At(s + 1))
+        const dt = t1 - t0
+        if self.SpeedMode() {
+            const dv = numeric.Abs(p.Keys().At(s + 1).Value().At(0) - p.Keys().At(s).Value().At(0)) if p.Dims() == 1 else self.SegLength(p, s)
+            const sp1 = y1 / x1 * dv / dt if x1 > 1e-6 else 0.0
+            const sp2 = (1.0 - y2) / (1.0 - x2) * dv / dt if 1.0 - x2 > 1e-6 else 0.0
+            hx1 = t0 + x1 * dt
+            hy1 = sp1
+            hx2 = t0 + x2 * dt
+            hy2 = sp2
+            return
+        }
+        const v0 = p.Keys().At(s).Value().At(0)
+        const v1 = p.Keys().At(s + 1).Value().At(0)
+        hx1 = t0 + x1 * dt
+        hy1 = v0 + y1 * (v1 - v0)
+        hx2 = t0 + x2 * dt
+        hy2 = v0 + y2 * (v1 - v0)
+    }
+
+    fn SegLength(self, p keyframe.Property, s i32) f64 {
+        var d = 0.0
+        var c = 0
+        while c < p.Dims() {
+            d += numeric.Pow(p.Keys().At(s + 1).Value().At(c) - p.Keys().At(s).Value().At(c), 2.0)
+            c += 1
+        }
+        return numeric.Sqrt(d)
+    }
+
+    fn DrawHandles(self, cr sit.Canvas, p keyframe.Property, l keyframe.KeyframeLayer, s i32, times cells.List<f64>) void {
+        var hx1 = 0.0
+        var hy1 = 0.0
+        var hx2 = 0.0
+        var hy2 = 0.0
+        self.HandlePoints(p, l, s, times, &hx1, &hy1, &hx2, &hy2)
+        const t0 = l.CompTime(times.At(s))
+        const t1 = l.CompTime(times.At(s + 1))
+        const a0 = hy1 if self.SpeedMode() else p.Keys().At(s).Value().At(0)
+        const a1 = hy2 if self.SpeedMode() else p.Keys().At(s + 1).Value().At(0)
+        cr.SetSourceRgba(0.95, 0.8, 0.3, 0.9)
+        cr.SetLineWidth(1.0)
+        if p.Keys().At(s).OutInterp() == keyframe.Interp.Bezier {
+            cr.MoveTo(self.Tx(t0), self.Vy(a0))
+            cr.LineTo(self.Tx(hx1), self.Vy(hy1))
+            cr.Stroke()
+            cr.Arc(self.Tx(hx1), self.Vy(hy1), 3.5, 0.0, numeric.Pi() * 2.0)
+            cr.Fill()
+        }
+        if p.Keys().At(s + 1).InInterp() == keyframe.Interp.Bezier {
+            cr.MoveTo(self.Tx(t1), self.Vy(a1))
+            cr.LineTo(self.Tx(hx2), self.Vy(hy2))
+            cr.Stroke()
+            cr.Arc(self.Tx(hx2), self.Vy(hy2), 3.5, 0.0, numeric.Pi() * 2.0)
+            cr.Fill()
+        }
+    }
+
+    fn OnPress(self, g sit.Gesture, n i32, x f64, y f64) void {
+        self.SetPressX(x)
+        self.SetPressY(y)
+        self.SetDrag("")
+        const p = self.Property()
+        const l = self.Layer()
+        if p.IsNull() || l.IsNull() || p.Dims() == 0 return
+        const times = p.EffectiveTimes()
+        var s = 0
+        while s < p.Keys().Size() - 1 {
+            var hx1 = 0.0
+            var hy1 = 0.0
+            var hx2 = 0.0
+            var hy2 = 0.0
+            self.HandlePoints(p, l, s, times, &hx1, &hy1, &hx2, &hy2)
+            if p.Keys().At(s).OutInterp() == keyframe.Interp.Bezier && numeric.Hypot(self.Tx(hx1) - x, self.Vy(hy1) - y) < 7.0 {
+                self.SetDrag("handle")
+                self.SetDragSeg(s)
+                self.SetDragOut(true)
+                self.Doc().BeginEdit(Tr("Edit Easing"))
+                return
+            }
+            if p.Keys().At(s + 1).InInterp() == keyframe.Interp.Bezier && numeric.Hypot(self.Tx(hx2) - x, self.Vy(hy2) - y) < 7.0 {
+                self.SetDrag("handle")
+                self.SetDragSeg(s)
+                self.SetDragOut(false)
+                self.Doc().BeginEdit(Tr("Edit Easing"))
+                return
+            }
+            s += 1
+        }
+        var k = 0
+        while k < p.Keys().Size() {
+            const kt = l.CompTime(times.At(k))
+            const kv = p.SpeedAt(times.At(k) + (-1e-3 if k == p.Keys().Size() - 1 else 1e-3)) if self.SpeedMode() else p.Keys().At(k).Value().At(0)
+            if numeric.Hypot(self.Tx(kt) - x, self.Vy(kv) - y) < 7.0 {
+                const st = unported("287", "cast from Sit.Gesture to Sit.GestureClick").GetCurrentEventState()
+                self.Doc().SelectKey(p, p.Keys().At(k), (st & sit.ModifierTypeShiftMask()) != 0)
+                if !self.SpeedMode() {
+                    self.SetDrag("key")
+                    self.SetDragKey(p.Keys().At(k))
+                    self.SetKeyT0(self.DragKey().Time())
+                    self.SetKeyV0(self.DragKey().Value().Copy())
+                    self.Doc().BeginEdit(Tr("Move Keyframe"))
+                }
+                return
+            }
+            k += 1
+        }
+        self.Doc().Seek(self.Xt(x))
+    }
+
+    fn OnDrag(self, dx f64, dy f64) void {
+        const p = self.Property()
+        const l = self.Layer()
+        if p.IsNull() || l.IsNull() || self.Doc().Comp().IsNull() return
+        const x = self.PressX() + dx
+        const y = self.PressY() + dy
+        if self.Drag() == "key" {
+            const fps = self.Doc().Comp().Fps()
+            const nt = numeric.Round(l.CompTime(self.KeyT0()) * fps + dx / f64.From(self.base().GetWidth() - GraphEditorMargin() * 2) * (self.TMax() - self.TMin()) * fps) / fps
+            self.DragKey().SetTime(l.LayerTime(nt))
+            var nv = self.KeyV0().Copy()
+            if p.Dims() == 1 {
+                nv = samples.DoublesOf([self.Yv(y)])
+            }
+            self.DragKey().SetValue(p.ClampValue(nv))
+            p.SortKeys()
+            p.base.Touch()
+            self.base().QueueDraw()
+        } else {
+            if self.Drag() == "handle" {
+                const times = p.EffectiveTimes()
+                const s = self.DragSeg()
+                const t0 = l.CompTime(times.At(s))
+                const t1 = l.CompTime(times.At(s + 1))
+                const dt = t1 - t0
+                const u = numeric.Clamp((self.Xt(x) - t0) / dt, 0.0, 1.0)
+                if self.SpeedMode() {
+                    const dv = numeric.Abs(p.Keys().At(s + 1).Value().At(0) - p.Keys().At(s).Value().At(0)) if p.Dims() == 1 else self.SegLength(p, s)
+                    const sp = self.Yv(y)
+                    if self.DragOut() {
+                        const infl = numeric.Clamp(u, 0.01, 1.0)
+                        p.Keys().At(s).SetEaseOutX(infl)
+                        p.Keys().At(s).SetEaseOutY(sp * infl * dt / dv if dv > 1e-9 else 0.0)
+                        p.Keys().At(s).SetAutoBezier(false)
+                    } else {
+                        const infl = numeric.Clamp(1.0 - u, 0.01, 1.0)
+                        p.Keys().At(s + 1).SetEaseInX(1.0 - infl)
+                        p.Keys().At(s + 1).SetEaseInY(1.0 - sp * infl * dt / dv if dv > 1e-9 else 1.0)
+                        p.Keys().At(s + 1).SetAutoBezier(false)
+                    }
+                } else {
+                    const v0 = p.Keys().At(s).Value().At(0)
+                    const v1 = p.Keys().At(s + 1).Value().At(0)
+                    const ny = (self.Yv(y) - v0) / (v1 - v0) if numeric.Abs(v1 - v0) > 1e-12 else f64.From(0 if self.DragOut() else 1)
+                    if self.DragOut() {
+                        p.Keys().At(s).SetEaseOutX(u)
+                        p.Keys().At(s).SetEaseOutY(ny)
+                        p.Keys().At(s).SetAutoBezier(false)
+                    } else {
+                        p.Keys().At(s + 1).SetEaseInX(u)
+                        p.Keys().At(s + 1).SetEaseInY(ny)
+                        p.Keys().At(s + 1).SetAutoBezier(false)
+                    }
+                }
+                p.base.Touch()
+                self.base().QueueDraw()
+            }
+        }
+    }
+}
+
+fn NoGraphEditor() GraphEditor { GraphEditor { native = .None cell = cells.NullCell<graphEditorData>() } }
+
+fn graphEditorFields() graphEditorData {
+
+    graphEditorData {
+        doc = NoKeyframeDocument()
+        speedMode = false
+        tMin = 0.0
+        tMax = 5.0
+        vMin = -100.0
+        vMax = 100.0
+        drag = ""
+        dragKey = keyframe.NoKeyframe()
+        dragSeg = -1
+        dragOut = false
+        pressX = 0.0
+        pressY = 0.0
+        keyT0 = 0.0
+        keyV0 = samples.NoDoubles()
+        dimColors = values.GridOf<f64>(cells.RealsOf([0.95, 0.35, 0.35, 0.35, 0.85, 0.4, 0.35, 0.6, 1.0, 0.9, 0.9, 0.9]), 3)
+    }
+}
+
+fn freshGraphEditor() GraphEditor {
+    const base = sit.NewDrawingArea()
+    GraphEditor { native = .Some(base) cell = cells.NewCell(graphEditorFields()) }
+}
+
+fn NewGraphEditor(doc KeyframeDocument) GraphEditor {
+    const made = freshGraphEditor()
+    made.SetDoc(doc.Clone())
+    made.base().SetHexpand(true)
+    made.base().SetVexpand(true)
+    const owner = made.Clone()
+    made.base().SetDrawFunc(fn(value1 sit.DrawingArea, value2 sit.Canvas, value3 i32, value4 i32) void capture($owner) { discard owner.Draw(value1, value2, value3, value4) })
+    made.base().AddCssClass("keyframe-graph")
+    const click = sit.NewGestureClick()
+    const sender = click
+    const owner2 = made.Clone()
+    discard click.OnPressed(fn(part0 i32, part1 f64, part2 f64) void capture($owner2, sender) {
+        owner2.OnPress(sender, part0, part1, part2)
+    })
+    made.base().AddController(click)
+    const dr = sit.NewGestureDrag()
+    const owner3 = made.Clone()
+    discard dr.OnDragUpdate(fn(value1 f64, value2 f64) void capture($owner3) { discard owner3.OnDrag(value1, value2) })
+    const owner4 = made.Clone()
+    const doc2 = doc.Clone()
+    discard dr.OnDragEnd(fn(x f64, y f64) void capture($owner4, $doc2) {
+        if owner4.Drag() == "key" || owner4.Drag() == "handle" {
+            doc2.EndEdit()
+            doc2.EmitContentChanged()
+        }
+        owner4.SetDrag("")
+    })
+    made.base().AddController(dr)
+    const scroll = sit.NewEventControllerScroll(sit.EventControllerScrollFlagsVertical())
+    const owner5 = made.Clone()
+    discard scroll.OnScroll(fn(dx f64, dy f64) bool capture($owner5) {
+        const f = 0.85 if dy < 0.0 else 1.0 / 0.85
+        const c = (owner5.TMin() + owner5.TMax()) / 2.0
+        const half = (owner5.TMax() - owner5.TMin()) / 2.0 * f
+        owner5.SetTMin(c - half)
+        owner5.SetTMax(c + half)
+        owner5.base().QueueDraw()
+        return true
+    })
+    made.base().AddController(scroll)
+    const owner6 = made.Clone()
+    discard doc.OnSelectionChanged(fn() void capture($owner6) {
+        owner6.Fit()
+        owner6.base().QueueDraw()
+    })
+    const owner7 = made.Clone()
+    discard doc.OnContentChanged(fn() void capture($owner7) {
+        owner7.base().QueueDraw()
+    })
+    const owner8 = made.Clone()
+    discard doc.OnTimeChanged(fn() void capture($owner8) {
+        owner8.base().QueueDraw()
+    })
+    made
+}
+
+fn GraphEditorMargin() i32 { 28 }

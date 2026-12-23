@@ -2,7 +2,6 @@ package keyframe
 
 import sit.gio as gio
 import sinty.cells
-import sinty.i18n
 import sinty.numeric
 import sinty.samples
 import sinty.streams
@@ -50,10 +49,10 @@ fn TimeSpan(comp Composition, item RenderItem, &start f64, &end f64) void {
 fn RenderJobsRun(p Project, item RenderItem, cancel streams.Cancellable, progress RenderProgress) Result<cells.List<String>, values.Fault> {
     const comp = p.CompById(item.CompId())
     if comp.IsNull() {
-        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The render item's composition was deleted")))
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", Tr("The render item's composition was deleted")))
     }
     if item.Outputs().Size() == 0 {
-        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Tr("The render item has no output module")))
+        return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", Tr("The render item has no output module")))
     }
     var start = 0.0
     var end = 0.0
@@ -145,7 +144,7 @@ fn RenderJobsRender(p Project, comp Composition, outputs cells.List<OutputModule
         if anyVideo {
             for i in range(0, frames, 1) {
                 if !cancel.IsNull() && cancel.IsCancelled() {
-                    failure = .Some(values.NewFault("Singularity.Apps.Keyframe.EncodeError.CANCELLED", i18n.Tr("Rendering was stopped")))
+                    failure = .Some(values.NewFault("Singularity.Apps.Keyframe.EncodeError.CANCELLED", Tr("Rendering was stopped")))
                     break
                 }
                 const t = start + f64.From(i) / comp.Fps()

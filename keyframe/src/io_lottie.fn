@@ -170,27 +170,27 @@ struct LottieExport implements cells.Handle<LottieExport> {
             if !f.IsNull() && f.Kind() == FootageKind.Image {
                 ty = 2
             } else {
-                self.Warn(i18n.Fill1(i18n.Tr("Video and sequence footage cannot be exported to Lottie: “%s” was skipped"), l.Name()))
+                self.Warn(i18n.Fill1(Tr("Video and sequence footage cannot be exported to Lottie: “%s” was skipped"), l.Name()))
                 return
             }
         }
         if subject == LayerKind.Camera || subject == LayerKind.Light {
-            self.Warn(i18n.Fill1(i18n.Tr("Cameras and lights are not supported by Lottie players: “%s” was skipped"), l.Name()))
+            self.Warn(i18n.Fill1(Tr("Cameras and lights are not supported by Lottie players: “%s” was skipped"), l.Name()))
             return
         }
         if subject != LayerKind.Precomp && subject != LayerKind.Solid && subject != LayerKind.Null && subject != LayerKind.Shape && subject != LayerKind.Text && subject != LayerKind.Footage && subject != LayerKind.Camera && subject != LayerKind.Light {
-            self.Warn(i18n.Fill1(i18n.Tr("Layer “%s” has no Lottie equivalent and was skipped"), l.Name()))
+            self.Warn(i18n.Fill1(Tr("Layer “%s” has no Lottie equivalent and was skipped"), l.Name()))
             return
         }
         if l.Adjustment() {
-            self.Warn(i18n.Fill1(i18n.Tr("Adjustment layers are not supported by Lottie: “%s” was skipped"), l.Name()))
+            self.Warn(i18n.Fill1(Tr("Adjustment layers are not supported by Lottie: “%s” was skipped"), l.Name()))
             return
         }
         b.BeginObject()
         b.SetMemberName("ddd")
         b.AddIntValue(1 if l.ThreeD() else 0)
         if l.ThreeD() {
-            self.Warn(i18n.Tr("3D layers are exported flat; Lottie players ignore most 3D settings"))
+            self.Warn(Tr("3D layers are exported flat; Lottie players ignore most 3D settings"))
         }
         b.SetMemberName("ind")
         b.AddIntValue(i64.From(self.LayerIndex(comp, l)))
@@ -201,7 +201,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
         b.SetMemberName("sr")
         b.AddDoubleValue(l.Stretch())
         if l.Stretch() != 1.0 {
-            self.Warn(i18n.Tr("Time stretch may play differently in some Lottie players"))
+            self.Warn(Tr("Time stretch may play differently in some Lottie players"))
         }
         const parent = l.ParentLayer()
         if !parent.IsNull() {
@@ -220,7 +220,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
         b.AddDoubleValue(l.StartTime() * self.Fps())
         var bm = LottieExportBlendCode(l.Blend())
         if bm < 0 {
-            self.Warn(i18n.Fill1(i18n.Tr("Blend mode “%s” is not available in Lottie and was exported as Normal"), l.Blend().Label()))
+            self.Warn(i18n.Fill1(Tr("Blend mode “%s” is not available in Lottie and was exported as Normal"), l.Blend().Label()))
             bm = 0
         }
         b.SetMemberName("bm")
@@ -238,7 +238,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
                     b.SetMemberName("tp")
                     b.AddIntValue(i64.From(self.LayerIndex(comp, src)))
                 }
-                self.Warn(i18n.Tr("Track matte from a layer that is not directly above needs a recent Lottie player"))
+                self.Warn(Tr("Track matte from a layer that is not directly above needs a recent Lottie player"))
             }
         }
         const pos = comp.Layers().IndexOf(l)
@@ -299,7 +299,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
             if g.IsNull() || !g.Enabled() continue
             const def = EffectRegistryGet(EffectRegistryIdOf(g))
             if !def.IsNull() && def.Control() continue
-            self.Warn(i18n.Fill2(i18n.Tr("Effect “%s” on “%s” is not supported by Lottie and was skipped"), g.base.Name(), l.Name()))
+            self.Warn(i18n.Fill2(Tr("Effect “%s” on “%s” is not supported by Lottie and was skipped"), g.base.Name(), l.Name()))
         }
     }
 
@@ -319,7 +319,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
         self.Assets().AddDoubleValue(nested.Fps())
         self.Assets().SetMemberName("layers")
         if numeric.Abs(nested.Fps() - self.Fps()) > 1e-6 {
-            self.Warn(i18n.Fill1(i18n.Tr("Precomposition “%s” has a different frame rate; Lottie uses the main rate"), nested.base.Name()))
+            self.Warn(i18n.Fill1(Tr("Precomposition “%s” has a different frame rate; Lottie uses the main rate"), nested.base.Name()))
         }
         self.Layers(self.Assets(), nested, depth + 1)
         self.Assets().EndObject()
@@ -354,7 +354,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
         }
         match failure {
             Some(e): {
-                self.Warn(i18n.Fill1(i18n.Tr("Image “%s” could not be embedded"), f.base.Name()))
+                self.Warn(i18n.Fill1(Tr("Image “%s” could not be embedded"), f.base.Name()))
             }
             None: {}
         }
@@ -413,7 +413,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
         if cells.Strip(p.Expression()) != "" {
             b.SetMemberName("x")
             b.AddStringValue(p.Expression())
-            self.Warn(i18n.Tr("Expressions are passed through; many Lottie players ignore them"))
+            self.Warn(Tr("Expressions are passed through; many Lottie players ignore them"))
         }
         if p.Keys().Size() == 0 {
             b.SetMemberName("a")
@@ -646,7 +646,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
             if !f.IsNull() && (f.IsAnimated() || f.Value().At(0) > 0.0) {
                 b.SetMemberName("f")
                 self.Prop(b, f, l, 1.0, 2, false)
-                self.Warn(i18n.Tr("Mask feather is only supported by some Lottie players"))
+                self.Warn(Tr("Mask feather is only supported by some Lottie players"))
             }
             b.EndObject()
         }
@@ -692,7 +692,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
         b.EndObject()
         b.EndObject()
         if !p.IsNull() && p.IsAnimated() {
-            self.Warn(i18n.Tr("Animated gradient colours are exported as their first value"))
+            self.Warn(Tr("Animated gradient colours are exported as their first value"))
         }
     }
 
@@ -738,7 +738,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
             b.EndArray()
         }
         if g.Num("taper-start", 0.0) > 0.0 || g.Num("taper-end", 0.0) > 0.0 {
-            self.Warn(i18n.Tr("Tapered strokes are exported with constant width"))
+            self.Warn(Tr("Tapered strokes are exported with constant width"))
         }
     }
 
@@ -812,7 +812,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
             ty = .Some("zz")
         }
         if subject != "shape.group" && subject != "shape.rect" && subject != "shape.ellipse" && subject != "shape.star" && subject != "shape.path" && subject != "shape.fill" && subject != "shape.stroke" && subject != "shape.gradient-fill" && subject != "shape.gradient-stroke" && subject != "shape.trim" && subject != "shape.repeater" && subject != "shape.round" && subject != "shape.merge" && subject != "shape.offset" && subject != "shape.pucker" && subject != "shape.twist" && subject != "shape.zigzag" {
-            self.Warn(i18n.Fill1(i18n.Tr("Shape operator “%s” is not supported by Lottie and was skipped"), g.base.Name()))
+            self.Warn(i18n.Fill1(Tr("Shape operator “%s” is not supported by Lottie and was skipped"), g.base.Name()))
             return
         }
         b.BeginObject()
@@ -1152,7 +1152,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
                 if g.Type() == "text.selector.range" && sel.IsNull() {
                     sel = g.Clone()
                 } else {
-                    self.Warn(i18n.Tr("Only the first range selector of each text animator is exported to Lottie"))
+                    self.Warn(Tr("Only the first range selector of each text animator is exported to Lottie"))
                 }
             }
         }
@@ -1238,7 +1238,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
                     self.Prop(b, p, l, 1.0, 0, false)
                 }
                 if subject != "position" && subject != "anchor" && subject != "scale" && subject != "rotation" && subject != "skew" && subject != "opacity" && subject != "fill-color" && subject != "stroke-color" && subject != "stroke-width" && subject != "tracking" {
-                    self.Warn(i18n.Fill1(i18n.Tr("Text animator property “%s” is not supported by Lottie"), p.base.Name()))
+                    self.Warn(i18n.Fill1(Tr("Text animator property “%s” is not supported by Lottie"), p.base.Name()))
                 }
             }
         }
@@ -1433,7 +1433,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
         const got = JsonUtilParse(text) else fault { return .Err(fault) }
         const root = got.GetObject()
         if !root.HasMember("layers") {
-            return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", i18n.Tr("This is not a Lottie animation")))
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ProjectError.FORMAT", Tr("This is not a Lottie animation")))
         }
         self.SetFps(JsonUtilNum(root, "fr", 30.0))
         if root.HasMember("assets") {
@@ -1442,7 +1442,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
                 self.Assets().Set(JsonUtilStr(a, "id", ""), a.Clone())
             }
         }
-        const comp = NewComposition(JsonUtilStr(root, "nm", i18n.Tr("Lottie Animation")), values.IntOfF64(JsonUtilNum(root, "w", 512.0)), values.IntOfF64(JsonUtilNum(root, "h", 512.0)), self.Fps(), (JsonUtilNum(root, "op", 60.0) - JsonUtilNum(root, "ip", 0.0)) / self.Fps())
+        const comp = NewComposition(JsonUtilStr(root, "nm", Tr("Lottie Animation")), values.IntOfF64(JsonUtilNum(root, "w", 512.0)), values.IntOfF64(JsonUtilNum(root, "h", 512.0)), self.Fps(), (JsonUtilNum(root, "op", 60.0) - JsonUtilNum(root, "ip", 0.0)) / self.Fps())
         self.Project().AddItem(comp.base)
         self.BuildLayers(comp, root.GetArrayMember("layers"), 0)
         if root.HasMember("markers") {
@@ -1517,7 +1517,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
 
     fn MakeLayer(self, comp Composition, o jsondoc.Object, depth i32) KeyframeLayer {
         const ty = values.IntOfF64(JsonUtilNum(o, "ty", -1.0))
-        const name = JsonUtilStr(o, "nm", i18n.Tr("Layer"))
+        const name = JsonUtilStr(o, "nm", Tr("Layer"))
         var l = NoKeyframeLayer()
         if ty == 0 {
             const refId = JsonUtilStr(o, "refId", "")
@@ -1547,7 +1547,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
             self.Text(l, o)
         }
         if ty != 0 && ty != 1 && ty != 2 && ty != 3 && ty != 4 && ty != 5 {
-            self.Warn(i18n.Fill1(i18n.Tr("Lottie layer type %d is not supported"), format.I32(ty)))
+            self.Warn(i18n.Fill1(Tr("Lottie layer type %d is not supported"), format.I32(ty)))
             return NoKeyframeLayer()
         }
         l.SetName(strings.Copy(name))
@@ -1569,7 +1569,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
             self.Masks(l, o.GetArrayMember("masksProperties"))
         }
         if o.HasMember("ef") {
-            self.Warn(i18n.Tr("Lottie effects were not imported"))
+            self.Warn(Tr("Lottie effects were not imported"))
         }
         if ty == 0 && o.HasMember("tm") {
             l.SetTimeRemap(true)
@@ -1885,7 +1885,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
                         k3.SetSpatialAuto(false)
                     }
                 }
-                self.Warn(i18n.Tr("Separated position dimensions were merged"))
+                self.Warn(Tr("Separated position dimensions were merged"))
             } else {
                 self.ReadProp(t.Prop("position"), po, l, 1.0)
             }
@@ -1973,7 +1973,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
         const n = values.IntOfF64(JsonUtilNum(go, "p", 2.0))
         var k = go.GetObjectMember("k")
         if JsonUtilNum(k, "a", 0.0) == 1.0 {
-            self.Warn(i18n.Tr("Animated gradient colours were imported as their first value"))
+            self.Warn(Tr("Animated gradient colours were imported as their first value"))
             const first = k.GetArrayMember("k").GetElement(0).GetObject()
             k = jsondoc.NewObject()
             k.SetMember("k", first.GetMember("s"))
@@ -1999,7 +1999,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
         const ty = JsonUtilStr(o, "ty", "")
         var g = NoPropGroup()
         if ty == "gr" {
-            g = ShapeGroup(JsonUtilStr(o, "nm", i18n.Tr("Group")))
+            g = ShapeGroup(JsonUtilStr(o, "nm", Tr("Group")))
             if o.HasMember("it") {
                 const contents = g.Group("contents")
                 for e in o.GetArrayMember("it").GetElements().Items() {
@@ -2164,7 +2164,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
             self.Rd(g, o, "r", "ridges", l)
         }
         if ty != "gr" && ty != "rc" && ty != "el" && ty != "sr" && ty != "sh" && ty != "fl" && ty != "st" && ty != "gs" && ty != "gf" && ty != "tm" && ty != "rp" && ty != "rd" && ty != "mm" && ty != "op" && ty != "pb" && ty != "tw" && ty != "zz" {
-            self.Warn(i18n.Fill1(i18n.Tr("Lottie shape item “%s” is not supported"), ty))
+            self.Warn(i18n.Fill1(Tr("Lottie shape item “%s” is not supported"), ty))
             return NoPropGroup()
         }
         g.base.SetName(JsonUtilStr(o, "nm", g.base.Name()))
@@ -2247,7 +2247,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
             const animators = tg.Group("animators")
             for e in t.GetArrayMember("a").GetElements().Items() {
                 const ao = e.GetObject()
-                const an = TextAnimator(JsonUtilStr(ao, "nm", i18n.Tr("Animator")))
+                const an = TextAnimator(JsonUtilStr(ao, "nm", Tr("Animator")))
                 an.base.SetKey(animators.UniqueKey("animator"))
                 if ao.HasMember("s") {
                     const so = ao.GetObjectMember("s")

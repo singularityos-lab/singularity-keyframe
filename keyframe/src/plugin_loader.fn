@@ -1,0 +1,161 @@
+package keyframe
+
+import sinty.cells
+import sinty.platform
+import sinty.samples
+import sinty.values
+import sit.gio as gio
+import std.text as strings
+
+@threadlocal
+var effectPluginsKept cells.List<EffectPlugin> = cells.NullList<EffectPlugin>()
+
+fn effectPlugins() cells.List<EffectPlugin> { effectPluginsKept.With(fn(value cells.List<EffectPlugin>) cells.List<EffectPlugin> { value.Clone() }) }
+
+/// The folders searched for effect modules, in order.
+fn EffectPluginsSearchDirs() cells.List<String> {
+    const dirs = cells.Texts()
+    const env = values.EnvironmentText("SINGULARITY_KEYFRAME_PLUGIN_PATH")
+    if !env.IsNone() {
+        for p in cells.Split(cells.OrEmpty(env), ":", 0).Items() {
+            if p != "" { dirs.Add(strings.Copy(p)) }
+        }
+    }
+    const exe = linkTarget("/proc/self/exe")
+    if exe != "" {
+        const prefix = values.DirectoryName(values.DirectoryName(exe))
+        for libdir in cells.TextsOf(["lib", "lib64", "lib/x86_64-linux-gnu", "lib/aarch64-linux-gnu"]).Items() {
+            dirs.Add(values.JoinPath([strings.Copy(prefix), strings.Copy(libdir), "singularity-keyframe", "plugins"]))
+        }
+    }
+    dirs.Add(values.JoinPath([values.UserDataDirectory(), "singularity-keyframe", "plugins"]))
+    dirs
+}
+
+/// The effect modules of this thread.
+fn EffectPluginsLoaded() cells.List<EffectPlugin> {
+    if effectPlugins().IsNull() { return cells.Handles<EffectPlugin>() }
+    effectPlugins()
+}
+
+/// Loads every effect module into the registry of this thread and returns how many there are.
+fn EffectPluginsLoadAll() i32 {
+    if !effectPlugins().IsNull() return effectPlugins().Size()
+    const list = cells.Handles<EffectPlugin>()
+    const kept = list.Clone()
+    effectPluginsKept.Edit(fn(&value cells.List<EffectPlugin>) void capture(kept) { value = kept.Clone() })
+    const seen = cells.TextSet()
+    for dir in EffectPluginsSearchDirs().Items() {
+        if !values.IsDirectory(dir) continue
+        loadFolder(dir, seen, list)
+        const names = folderNames(dir)
+        for name in names.Items() {
+            const sub = values.JoinPath([strings.Copy(dir), strings.Copy(name)])
+            if values.IsDirectory(sub) { loadFolder(sub, seen, list) }
+        }
+    }
+    list.Size()
+}
+
+fn folderNames(path String) cells.List<String> {
+    const names = cells.Texts()
+    const folder = values.OpenFolder(path) else { return names }
+    while true {
+        const name = folder.ReadName()
+        if name.IsNone() { return names }
+        names.Add(cells.OrEmpty(name))
+    }
+    names
+}
+
+fn loadFolder(path String, seen cells.Set<String>, list cells.List<EffectPlugin>) void {
+    for name in folderNames(path).Items() {
+        if !strings.EndsWith(name, ".plugin") continue
+        const about = platform.NewKeyFile()
+        const loaded = about.LoadFromFile(values.JoinPath([strings.Copy(path), strings.Copy(name)]), 0) else { continue }
+        discard loaded
+        const module = about.GetString("Plugin", "Module") else { continue }
+        if !seen.Add(strings.Copy(module)) continue
+        const plugin = OpenEffectPlugin(values.JoinPath([strings.Copy(path), "lib" + module + ".so"]))
+        if plugin.IsNull() continue
+        list.Add(plugin.Clone())
+        EffectRegistryAdd(pluginDefinition(plugin))
+    }
+}
+
+fn makeProperty(p EffectParam) Property {
+    const v = p.DefaultValue().Copy()
+    var prop = NoProperty()
+    const subject = p.Kind()
+    match subject {
+        Angle: {
+            prop = Angle(p.Key(), p.Label(), v.At(0) if v.Size() > 0 else 0.0)
+        }
+        Percent: {
+            prop = Percent(p.Key(), p.Label(), v.At(0) if v.Size() > 0 else 0.0)
+        }
+        Color: {
+            prop = Color(p.Key(), p.Label(), v.Copy() if v.Size() >= 4 else samples.DoublesOf([1.0, 1.0, 1.0, 1.0]))
+        }
+        Point: {
+            prop = Point(p.Key(), p.Label(), v.Copy() if v.Size() >= 2 else samples.DoublesOf([0.0, 0.0]))
+        }
+        Toggle: {
+            prop = Toggle(p.Key(), p.Label(), v.Size() > 0 && v.At(0) > 0.5)
+        }
+        _: {
+            prop = Scalar(p.Key(), p.Label(), v.At(0) if v.Size() > 0 else 0.0)
+        }
+    }
+    if p.Kind() != EffectParamKind.Color && p.Kind() != EffectParamKind.Point && p.Kind() != EffectParamKind.Toggle {
+        discard prop.Range(p.Min(), p.Max())
+    }
+    return prop
+}
+
+fn pluginValues(plugin EffectPlugin, fx PropGroup, t f64, buf LayerBuffer) samples.Doubles {
+    var valuesValue = samples.NewDoubles(0)
+    for p in plugin.Parameters().Items() {
+        const prop = fx.Prop(p.Key())
+        const v = prop.ValueAt(t) if !prop.IsNull() else p.DefaultValue().Copy()
+        if p.Kind() == EffectParamKind.Point && !buf.IsNull() && v.Size() >= 2 {
+            var px = 0.0
+            var py = 0.0
+            buf.ToPixel(v.At(0), v.At(1), &px, &py)
+            valuesValue.Add(px)
+            valuesValue.Add(py)
+            for i in range(2, v.Size(), 1) {
+                valuesValue.Add(v.At(i))
+            }
+            continue
+        }
+        for d in v.Items() {
+            valuesValue.Add(d)
+        }
+    }
+    return valuesValue.Copy()
+}
+
+fn pluginDefinition(plugin EffectPlugin) EffectDef {
+    const plugin2 = plugin.Clone()
+    const plugin3 = plugin.Clone()
+    const plugin4 = plugin.Clone()
+    const def = NewEffectDef(plugin.IdValue(), plugin.Label(), plugin.Category(), NewEffectBuild(fn(g PropGroup) void capture($plugin2) {
+        for p in plugin2.Parameters().Items() {
+            discard g.AddProp(makeProperty(p))
+        }
+    }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void capture($plugin3) {
+        const valuesValue = pluginValues(plugin3, fx, t, ctx.Buf())
+        const img = ctx.Buf().Img()
+        plugin3.Render(img.Data(), img.Width(), img.Height(), ctx.Buf().Scale(), valuesValue)
+    }), NewEffectMargin(fn(fx PropGroup, t f64) f64 capture($plugin4) {
+        plugin4.Margin(pluginValues(plugin4, fx, t, NoLayerBuffer()))
+    }))
+    def.SetFromPlugin(true)
+    return def
+}
+
+fn linkTarget(path String) String {
+    const target = gio.FileReadLink(path) else { return "" }
+    target
+}

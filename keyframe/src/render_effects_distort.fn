@@ -101,14 +101,14 @@ fn WaveShape(typeValue i32, phase f64, seed i32) f64 {
 }
 
 fn EffectsDistortRegister() void {
-    EffectRegistryAdd(NewEffectDef("displacement-map", i18n.Tr("Displacement Map"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(LayerRef("map", i18n.Tr("Displacement Map Layer")))
-        const chans = cells.TextsOf([i18n.Tr("Red"), i18n.Tr("Green"), i18n.Tr("Blue"), i18n.Tr("Luminance"), i18n.Tr("Alpha"), i18n.Tr("Off")])
-        discard g.AddProp(Choice("horizontal-channel", i18n.Tr("Use For Horizontal Displacement"), chans, 0))
-        discard g.AddProp(Scalar("max-horizontal", i18n.Tr("Max Horizontal Displacement"), 5.0).Range(-32000.0, 32000.0).UiRange(-100.0, 100.0))
-        discard g.AddProp(Choice("vertical-channel", i18n.Tr("Use For Vertical Displacement"), chans, 1))
-        discard g.AddProp(Scalar("max-vertical", i18n.Tr("Max Vertical Displacement"), 5.0).Range(-32000.0, 32000.0).UiRange(-100.0, 100.0))
-        discard g.AddProp(Toggle("wrap", i18n.Tr("Wrap Pixels Around"), false))
+    EffectRegistryAdd(NewEffectDef("displacement-map", Tr("Displacement Map"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(LayerRef("map", Tr("Displacement Map Layer")))
+        const chans = cells.TextsOf([Tr("Red"), Tr("Green"), Tr("Blue"), Tr("Luminance"), Tr("Alpha"), Tr("Off")])
+        discard g.AddProp(Choice("horizontal-channel", Tr("Use For Horizontal Displacement"), chans, 0))
+        discard g.AddProp(Scalar("max-horizontal", Tr("Max Horizontal Displacement"), 5.0).Range(-32000.0, 32000.0).UiRange(-100.0, 100.0))
+        discard g.AddProp(Choice("vertical-channel", Tr("Use For Vertical Displacement"), chans, 1))
+        discard g.AddProp(Scalar("max-vertical", Tr("Max Vertical Displacement"), 5.0).Range(-32000.0, 32000.0).UiRange(-100.0, 100.0))
+        discard g.AddProp(Toggle("wrap", Tr("Wrap Pixels Around"), false))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const mapLayer = ctx.LayerParam(fx, "map")
         const map = ctx.OtherLayerInBuffer(mapLayer, true) if !mapLayer.IsNull() else ctx.Buf().Img().Copy()
@@ -137,14 +137,14 @@ fn EffectsDistortRegister() void {
     }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
         numeric.Max(numeric.Abs(fx.Num("max-horizontal", t)), numeric.Abs(fx.Num("max-vertical", t)))
     })))
-    EffectRegistryAdd(NewEffectDef("wave-warp", i18n.Tr("Wave Warp"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Choice("type", i18n.Tr("Wave Type"), cells.TextsOf([i18n.Tr("Sine"), i18n.Tr("Square"), i18n.Tr("Triangle"), i18n.Tr("Sawtooth"), i18n.Tr("Circle"), i18n.Tr("Semicircle"), i18n.Tr("Uncircle"), i18n.Tr("Noise"), i18n.Tr("Smooth Noise")]), 0))
-        discard g.AddProp(Scalar("height", i18n.Tr("Wave Height"), 10.0).Range(-10000.0, 10000.0).UiRange(-100.0, 100.0))
-        discard g.AddProp(Scalar("width", i18n.Tr("Wave Width"), 40.0).Range(1.0, 10000.0).UiRange(1.0, 500.0))
-        discard g.AddProp(Angle("direction", i18n.Tr("Direction"), 90.0))
-        discard g.AddProp(Scalar("speed", i18n.Tr("Wave Speed"), 1.0).Range(-100.0, 100.0).UiRange(-10.0, 10.0))
-        discard g.AddProp(Choice("pinning", i18n.Tr("Pinning"), cells.TextsOf([i18n.Tr("None"), i18n.Tr("All Edges"), i18n.Tr("Left Edge"), i18n.Tr("Top Edge"), i18n.Tr("Right Edge"), i18n.Tr("Bottom Edge")]), 0))
-        discard g.AddProp(Angle("phase", i18n.Tr("Phase"), 0.0))
+    EffectRegistryAdd(NewEffectDef("wave-warp", Tr("Wave Warp"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Choice("type", Tr("Wave Type"), cells.TextsOf([Tr("Sine"), Tr("Square"), Tr("Triangle"), Tr("Sawtooth"), Tr("Circle"), Tr("Semicircle"), Tr("Uncircle"), Tr("Noise"), Tr("Smooth Noise")]), 0))
+        discard g.AddProp(Scalar("height", Tr("Wave Height"), 10.0).Range(-10000.0, 10000.0).UiRange(-100.0, 100.0))
+        discard g.AddProp(Scalar("width", Tr("Wave Width"), 40.0).Range(1.0, 10000.0).UiRange(1.0, 500.0))
+        discard g.AddProp(Angle("direction", Tr("Direction"), 90.0))
+        discard g.AddProp(Scalar("speed", Tr("Wave Speed"), 1.0).Range(-100.0, 100.0).UiRange(-10.0, 10.0))
+        discard g.AddProp(Choice("pinning", Tr("Pinning"), cells.TextsOf([Tr("None"), Tr("All Edges"), Tr("Left Edge"), Tr("Top Edge"), Tr("Right Edge"), Tr("Bottom Edge")]), 0))
+        discard g.AddProp(Angle("phase", Tr("Phase"), 0.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const typeValue = fx.Choice("type", t)
         const amp = ctx.Px(fx.Num("height", t))
@@ -184,9 +184,9 @@ fn EffectsDistortRegister() void {
     }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
         numeric.Abs(fx.Num("height", t))
     })))
-    EffectRegistryAdd(NewEffectDef("mirror", i18n.Tr("Mirror"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Point("center", i18n.Tr("Reflection Center"), samples.DoublesOf([0.0, 0.0])))
-        discard g.AddProp(Angle("angle", i18n.Tr("Reflection Angle"), 0.0))
+    EffectRegistryAdd(NewEffectDef("mirror", Tr("Mirror"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("center", Tr("Reflection Center"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Angle("angle", Tr("Reflection Angle"), 0.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const c = PointInPixels(ctx, fx, "center")
         const a = fx.Num("angle", t) * numeric.Pi() / 180.0
@@ -205,13 +205,13 @@ fn EffectsDistortRegister() void {
             return true
         })))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("turbulent-displace", i18n.Tr("Turbulent Displace"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("amount", i18n.Tr("Amount"), 50.0).Range(-1000.0, 1000.0).UiRange(-200.0, 200.0))
-        discard g.AddProp(Scalar("size", i18n.Tr("Size"), 100.0).Range(2.0, 1000.0).UiRange(2.0, 500.0))
-        discard g.AddProp(Point("offset", i18n.Tr("Offset (Turbulence)"), samples.DoublesOf([0.0, 0.0])))
-        discard g.AddProp(Scalar("complexity", i18n.Tr("Complexity"), 1.0).Range(1.0, 10.0))
-        discard g.AddProp(Angle("evolution", i18n.Tr("Evolution"), 0.0))
-        discard g.AddProp(Scalar("seed", i18n.Tr("Random Seed"), 0.0).Range(0.0, 100000.0))
+    EffectRegistryAdd(NewEffectDef("turbulent-displace", Tr("Turbulent Displace"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("amount", Tr("Amount"), 50.0).Range(-1000.0, 1000.0).UiRange(-200.0, 200.0))
+        discard g.AddProp(Scalar("size", Tr("Size"), 100.0).Range(2.0, 1000.0).UiRange(2.0, 500.0))
+        discard g.AddProp(Point("offset", Tr("Offset (Turbulence)"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("complexity", Tr("Complexity"), 1.0).Range(1.0, 10.0))
+        discard g.AddProp(Angle("evolution", Tr("Evolution"), 0.0))
+        discard g.AddProp(Scalar("seed", Tr("Random Seed"), 0.0).Range(0.0, 100000.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const amt = ctx.Px(fx.Num("amount", t)) / 10.0
         const size = ctx.Px(numeric.Max(2.0, fx.Num("size", t)))
@@ -245,10 +245,10 @@ fn EffectsDistortRegister() void {
     }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
         numeric.Abs(fx.Num("amount", t)) * 0.4
     })))
-    EffectRegistryAdd(NewEffectDef("twirl", i18n.Tr("Twirl"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Angle("angle", i18n.Tr("Angle"), 90.0))
-        discard g.AddProp(Scalar("radius", i18n.Tr("Twirl Radius"), 30.0).Range(0.0, 100.0))
-        discard g.AddProp(Point("center", i18n.Tr("Twirl Center"), samples.DoublesOf([0.0, 0.0])))
+    EffectRegistryAdd(NewEffectDef("twirl", Tr("Twirl"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Angle("angle", Tr("Angle"), 90.0))
+        discard g.AddProp(Scalar("radius", Tr("Twirl Radius"), 30.0).Range(0.0, 100.0))
+        discard g.AddProp(Point("center", Tr("Twirl Center"), samples.DoublesOf([0.0, 0.0])))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const c = PointInPixels(ctx, fx, "center")
         const ang = fx.Num("angle", t) * numeric.Pi() / 180.0
@@ -270,12 +270,12 @@ fn EffectsDistortRegister() void {
             return true
         })))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("bulge", i18n.Tr("Bulge"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("horizontal-radius", i18n.Tr("Horizontal Radius"), 50.0).Range(0.0, 10000.0).UiRange(0.0, 500.0))
-        discard g.AddProp(Scalar("vertical-radius", i18n.Tr("Vertical Radius"), 50.0).Range(0.0, 10000.0).UiRange(0.0, 500.0))
-        discard g.AddProp(Point("center", i18n.Tr("Bulge Center"), samples.DoublesOf([0.0, 0.0])))
-        discard g.AddProp(Scalar("height", i18n.Tr("Bulge Height"), 1.0).Range(-4.0, 4.0))
-        discard g.AddProp(Toggle("pin-edges", i18n.Tr("Pin All Edges"), false))
+    EffectRegistryAdd(NewEffectDef("bulge", Tr("Bulge"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("horizontal-radius", Tr("Horizontal Radius"), 50.0).Range(0.0, 10000.0).UiRange(0.0, 500.0))
+        discard g.AddProp(Scalar("vertical-radius", Tr("Vertical Radius"), 50.0).Range(0.0, 10000.0).UiRange(0.0, 500.0))
+        discard g.AddProp(Point("center", Tr("Bulge Center"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("height", Tr("Bulge Height"), 1.0).Range(-4.0, 4.0))
+        discard g.AddProp(Toggle("pin-edges", Tr("Pin All Edges"), false))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const c = PointInPixels(ctx, fx, "center")
         const rx = numeric.Max(1.0, ctx.Px(fx.Num("horizontal-radius", t)))
@@ -297,9 +297,9 @@ fn EffectsDistortRegister() void {
             return true
         })))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("offset", i18n.Tr("Offset"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Point("shift", i18n.Tr("Shift Center To"), samples.DoublesOf([0.0, 0.0])))
-        discard g.AddProp(Percent("blend", i18n.Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
+    EffectRegistryAdd(NewEffectDef("offset", Tr("Offset"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Point("shift", Tr("Shift Center To"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Percent("blend", Tr("Blend With Original"), 0.0).Range(0.0, 100.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const src = ctx.Buf().Img()
         const orig = src.Copy()
@@ -317,9 +317,9 @@ fn EffectsDistortRegister() void {
         })))
         MixOriginal(ctx.Buf().Img(), orig, 1.0 - fx.Num("blend", t) / 100.0)
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("polar-coordinates", i18n.Tr("Polar Coordinates"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Percent("interpolation", i18n.Tr("Interpolation"), 100.0).Range(0.0, 100.0))
-        discard g.AddProp(Choice("type", i18n.Tr("Type of Conversion"), cells.TextsOf([i18n.Tr("Rect to Polar"), i18n.Tr("Polar to Rect")]), 0))
+    EffectRegistryAdd(NewEffectDef("polar-coordinates", Tr("Polar Coordinates"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Percent("interpolation", Tr("Interpolation"), 100.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("type", Tr("Type of Conversion"), cells.TextsOf([Tr("Rect to Polar"), Tr("Polar to Rect")]), 0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const k = fx.Num("interpolation", t) / 100.0
         const toPolar = fx.Choice("type", t) == 0
@@ -351,9 +351,9 @@ fn EffectsDistortRegister() void {
             return true
         })))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("spherize", i18n.Tr("Spherize"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("radius", i18n.Tr("Radius"), 100.0).Range(0.0, 10000.0).UiRange(0.0, 1000.0))
-        discard g.AddProp(Point("center", i18n.Tr("Center of Sphere"), samples.DoublesOf([0.0, 0.0])))
+    EffectRegistryAdd(NewEffectDef("spherize", Tr("Spherize"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("radius", Tr("Radius"), 100.0).Range(0.0, 10000.0).UiRange(0.0, 1000.0))
+        discard g.AddProp(Point("center", Tr("Center of Sphere"), samples.DoublesOf([0.0, 0.0])))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const c = PointInPixels(ctx, fx, "center")
         const rad = numeric.Max(1.0, ctx.Px(fx.Num("radius", t)))
@@ -373,13 +373,13 @@ fn EffectsDistortRegister() void {
             return true
         })))
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("mesh-warp", i18n.Tr("Mesh Warp"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+    EffectRegistryAdd(NewEffectDef("mesh-warp", Tr("Mesh Warp"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
         g.Attrs().Set("rows", "3")
         g.Attrs().Set("columns", "3")
-        const pts = NewPropGroup("mesh-warp.points", "points", i18n.Tr("Distortion Mesh"))
+        const pts = NewPropGroup("mesh-warp.points", "points", Tr("Distortion Mesh"))
         for r in range(0, 3 + 1, 1) {
             for c in range(0, 3 + 1, 1) {
-                discard pts.AddProp(Vec("p" + format.I32(r) + "-" + format.I32(c), i18n.Fill2(i18n.Tr("Vertex %d, %d"), format.I32(r + 1), format.I32(c + 1)), samples.DoublesOf([0.0, 0.0])))
+                discard pts.AddProp(Vec("p" + format.I32(r) + "-" + format.I32(c), i18n.Fill2(Tr("Vertex %d, %d"), format.I32(r + 1), format.I32(c + 1)), samples.DoublesOf([0.0, 0.0])))
             }
         }
         discard g.AddGroup(pts)
@@ -421,10 +421,10 @@ fn EffectsDistortRegister() void {
         }
         ctx.Buf().SetImg(dst.Clone())
     }), NoEffectMargin()))
-    EffectRegistryAdd(NewEffectDef("optics-compensation", i18n.Tr("Optics Compensation"), i18n.Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("fov", i18n.Tr("Field Of View (FOV)"), 0.0).Range(0.0, 180.0))
-        discard g.AddProp(Toggle("reverse", i18n.Tr("Reverse Lens Distortion"), false))
-        discard g.AddProp(Point("center", i18n.Tr("View Center"), samples.DoublesOf([0.0, 0.0])))
+    EffectRegistryAdd(NewEffectDef("optics-compensation", Tr("Optics Compensation"), Tr("Distort"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("fov", Tr("Field Of View (FOV)"), 0.0).Range(0.0, 180.0))
+        discard g.AddProp(Toggle("reverse", Tr("Reverse Lens Distortion"), false))
+        discard g.AddProp(Point("center", Tr("View Center"), samples.DoublesOf([0.0, 0.0])))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const fov = fx.Num("fov", t) * numeric.Pi() / 180.0
         if fov < 1e-4 return

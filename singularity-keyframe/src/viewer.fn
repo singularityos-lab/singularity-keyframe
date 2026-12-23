@@ -1,0 +1,1345 @@
+package main
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import keyframe
+import sinty.numeric
+import sinty.rasters
+import sinty.samples
+import sinty.shapes
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct viewerRequestText {
+    x f64
+    y f64
+}
+
+struct viewerRequestTrackPoint {
+    x f64
+    y f64
+}
+
+struct viewerRequestPuppetPin {
+    x f64
+    y f64
+}
+
+enum ViewerTool {
+    Select
+    Hand
+    Rect
+    Ellipse
+    Star
+    Pen
+    Text
+    Puppet
+    Roi
+    Track
+}
+
+methods ViewerTool {
+    fn Value(self) i32 {
+        match self {
+            Select: 0
+            Hand: 1
+            Rect: 2
+            Ellipse: 3
+            Star: 4
+            Pen: 5
+            Text: 6
+            Puppet: 7
+            Roi: 8
+            Track: 9
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn ViewerToolOf(value i32) ViewerTool {
+    if value == 1 return ViewerTool.Hand
+    if value == 2 return ViewerTool.Rect
+    if value == 3 return ViewerTool.Ellipse
+    if value == 4 return ViewerTool.Star
+    if value == 5 return ViewerTool.Pen
+    if value == 6 return ViewerTool.Text
+    if value == 7 return ViewerTool.Puppet
+    if value == 8 return ViewerTool.Roi
+    if value == 9 return ViewerTool.Track
+    ViewerTool.Select
+}
+
+struct valsData {
+    v samples.Doubles
+}
+
+struct Vals implements cells.Handle<Vals> {
+    cell cells.Cell<valsData>
+
+    fn Clone(self) Vals { Vals { cell = self.cell.Clone() } }
+
+    fn Same(self, other Vals) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn V(self) samples.Doubles { cells.Read(self.cell, fn(data valsData) samples.Doubles { data.v.Clone() }) }
+
+    fn SetV(self, value samples.Doubles) void { self.cell.Edit(fn(&data valsData) void capture(value) { data.v = value.Clone() }) }
+}
+
+fn NoVals() Vals { Vals { cell = cells.NullCell<valsData>() } }
+
+fn valsFields() valsData {
+
+    valsData {
+        v = samples.NoDoubles()
+    }
+}
+
+fn freshVals() Vals {
+
+    Vals { cell = cells.NewCell(valsFields()) }
+}
+
+fn NewVals(v samples.Doubles) Vals {
+    const made = freshVals()
+    made.SetV(v.Copy())
+    made
+}
+
+struct viewerData {
+    doc KeyframeDocument
+    zoom f64
+    offsetX f64
+    offsetY f64
+    fitMode bool
+    tool ViewerTool
+    checker bool
+    showPaths bool
+    showSafe bool
+    showGrid bool
+    texture Option<sit.Texture>
+    shown RenderRequest
+    lastSerial u32
+    dragX f64
+    dragY f64
+    pressX f64
+    pressY f64
+    dragKind String
+    dragStartValues cells.List<Vals>
+    scrollCtl Option<sit.EventControllerScroll>
+    dragProp keyframe.Property
+    dragIndex i32
+    dragMask keyframe.PropGroup
+    penPath keyframe.BezPath
+    penLayer keyframe.KeyframeLayer
+    rubberX0 f64
+    rubberY0 f64
+    rubberX1 f64
+    rubberY1 f64
+    status String
+    toolFinishedEvent cells.Signal<bool>
+    requestTextEvent cells.Signal<viewerRequestText>
+    requestTrackPointEvent cells.Signal<viewerRequestTrackPoint>
+    requestPuppetPinEvent cells.Signal<viewerRequestPuppetPin>
+}
+
+struct Viewer implements cells.Handle<Viewer> {
+    native Option<sit.DrawingArea>
+    cell cells.Cell<viewerData>
+
+    fn Clone(self) Viewer { Viewer { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other Viewer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.DrawingArea { values.Must(self.native) }
+
+    fn Doc(self) KeyframeDocument { cells.Read(self.cell, fn(data viewerData) KeyframeDocument { data.doc.Clone() }) }
+
+    fn SetDoc(self, value KeyframeDocument) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Zoom(self) f64 { cells.Read(self.cell, fn(data viewerData) f64 { data.zoom }) }
+
+    fn SetZoom(self, value f64) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.zoom = value }) }
+
+    fn OffsetX(self) f64 { cells.Read(self.cell, fn(data viewerData) f64 { data.offsetX }) }
+
+    fn SetOffsetX(self, value f64) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.offsetX = value }) }
+
+    fn OffsetY(self) f64 { cells.Read(self.cell, fn(data viewerData) f64 { data.offsetY }) }
+
+    fn SetOffsetY(self, value f64) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.offsetY = value }) }
+
+    fn FitMode(self) bool { cells.Read(self.cell, fn(data viewerData) bool { data.fitMode }) }
+
+    fn SetFitMode(self, value bool) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.fitMode = value }) }
+
+    fn Tool(self) ViewerTool { cells.Read(self.cell, fn(data viewerData) ViewerTool { data.tool }) }
+
+    fn SetTool(self, value ViewerTool) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.tool = value }) }
+
+    fn Checker(self) bool { cells.Read(self.cell, fn(data viewerData) bool { data.checker }) }
+
+    fn SetChecker(self, value bool) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.checker = value }) }
+
+    fn ShowPaths(self) bool { cells.Read(self.cell, fn(data viewerData) bool { data.showPaths }) }
+
+    fn SetShowPaths(self, value bool) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.showPaths = value }) }
+
+    fn ShowSafe(self) bool { cells.Read(self.cell, fn(data viewerData) bool { data.showSafe }) }
+
+    fn SetShowSafe(self, value bool) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.showSafe = value }) }
+
+    fn ShowGrid(self) bool { cells.Read(self.cell, fn(data viewerData) bool { data.showGrid }) }
+
+    fn SetShowGrid(self, value bool) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.showGrid = value }) }
+
+    fn Texture(self) Option<sit.Texture> { cells.Read(self.cell, fn(data viewerData) Option<sit.Texture> { data.texture }) }
+
+    fn SetTexture(self, value Option<sit.Texture>) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.texture = value }) }
+
+    fn Shown(self) RenderRequest { cells.Read(self.cell, fn(data viewerData) RenderRequest { data.shown.Clone() }) }
+
+    fn SetShown(self, value RenderRequest) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.shown = value.Clone() }) }
+
+    fn LastSerial(self) u32 { cells.Read(self.cell, fn(data viewerData) u32 { data.lastSerial }) }
+
+    fn SetLastSerial(self, value u32) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.lastSerial = value }) }
+
+    fn DragX(self) f64 { cells.Read(self.cell, fn(data viewerData) f64 { data.dragX }) }
+
+    fn SetDragX(self, value f64) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.dragX = value }) }
+
+    fn DragY(self) f64 { cells.Read(self.cell, fn(data viewerData) f64 { data.dragY }) }
+
+    fn SetDragY(self, value f64) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.dragY = value }) }
+
+    fn PressX(self) f64 { cells.Read(self.cell, fn(data viewerData) f64 { data.pressX }) }
+
+    fn SetPressX(self, value f64) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.pressX = value }) }
+
+    fn PressY(self) f64 { cells.Read(self.cell, fn(data viewerData) f64 { data.pressY }) }
+
+    fn SetPressY(self, value f64) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.pressY = value }) }
+
+    fn DragKind(self) String { cells.Read(self.cell, fn(data viewerData) String { strings.Copy(data.dragKind) }) }
+
+    fn SetDragKind(self, value String) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.dragKind = strings.Copy(value) }) }
+
+    fn DragStartValues(self) cells.List<Vals> { cells.Read(self.cell, fn(data viewerData) cells.List<Vals> { data.dragStartValues.Clone() }) }
+
+    fn SetDragStartValues(self, value cells.List<Vals>) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.dragStartValues = value.Clone() }) }
+
+    fn ScrollCtl(self) sit.EventControllerScroll { cells.Read(self.cell, fn(data viewerData) sit.EventControllerScroll { values.Must(data.scrollCtl) }) }
+
+    fn SetScrollCtl(self, value sit.EventControllerScroll) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.scrollCtl = .Some(value) }) }
+
+    fn DragProp(self) keyframe.Property { cells.Read(self.cell, fn(data viewerData) keyframe.Property { data.dragProp.Clone() }) }
+
+    fn SetDragProp(self, value keyframe.Property) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.dragProp = value.Clone() }) }
+
+    fn DragIndex(self) i32 { cells.Read(self.cell, fn(data viewerData) i32 { data.dragIndex }) }
+
+    fn SetDragIndex(self, value i32) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.dragIndex = value }) }
+
+    fn DragMask(self) keyframe.PropGroup { cells.Read(self.cell, fn(data viewerData) keyframe.PropGroup { data.dragMask.Clone() }) }
+
+    fn SetDragMask(self, value keyframe.PropGroup) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.dragMask = value.Clone() }) }
+
+    fn PenPath(self) keyframe.BezPath { cells.Read(self.cell, fn(data viewerData) keyframe.BezPath { data.penPath.Clone() }) }
+
+    fn SetPenPath(self, value keyframe.BezPath) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.penPath = value.Clone() }) }
+
+    fn PenLayer(self) keyframe.KeyframeLayer { cells.Read(self.cell, fn(data viewerData) keyframe.KeyframeLayer { data.penLayer.Clone() }) }
+
+    fn SetPenLayer(self, value keyframe.KeyframeLayer) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.penLayer = value.Clone() }) }
+
+    fn RubberX0(self) f64 { cells.Read(self.cell, fn(data viewerData) f64 { data.rubberX0 }) }
+
+    fn SetRubberX0(self, value f64) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.rubberX0 = value }) }
+
+    fn RubberY0(self) f64 { cells.Read(self.cell, fn(data viewerData) f64 { data.rubberY0 }) }
+
+    fn SetRubberY0(self, value f64) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.rubberY0 = value }) }
+
+    fn RubberX1(self) f64 { cells.Read(self.cell, fn(data viewerData) f64 { data.rubberX1 }) }
+
+    fn SetRubberX1(self, value f64) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.rubberX1 = value }) }
+
+    fn RubberY1(self) f64 { cells.Read(self.cell, fn(data viewerData) f64 { data.rubberY1 }) }
+
+    fn SetRubberY1(self, value f64) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.rubberY1 = value }) }
+
+    fn Status(self) String { cells.Read(self.cell, fn(data viewerData) String { strings.Copy(data.status) }) }
+
+    fn SetStatus(self, value String) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.status = strings.Copy(value) }) }
+
+    fn OnToolFinished(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data viewerData) cells.Signal<bool> { data.toolFinishedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitToolFinished(self) void { cells.Read(self.cell, fn(data viewerData) cells.Signal<bool> { data.toolFinishedEvent.Clone() }).Emit(true) }
+
+    fn ForgetToolFinished(self, id u64) void { cells.Read(self.cell, fn(data viewerData) cells.Signal<bool> { data.toolFinishedEvent.Clone() }).Disconnect(id) }
+
+    fn OnRequestText(self, $handler fn(f64, f64) void) u64 { cells.Read(self.cell, fn(data viewerData) cells.Signal<viewerRequestText> { data.requestTextEvent.Clone() }).Connect(fn(value viewerRequestText) void capture($handler) { handler(value.x, value.y) }) }
+
+    fn EmitRequestText(self, x f64, y f64) void { cells.Read(self.cell, fn(data viewerData) cells.Signal<viewerRequestText> { data.requestTextEvent.Clone() }).Emit(viewerRequestText { x = x y = y }) }
+
+    fn ForgetRequestText(self, id u64) void { cells.Read(self.cell, fn(data viewerData) cells.Signal<viewerRequestText> { data.requestTextEvent.Clone() }).Disconnect(id) }
+
+    fn OnRequestTrackPoint(self, $handler fn(f64, f64) void) u64 { cells.Read(self.cell, fn(data viewerData) cells.Signal<viewerRequestTrackPoint> { data.requestTrackPointEvent.Clone() }).Connect(fn(value viewerRequestTrackPoint) void capture($handler) { handler(value.x, value.y) }) }
+
+    fn EmitRequestTrackPoint(self, x f64, y f64) void { cells.Read(self.cell, fn(data viewerData) cells.Signal<viewerRequestTrackPoint> { data.requestTrackPointEvent.Clone() }).Emit(viewerRequestTrackPoint { x = x y = y }) }
+
+    fn ForgetRequestTrackPoint(self, id u64) void { cells.Read(self.cell, fn(data viewerData) cells.Signal<viewerRequestTrackPoint> { data.requestTrackPointEvent.Clone() }).Disconnect(id) }
+
+    fn OnRequestPuppetPin(self, $handler fn(f64, f64) void) u64 { cells.Read(self.cell, fn(data viewerData) cells.Signal<viewerRequestPuppetPin> { data.requestPuppetPinEvent.Clone() }).Connect(fn(value viewerRequestPuppetPin) void capture($handler) { handler(value.x, value.y) }) }
+
+    fn EmitRequestPuppetPin(self, x f64, y f64) void { cells.Read(self.cell, fn(data viewerData) cells.Signal<viewerRequestPuppetPin> { data.requestPuppetPinEvent.Clone() }).Emit(viewerRequestPuppetPin { x = x y = y }) }
+
+    fn ForgetRequestPuppetPin(self, id u64) void { cells.Read(self.cell, fn(data viewerData) cells.Signal<viewerRequestPuppetPin> { data.requestPuppetPinEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data viewerData) cells.Signal<bool> { data.toolFinishedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data viewerData) cells.Signal<viewerRequestText> { data.requestTextEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data viewerData) cells.Signal<viewerRequestTrackPoint> { data.requestTrackPointEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data viewerData) cells.Signal<viewerRequestPuppetPin> { data.requestPuppetPinEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Rebind(self) void {
+        const owner = self.Clone()
+        discard self.Doc().Service().OnFrameReady(fn(value1 RenderRequest, value2 rasters.FloatImage) void capture($owner) { discard owner.OnFrame(value1, value2) })
+        self.Refresh()
+    }
+
+    fn SizeAllocate(self, width i32, height i32, baseline i32) void {
+        unported("168", "SizeAllocate wants x i32, y i32, width i32, height i32, baseline i32")
+        if self.FitMode() {
+            self.Fit()
+        }
+    }
+
+    fn Fit(self) void {
+        if self.Doc().Comp().IsNull() return
+        const w = self.base().GetWidth()
+        const h = self.base().GetHeight()
+        if w <= 0 || h <= 0 return
+        const left = ViewerPaletteInset()
+        self.SetZoom(numeric.Min((f64.From(w) - left - 40.0) / f64.From(self.Doc().Comp().Width()), (f64.From(h) - 40.0) / f64.From(self.Doc().Comp().Height())))
+        self.SetZoom(numeric.Max(0.02, self.Zoom()))
+        self.SetOffsetX(left + (f64.From(w) - left - f64.From(self.Doc().Comp().Width()) * self.Zoom()) / 2.0)
+        self.SetOffsetY((f64.From(h) - f64.From(self.Doc().Comp().Height()) * self.Zoom()) / 2.0)
+        self.SetFitMode(true)
+        if self.UpdateAutoDownsample() {
+            self.Refresh()
+        } else {
+            self.base().QueueDraw()
+        }
+    }
+
+    fn ApplyZoom(self, z f64, cx f64, cy f64) void {
+        var cx2 = cx
+        var cy2 = cy
+        if cx2 < 0.0 {
+            cx2 = f64.From(self.base().GetWidth()) / 2.0
+            cy2 = f64.From(self.base().GetHeight()) / 2.0
+        }
+        const c = self.ToComp(cx2, cy2)
+        self.SetZoom(numeric.Clamp(z, 0.02, 32.0))
+        self.SetOffsetX(cx2 - c.X * self.Zoom())
+        self.SetOffsetY(cy2 - c.Y * self.Zoom())
+        self.SetFitMode(false)
+        discard self.UpdateAutoDownsample()
+        self.Refresh()
+    }
+
+    fn ShowArea(self, z f64, x f64, y f64) void {
+        self.SetZoom(z)
+        self.SetOffsetX(x)
+        self.SetOffsetY(y)
+        self.SetFitMode(false)
+        discard self.UpdateAutoDownsample()
+        self.Refresh()
+    }
+
+    fn UpdateAutoDownsample(self) bool {
+        var ds = 1
+        if self.Zoom() < 0.2 {
+            ds = 4
+        } else {
+            if self.Zoom() < 0.34 {
+                ds = 3
+            } else {
+                if self.Zoom() < 0.6 {
+                    ds = 2
+                }
+            }
+        }
+        if ds == self.Doc().AutoDownsample() return false
+        self.Doc().SetAutoDownsample(ds)
+        return true
+    }
+
+    fn ToComp(self, x f64, y f64) shapes.Point {
+        return shapes.NewPoint((x - self.OffsetX()) / self.Zoom(), (y - self.OffsetY()) / self.Zoom())
+    }
+
+    fn ToView(self, x f64, y f64) shapes.Point {
+        return shapes.NewPoint(self.OffsetX() + x * self.Zoom(), self.OffsetY() + y * self.Zoom())
+    }
+
+    fn Refresh(self) void {
+        if self.Doc().Comp().IsNull() {
+            self.base().QueueDraw()
+            return
+        }
+        self.SetLastSerial(self.Doc().Service().Request(self.Doc().Comp().base.IdValue(), self.Doc().Time(), self.Doc().CurrentSettings()))
+        self.base().QueueDraw()
+    }
+
+    fn OnFrame(self, req RenderRequest, img rasters.FloatImage) void {
+        if self.Doc().Comp().IsNull() || req.CompId() != self.Doc().Comp().base.IdValue() return
+        if req.Serial() < self.LastSerial() && !self.Shown().IsNull() && !self.Doc().Playing() return
+        self.SetShown(req.Clone())
+        self.SetTexture(.Some(keyframe.ToDisplayTextureManaged(img, self.Doc().Project().WorkingSpace(), self.Doc().Project().DisplaySpace(), true)))
+        self.base().QueueDraw()
+    }
+
+    fn Snapshot(self, snapshot sit.Snapshot) void {
+        const style = self.base()
+        var bg = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        if !style {
+            bg = sit.Rgba { Red = 0.11999999731779099 Green = 0.11999999731779099 Blue = 0.12999999523162842 Alpha = 1.0 }
+        }
+        bg = sit.Rgba { Red = bg.Red * 0.8500000238418579 Green = bg.Green * 0.8500000238418579 Blue = bg.Blue * 0.8500000238418579 Alpha = 1.0 }
+        const area = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = f64.From(self.base().GetWidth()) Height = f64.From(self.base().GetHeight()) }
+        snapshot.AppendColor(bg, area.X, area.Y, area.Width, area.Height)
+        const comp = self.Doc().Comp()
+        if !comp.IsNull() {
+            const frame Option<sit.WidgetBounds> = .Some(sit.WidgetBounds { X = values.Single(self.OffsetX()) Y = values.Single(self.OffsetY()) Width = values.Single(f64.From(comp.Width()) * self.Zoom()) Height = values.Single(f64.From(comp.Height()) * self.Zoom()) })
+            if !self.Checker() {
+                const fill = sit.Rgba { Red = values.Single(comp.Background().At(0)) Green = values.Single(comp.Background().At(1)) Blue = values.Single(comp.Background().At(2)) Alpha = 1.0 }
+                snapshot.AppendColor(fill, frame.X, frame.Y, frame.Width, frame.Height)
+            }
+            if !self.Texture().IsNone() && !self.Shown().IsNull() {
+                const rx = self.Shown().Settings().RoiX() if self.Shown().Settings().Roi() else 0.0
+                const ry = self.Shown().Settings().RoiY() if self.Shown().Settings().Roi() else 0.0
+                const ds = f64.From(self.Shown().Settings().Downsample())
+                const bounds Option<sit.WidgetBounds> = .Some(sit.WidgetBounds { X = values.Single(self.OffsetX() + rx * self.Zoom()) Y = values.Single(self.OffsetY() + ry * self.Zoom()) Width = values.Single(f64.From(values.Must(self.Texture()).GetWidth()) * ds * self.Zoom()) Height = values.Single(f64.From(values.Must(self.Texture()).GetHeight()) * ds * self.Zoom()) })
+                snapshot.PushClip(frame.X, frame.Y, frame.Width, frame.Height)
+                snapshot.AppendScaledTexture(values.Must(self.Texture()), sit.CanvasFilter.Bilinear, bounds.X, bounds.Y, bounds.Width, bounds.Height)
+                snapshot.Pop()
+            }
+        }
+        unported("270", "call Sit.Widget.snapshot")
+    }
+
+    fn Draw(self, area sit.DrawingArea, cr sit.Canvas, w i32, h i32) void {
+        if self.Doc().Comp().IsNull() return
+        const comp = self.Doc().Comp()
+        cr.SetLineWidth(1.0)
+        cr.SetSourceRgba(1.0, 1.0, 1.0, 0.25)
+        cr.Rectangle(self.OffsetX() - 0.5, self.OffsetY() - 0.5, f64.From(comp.Width()) * self.Zoom() + 1.0, f64.From(comp.Height()) * self.Zoom() + 1.0)
+        cr.Stroke()
+        if self.Doc().RoiEnabled() && self.Doc().RoiW() > 0.0 {
+            cr.SetSourceRgba(1.0, 0.8, 0.2, 0.9)
+            drawing.SetDash(cr, samples.DoublesOf([4.0, 3.0]), 0.0)
+            const a = self.ToView(self.Doc().RoiX(), self.Doc().RoiY())
+            cr.Rectangle(a.X, a.Y, self.Doc().RoiW() * self.Zoom(), self.Doc().RoiH() * self.Zoom())
+            cr.Stroke()
+            drawing.SetDash(cr, samples.NewDoubles(0), 0.0)
+        }
+        if self.ShowSafe() {
+            self.DrawSafe(cr, comp)
+        }
+        if self.ShowGrid() {
+            self.DrawGrid(cr, comp)
+        }
+        self.DrawOverlays(cr)
+        if self.DragKind() == "rubber" || self.DragKind() == "roi" || self.DragKind() == "shape" {
+            cr.SetSourceRgba(0.4, 0.7, 1.0, 0.9)
+            cr.SetLineWidth(1.0)
+            cr.Rectangle(numeric.Min(self.RubberX0(), self.RubberX1()), numeric.Min(self.RubberY0(), self.RubberY1()), numeric.Abs(self.RubberX1() - self.RubberX0()), numeric.Abs(self.RubberY1() - self.RubberY0()))
+            cr.Stroke()
+        }
+    }
+
+    fn DrawSafe(self, cr sit.Canvas, comp keyframe.Composition) void {
+        cr.SetSourceRgba(1.0, 1.0, 1.0, 0.35)
+        for f in samples.DoublesOf([0.9, 0.8]).Items() {
+            const w = f64.From(comp.Width()) * f
+            const h = f64.From(comp.Height()) * f
+            const a = self.ToView((f64.From(comp.Width()) - w) / 2.0, (f64.From(comp.Height()) - h) / 2.0)
+            cr.Rectangle(a.X, a.Y, w * self.Zoom(), h * self.Zoom())
+            cr.Stroke()
+        }
+    }
+
+    fn DrawGrid(self, cr sit.Canvas, comp keyframe.Composition) void {
+        cr.SetSourceRgba(1.0, 1.0, 1.0, 0.15)
+        for i in range(1, 3, 1) {
+            var a = self.ToView(f64.From(comp.Width() * i) / 3.0, 0.0)
+            var b = self.ToView(f64.From(comp.Width() * i) / 3.0, f64.From(comp.Height()))
+            cr.MoveTo(a.X, a.Y)
+            cr.LineTo(b.X, b.Y)
+            a = self.ToView(0.0, f64.From(comp.Height() * i) / 3.0)
+            b = self.ToView(f64.From(comp.Width()), f64.From(comp.Height() * i) / 3.0)
+            cr.MoveTo(a.X, a.Y)
+            cr.LineTo(b.X, b.Y)
+        }
+        cr.Stroke()
+    }
+
+    fn ParentMatrix(self, l keyframe.KeyframeLayer, t f64) keyframe.Mat4 {
+        const p = l.ParentLayer()
+        return p.WorldMatrix(t, 0) if !p.IsNull() && !p.Same(l) else keyframe.NewMat4()
+    }
+
+    fn DrawOverlays(self, cr sit.Canvas) void {
+        const t = self.Doc().Time()
+        for l in self.Doc().Selection().Items() {
+            if !l.Comp().Same(self.Doc().Comp()) continue
+            const c = Corners(self.Doc().Service().Renderer(), l, t)
+            cr.SetSourceRgba(0.36, 0.6, 1.0, 1.0)
+            cr.SetLineWidth(1.2)
+            for i in range(0, 4, 1) {
+                const v = self.ToView(c.At(i).X, c.At(i).Y)
+                if i == 0 {
+                    cr.MoveTo(v.X, v.Y)
+                } else {
+                    cr.LineTo(v.X, v.Y)
+                }
+            }
+            cr.ClosePath()
+            cr.Stroke()
+            for i in range(0, 4, 1) {
+                const v = self.ToView(c.At(i).X, c.At(i).Y)
+                cr.Rectangle(v.X - 3.5, v.Y - 3.5, 7.0, 7.0)
+                cr.Fill()
+            }
+            if l.Kind() != keyframe.LayerKind.Camera && l.Kind() != keyframe.LayerKind.Light && !l.IsThreeD() {
+                const a = l.Transform().Vec("anchor", l.LayerTime(t))
+                const ap = l.WorldMatrix(t, 0).TransformPoint(keyframe.NewVec3(a.At(0), a.At(1), 0.0))
+                const av = self.ToView(ap.X, ap.Y)
+                cr.SetSourceRgba(1.0, 1.0, 1.0, 0.95)
+                cr.Arc(av.X, av.Y, 5.0, 0.0, numeric.Pi() * 2.0)
+                cr.MoveTo(av.X - 8.0, av.Y)
+                cr.LineTo(av.X + 8.0, av.Y)
+                cr.MoveTo(av.X, av.Y - 8.0)
+                cr.LineTo(av.X, av.Y + 8.0)
+                cr.Stroke()
+            }
+            if self.ShowPaths() {
+                self.DrawMotionPath(cr, l)
+            }
+            self.DrawMasks(cr, l)
+        }
+        if !self.PenPath().IsNull() {
+            cr.SetSourceRgba(1.0, 0.85, 0.2, 1.0)
+            self.DrawBez(cr, self.PenPath(), self.PenLayer().WorldMatrix(t, 0) if !self.PenLayer().IsNull() else keyframe.NewMat4())
+        }
+    }
+
+    fn DrawBez(self, cr sit.Canvas, p keyframe.BezPath, m keyframe.Mat4) void {
+        const c = p.Copy()
+        c.Transform(m)
+        cr.Save()
+        cr.Translate(self.OffsetX(), self.OffsetY())
+        cr.Scale(self.Zoom(), self.Zoom())
+        c.ToCairo(cr)
+        cr.Restore()
+        cr.SetLineWidth(1.5)
+        cr.Stroke()
+        for v in c.V().Items() {
+            const pv = self.ToView(v.X, v.Y)
+            cr.Rectangle(pv.X - 3.0, pv.Y - 3.0, 6.0, 6.0)
+            cr.Fill()
+        }
+    }
+
+    fn DrawMotionPath(self, cr sit.Canvas, l keyframe.KeyframeLayer) void {
+        const pos = l.Transform().Prop("position")
+        if pos.IsNull() || pos.Keys().Size() < 2 return
+        const pm = self.ParentMatrix(l, self.Doc().Time())
+        const t0 = l.CompTime(pos.Keys().At(0).Time())
+        const t1 = l.CompTime(pos.Keys().At(pos.Keys().Size() - 1).Time())
+        cr.SetSourceRgba(0.36, 0.6, 1.0, 0.9)
+        cr.SetLineWidth(1.0)
+        const steps = numeric.MaxInt(2, values.IntOfF64((t1 - t0) * (self.Doc().Comp().Fps() if !self.Doc().Comp().IsNull() else 30.0)))
+        for i in range(0, steps + 1, 1) {
+            const tt = t0 + (t1 - t0) * f64.From(i) / f64.From(steps)
+            const v = pos.ValueAt(l.LayerTime(tt))
+            const w = pm.TransformPoint(keyframe.NewVec3(v.At(0), v.At(1), 0.0))
+            const p = self.ToView(w.X, w.Y)
+            if i == 0 {
+                cr.MoveTo(p.X, p.Y)
+            } else {
+                cr.LineTo(p.X, p.Y)
+            }
+        }
+        cr.Stroke()
+        for i in range(0, steps + 1, 1) {
+            const tt = t0 + (t1 - t0) * f64.From(i) / f64.From(steps)
+            const v = pos.ValueAt(l.LayerTime(tt))
+            const w = pm.TransformPoint(keyframe.NewVec3(v.At(0), v.At(1), 0.0))
+            const p = self.ToView(w.X, w.Y)
+            cr.Arc(p.X, p.Y, 1.4, 0.0, numeric.Pi() * 2.0)
+            cr.Fill()
+        }
+        var k = 0
+        while k < pos.Keys().Size() {
+            const kv = pos.Keys().At(k).Value().Copy()
+            const w = pm.TransformPoint(keyframe.NewVec3(kv.At(0), kv.At(1), 0.0))
+            const p = self.ToView(w.X, w.Y)
+            const sel = self.Doc().SelectedKeys().Contains(pos.Keys().At(k))
+            cr.SetSourceRgba(1.0 if sel else 0.36, 0.85 if sel else 0.6, 0.2 if sel else 1.0, 1.0)
+            cr.Rectangle(p.X - 4.0, p.Y - 4.0, 8.0, 8.0)
+            cr.Fill()
+            var tin = samples.NoDoubles()
+            var tout = samples.NoDoubles()
+            pos.AutoTangents(k, &tin, &tout)
+            cr.SetSourceRgba(0.36, 0.6, 1.0, 0.8)
+            for side in range(0, 2, 1) {
+                const tan = tin.Clone() if side == 0 else tout.Clone()
+                if tan.At(0) == 0.0 && tan.At(1) == 0.0 continue
+                const hw = pm.TransformPoint(keyframe.NewVec3(kv.At(0) + tan.At(0), kv.At(1) + tan.At(1), 0.0))
+                const hp = self.ToView(hw.X, hw.Y)
+                cr.MoveTo(p.X, p.Y)
+                cr.LineTo(hp.X, hp.Y)
+                cr.Stroke()
+                cr.Arc(hp.X, hp.Y, 3.0, 0.0, numeric.Pi() * 2.0)
+                cr.Fill()
+            }
+            k += 1
+        }
+    }
+
+    fn DrawMasks(self, cr sit.Canvas, l keyframe.KeyframeLayer) void {
+        const masks = l.Masks()
+        if masks.IsNull() return
+        const m = l.WorldMatrix(self.Doc().Time(), 0)
+        for c in masks.Children().Items() {
+            const g = c.Askeyframe.PropGroup()
+            if g.IsNull() continue
+            const p = g.Prop("path")
+            if p.IsNull() continue
+            cr.SetSourceRgba(1.0, 0.85, 0.2, 0.95)
+            self.DrawBez(cr, p.PathAt(l.LayerTime(self.Doc().Time())), m)
+        }
+    }
+
+    fn OnScrollZoom(self, dy f64, x f64, y f64) void {
+        self.ApplyZoom(self.Zoom() * (1.15 if dy < 0.0 else 1.0 / 1.15), x, y)
+    }
+
+    fn OnScroll(self, dx f64, dy f64) bool {
+        const stateValue = self.ScrollCtl().GetCurrentEventState()
+        if (stateValue & sit.ModifierTypeControlMask()) != 0 || self.Tool() == ViewerTool.Hand {
+            self.OnScrollZoom(dy, self.PressX(), self.PressY())
+            return true
+        }
+        self.SetOffsetX(self.OffsetX() - dx * 30.0)
+        self.SetOffsetY(self.OffsetY() - dy * 30.0)
+        self.SetFitMode(false)
+        self.base().QueueDraw()
+        return true
+    }
+
+    fn HitLayer(self, cx f64, cy f64) keyframe.KeyframeLayer {
+        if self.Doc().Comp().IsNull() return keyframe.NoKeyframeLayer()
+        for l in self.Doc().Comp().Layers().Items() {
+            if !l.Video() || !l.ActiveAt(self.Doc().Time()) || l.Locked() continue
+            if l.Kind() == keyframe.LayerKind.Audio continue
+            const c = Corners(self.Doc().Service().Renderer(), l, self.Doc().Time())
+            if Contains(c, cx, cy) return l.Clone()
+        }
+        return keyframe.NoKeyframeLayer()
+    }
+
+    fn OnPress(self, g sit.Gesture, n i32, x f64, y f64) void {
+        discard self.base().GrabFocus()
+        self.SetPressX(x)
+        self.SetPressY(y)
+        const gc = unported("482", "cast from Sit.Gesture to Sit.GestureClick?")
+        const button u32 = values.Must(gc).GetCurrentButton() if !gc.IsNone() else 1
+        const c = self.ToComp(x, y)
+        if self.Doc().Comp().IsNull() return
+        if button == 2 || self.Tool() == ViewerTool.Hand {
+            self.SetDragKind("pan")
+            self.SetDragX(self.OffsetX())
+            self.SetDragY(self.OffsetY())
+            return
+        }
+        const stateValue u32 = values.Must(gc).GetCurrentEventState() if !gc.IsNone() else 0
+        const shift = (stateValue & sit.ModifierTypeShiftMask()) != 0
+        const subject = self.Tool()
+        if subject == ViewerTool.Roi {
+            self.SetDragKind("roi")
+            self.SetRubberX1(x)
+            self.SetRubberX0(self.RubberX1())
+            self.SetRubberY1(y)
+            self.SetRubberY0(self.RubberY1())
+            return
+        }
+        if subject == ViewerTool.Rect || subject == ViewerTool.Ellipse || subject == ViewerTool.Star {
+            self.SetDragKind("shape")
+            self.SetRubberX1(x)
+            self.SetRubberX0(self.RubberX1())
+            self.SetRubberY1(y)
+            self.SetRubberY0(self.RubberY1())
+            return
+        }
+        if subject == ViewerTool.Pen {
+            self.PenClick(c, n)
+            return
+        }
+        if subject == ViewerTool.Text {
+            self.EmitRequestText(c.X, c.Y)
+            return
+        }
+        if subject == ViewerTool.Track {
+            self.EmitRequestTrackPoint(c.X, c.Y)
+            return
+        }
+        if subject == ViewerTool.Puppet {
+            self.EmitRequestPuppetPin(c.X, c.Y)
+            return
+        }
+        if self.TryGrabHandle(x, y) return
+        const hit = self.HitLayer(c.X, c.Y)
+        if hit.IsNull() {
+            if !shift {
+                self.Doc().SelectLayer(keyframe.NoKeyframeLayer(), false)
+            }
+            self.SetDragKind("rubber")
+            self.SetRubberX1(x)
+            self.SetRubberX0(self.RubberX1())
+            self.SetRubberY1(y)
+            self.SetRubberY0(self.RubberY1())
+            return
+        }
+        if !self.Doc().Selection().Contains(hit) {
+            self.Doc().SelectLayer(hit, shift)
+        }
+        self.SetDragKind("move")
+        self.DragStartValues().Clear()
+        for l in self.Doc().Selection().Items() {
+            const p = l.Transform().Prop("position")
+            self.DragStartValues().Add(NewVals(p.ValueAt(l.LayerTime(self.Doc().Time())) if !p.IsNull() else samples.DoublesOf([0.0, 0.0, 0.0])))
+        }
+        self.Doc().BeginEdit(Tr("Move"))
+    }
+
+    fn TryGrabHandle(self, x f64, y f64) bool {
+        const l = self.Doc().Primary()
+        if l.IsNull() return false
+        const t = self.Doc().Time()
+        const lt = l.LayerTime(t)
+        const masks = l.Masks()
+        if !masks.IsNull() {
+            const m = l.WorldMatrix(t, 0)
+            for c in masks.Children().Items() {
+                const g = c.Askeyframe.PropGroup()
+                if g.IsNull() || g.Prop("path").IsNull() continue
+                const path = g.Prop("path").PathAt(lt)
+                var i = 0
+                while i < path.Count() {
+                    const w = m.TransformPoint(keyframe.NewVec3(path.V().At(i).X, path.V().At(i).Y, 0.0))
+                    const p = self.ToView(w.X, w.Y)
+                    if numeric.Hypot(p.X - x, p.Y - y) <= 6.0 {
+                        self.SetDragKind("mask-vertex")
+                        self.SetDragMask(g.Clone())
+                        self.SetDragIndex(i)
+                        self.Doc().BeginEdit(Tr("Edit Mask"))
+                        return true
+                    }
+                    i += 1
+                }
+            }
+        }
+        const pos = l.Transform().Prop("position")
+        if !pos.IsNull() && pos.Keys().Size() > 1 && self.ShowPaths() {
+            const pm = self.ParentMatrix(l, t)
+            var k = 0
+            while k < pos.Keys().Size() {
+                const kv = pos.Keys().At(k).Value().Copy()
+                var tin = samples.NoDoubles()
+                var tout = samples.NoDoubles()
+                pos.AutoTangents(k, &tin, &tout)
+                for side in range(0, 2, 1) {
+                    const tan = tin.Clone() if side == 0 else tout.Clone()
+                    if tan.At(0) == 0.0 && tan.At(1) == 0.0 continue
+                    const hw = pm.TransformPoint(keyframe.NewVec3(kv.At(0) + tan.At(0), kv.At(1) + tan.At(1), 0.0))
+                    const hp = self.ToView(hw.X, hw.Y)
+                    if numeric.Hypot(hp.X - x, hp.Y - y) <= 6.0 {
+                        self.SetDragKind("tangent-in" if side == 0 else "tangent-out")
+                        self.SetDragProp(pos.Clone())
+                        self.SetDragIndex(k)
+                        self.Doc().BeginEdit(Tr("Edit Motion Path"))
+                        return true
+                    }
+                }
+                const w = pm.TransformPoint(keyframe.NewVec3(kv.At(0), kv.At(1), 0.0))
+                const p = self.ToView(w.X, w.Y)
+                if numeric.Hypot(p.X - x, p.Y - y) <= 6.0 {
+                    self.SetDragKind("path-key")
+                    self.SetDragProp(pos.Clone())
+                    self.SetDragIndex(k)
+                    self.Doc().SelectKey(pos, pos.Keys().At(k), false)
+                    self.Doc().BeginEdit(Tr("Edit Motion Path"))
+                    return true
+                }
+                k += 1
+            }
+        }
+        if !l.IsThreeD() {
+            const a = l.Transform().Vec("anchor", lt)
+            const ap = l.WorldMatrix(t, 0).TransformPoint(keyframe.NewVec3(a.At(0), a.At(1), 0.0))
+            const av = self.ToView(ap.X, ap.Y)
+            if numeric.Hypot(av.X - x, av.Y - y) <= 7.0 {
+                self.SetDragKind("anchor")
+                self.Doc().BeginEdit(Tr("Move Anchor Point"))
+                self.DragStartValues().Clear()
+                self.DragStartValues().Add(NewVals(a))
+                self.DragStartValues().Add(NewVals(l.Transform().Vec("position", lt)))
+                return true
+            }
+            const c = Corners(self.Doc().Service().Renderer(), l, t)
+            for i in range(0, 4, 1) {
+                const v = self.ToView(c.At(i).X, c.At(i).Y)
+                const d = numeric.Hypot(v.X - x, v.Y - y)
+                if d <= 7.0 {
+                    self.SetDragKind("scale")
+                    self.DragStartValues().Clear()
+                    self.DragStartValues().Add(NewVals(l.Transform().Vec("scale", lt)))
+                    self.DragStartValues().Add(NewVals(samples.DoublesOf([ap.X, ap.Y, numeric.Hypot(c.At(i).X - ap.X, c.At(i).Y - ap.Y)])))
+                    self.Doc().BeginEdit(Tr("Scale"))
+                    return true
+                }
+                if d <= 22.0 {
+                    self.SetDragKind("rotate")
+                    self.DragStartValues().Clear()
+                    self.DragStartValues().Add(NewVals(samples.DoublesOf([l.Transform().Num("rotation", lt)])))
+                    const cp = self.ToComp(x, y)
+                    self.DragStartValues().Add(NewVals(samples.DoublesOf([ap.X, ap.Y, numeric.Atan2(cp.Y - ap.Y, cp.X - ap.X)])))
+                    self.Doc().BeginEdit(Tr("Rotate"))
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    fn SetProp(self, l keyframe.KeyframeLayer, key String, v samples.Doubles) void {
+        const p = l.Transform().Prop(key)
+        if p.IsNull() return
+        p.SetValueAt(l.LayerTime(self.Doc().Time()), v)
+    }
+
+    fn OnDrag(self, dx f64, dy f64) void {
+        if self.Doc().Comp().IsNull() return
+        const x = self.PressX() + dx
+        const y = self.PressY() + dy
+        const c = self.ToComp(x, y)
+        const cdx = dx / self.Zoom()
+        const cdy = dy / self.Zoom()
+        const subject = self.DragKind()
+        if subject == "pan" {
+            self.SetOffsetX(self.DragX() + dx)
+            self.SetOffsetY(self.DragY() + dy)
+            self.SetFitMode(false)
+            self.base().QueueDraw()
+            return
+        }
+        if subject == "rubber" || subject == "roi" || subject == "shape" {
+            self.SetRubberX1(x)
+            self.SetRubberY1(y)
+            self.base().QueueDraw()
+            return
+        }
+        if subject == "move" {
+            var i = 0
+            while i < self.Doc().Selection().Size() && i < self.DragStartValues().Size() {
+                const l = self.Doc().Selection().At(i)
+                const s = self.DragStartValues().At(i).V().Copy()
+                const parent = l.ParentLayer()
+                var ddx = cdx
+                var ddy = cdy
+                if !parent.IsNull() {
+                    const inv = parent.WorldMatrix(self.Doc().Time(), 0).Inverted()
+                    if !inv.IsNull() {
+                        const d = inv.TransformVector(keyframe.NewVec3(cdx, cdy, 0.0))
+                        ddx = d.X
+                        ddy = d.Y
+                    }
+                }
+                const nv = samples.DoublesOf([s.At(0) + ddx, s.At(1) + ddy, s.At(2)]) if s.Size() > 2 else samples.DoublesOf([s.At(0) + ddx, s.At(1) + ddy])
+                self.SetProp(l, "position", nv)
+                i += 1
+            }
+        }
+        if subject == "anchor" {
+            const l = self.Doc().Primary()
+            const inv = l.WorldMatrix(self.Doc().Time(), 0).Inverted()
+            const a0 = self.DragStartValues().At(0).V().Copy()
+            const p0 = self.DragStartValues().At(1).V().Copy()
+            if !inv.IsNull() {
+                const d = inv.TransformVector(keyframe.NewVec3(cdx, cdy, 0.0))
+                self.SetProp(l, "anchor", samples.DoublesOf([a0.At(0) + d.X, a0.At(1) + d.Y, a0.At(2) if a0.Size() > 2 else 0.0]))
+                self.SetProp(l, "position", samples.DoublesOf([p0.At(0) + cdx, p0.At(1) + cdy, p0.At(2) if p0.Size() > 2 else 0.0]))
+            }
+        }
+        if subject == "scale" {
+            const l = self.Doc().Primary()
+            const s0 = self.DragStartValues().At(0).V().Copy()
+            const info = self.DragStartValues().At(1).V().Copy()
+            const nd = numeric.Hypot(c.X - info.At(0), c.Y - info.At(1))
+            const f = nd / info.At(2) if info.At(2) > 1e-6 else 1.0
+            self.SetProp(l, "scale", samples.DoublesOf([s0.At(0) * f, s0.At(1) * f, s0.At(2) if s0.Size() > 2 else 100.0]))
+        }
+        if subject == "rotate" {
+            const l = self.Doc().Primary()
+            const r0 = self.DragStartValues().At(0).V().At(0)
+            const info = self.DragStartValues().At(1).V().Copy()
+            const ang = numeric.Atan2(c.Y - info.At(1), c.X - info.At(0))
+            self.SetProp(l, "rotation", samples.DoublesOf([r0 + (ang - info.At(2)) * 180.0 / numeric.Pi()]))
+        }
+        if subject == "path-key" || subject == "tangent-in" || subject == "tangent-out" {
+            const l = self.Doc().Primary()
+            const k = self.DragProp().Keys().At(self.DragIndex())
+            const found = self.ParentMatrix(l, self.Doc().Time()).Inverted()
+            const pinv = found.Clone() if !found.IsNull() else keyframe.NewMat4()
+            const lc = pinv.TransformPoint(keyframe.NewVec3(c.X, c.Y, 0.0))
+            if self.DragKind() == "path-key" {
+                const nv = k.Value().Copy()
+                nv.Set(0, lc.X)
+                nv.Set(1, lc.Y)
+                k.SetValue(nv.Copy())
+            } else {
+                var tin = samples.NoDoubles()
+                var tout = samples.NoDoubles()
+                self.DragProp().AutoTangents(self.DragIndex(), &tin, &tout)
+                k.SetSpatialAuto(false)
+                const hx = lc.X - k.Value().At(0)
+                const hy = lc.Y - k.Value().At(1)
+                if self.DragKind() == "tangent-in" {
+                    tin = samples.DoublesOf([hx, hy, 0.0])
+                    tout = samples.DoublesOf([-hx * (numeric.Hypot(tout.At(0), tout.At(1)) / numeric.Max(1e-6, numeric.Hypot(hx, hy))), -hy * (numeric.Hypot(tout.At(0), tout.At(1)) / numeric.Max(1e-6, numeric.Hypot(hx, hy))), 0.0])
+                } else {
+                    tout = samples.DoublesOf([hx, hy, 0.0])
+                    tin = samples.DoublesOf([-hx * (numeric.Hypot(tin.At(0), tin.At(1)) / numeric.Max(1e-6, numeric.Hypot(hx, hy))), -hy * (numeric.Hypot(tin.At(0), tin.At(1)) / numeric.Max(1e-6, numeric.Hypot(hx, hy))), 0.0])
+                }
+                k.SetTangentIn(tin.Copy())
+                k.SetTangentOut(tout.Copy())
+            }
+            self.DragProp().base.Touch()
+        }
+        if subject == "mask-vertex" {
+            while true {
+                const l = self.Doc().Primary()
+                const inv = l.WorldMatrix(self.Doc().Time(), 0).Inverted()
+                if inv.IsNull() break
+                const lp = inv.TransformPoint(keyframe.NewVec3(c.X, c.Y, 0.0))
+                const mp = self.DragMask().Prop("path")
+                const lt = l.LayerTime(self.Doc().Time())
+                const path = mp.PathAt(lt).Copy()
+                var changed = path.V().At(self.DragIndex())
+                changed.X = lp.X
+                path.V().Set(self.DragIndex(), changed)
+                var changed2 = path.V().At(self.DragIndex())
+                changed2.Y = lp.Y
+                path.V().Set(self.DragIndex(), changed2)
+                if mp.Keys().Size() > 0 {
+                    discard mp.SetPathKey(lt, path)
+                } else {
+                    mp.SetPath(path.Clone())
+                    mp.base.Touch()
+                }
+                break
+            }
+        }
+        self.Refresh()
+    }
+
+    fn OnRelease(self, g sit.Gesture, n i32, x f64, y f64) void {
+
+    }
+
+    fn EndDrag(self) void {
+        const subject = self.DragKind()
+        if subject == "rubber" {
+            self.SelectInRect()
+        }
+        if subject == "roi" {
+            const a = self.ToComp(numeric.Min(self.RubberX0(), self.RubberX1()), numeric.Min(self.RubberY0(), self.RubberY1()))
+            const b = self.ToComp(numeric.Max(self.RubberX0(), self.RubberX1()), numeric.Max(self.RubberY0(), self.RubberY1()))
+            if !self.Doc().Comp().IsNull() && b.X - a.X > 4.0 && b.Y - a.Y > 4.0 {
+                self.Doc().SetRoiX(numeric.Clamp(a.X, 0.0, f64.From(self.Doc().Comp().Width())))
+                self.Doc().SetRoiY(numeric.Clamp(a.Y, 0.0, f64.From(self.Doc().Comp().Height())))
+                self.Doc().SetRoiW(numeric.Clamp(b.X - a.X, 1.0, f64.From(self.Doc().Comp().Width()) - self.Doc().RoiX()))
+                self.Doc().SetRoiH(numeric.Clamp(b.Y - a.Y, 1.0, f64.From(self.Doc().Comp().Height()) - self.Doc().RoiY()))
+                self.Doc().SetRoiEnabled(true)
+                self.Refresh()
+            }
+            self.EmitToolFinished()
+        }
+        if subject == "shape" {
+            self.FinishShape()
+        }
+        if subject == "move" || subject == "anchor" || subject == "scale" || subject == "rotate" || subject == "path-key" || subject == "tangent-in" || subject == "tangent-out" || subject == "mask-vertex" {
+            self.Doc().EndEdit()
+            self.Doc().EmitContentChanged()
+        }
+        self.SetDragKind("")
+        self.SetDragMask(keyframe.NoPropGroup())
+        self.SetDragProp(keyframe.NoProperty())
+        self.base().QueueDraw()
+    }
+
+    fn SelectInRect(self) void {
+        if self.Doc().Comp().IsNull() return
+        const a = self.ToComp(numeric.Min(self.RubberX0(), self.RubberX1()), numeric.Min(self.RubberY0(), self.RubberY1()))
+        const b = self.ToComp(numeric.Max(self.RubberX0(), self.RubberX1()), numeric.Max(self.RubberY0(), self.RubberY1()))
+        if b.X - a.X < 3.0 && b.Y - a.Y < 3.0 return
+        for l in self.Doc().Comp().Layers().Items() {
+            if !l.ActiveAt(self.Doc().Time()) || l.Locked() continue
+            const c = Corners(self.Doc().Service().Renderer(), l, self.Doc().Time())
+            var any = false
+            for p in c.Items() {
+                if p.X >= a.X && p.X <= b.X && p.Y >= a.Y && p.Y <= b.Y {
+                    any = true
+                }
+            }
+            if any && !self.Doc().Selection().Contains(l) {
+                self.Doc().Selection().Add(l.Clone())
+            }
+        }
+        self.Doc().EmitSelectionChanged()
+    }
+
+    fn FinishShape(self) void {
+        if self.Doc().Comp().IsNull() return
+        const a = self.ToComp(numeric.Min(self.RubberX0(), self.RubberX1()), numeric.Min(self.RubberY0(), self.RubberY1()))
+        const b = self.ToComp(numeric.Max(self.RubberX0(), self.RubberX1()), numeric.Max(self.RubberY0(), self.RubberY1()))
+        const w = b.X - a.X
+        const h = b.Y - a.Y
+        if w < 2.0 || h < 2.0 return
+        const target = self.Doc().Primary()
+        self.Doc().BeginEdit(Tr("New Shape"))
+        if !target.IsNull() && target.Kind() != keyframe.LayerKind.Shape && !target.Masks().IsNull() {
+            const found = target.WorldMatrix(self.Doc().Time(), 0).Inverted()
+            const inv = found.Clone() if !found.IsNull() else keyframe.NewMat4()
+            const p0 = inv.TransformPoint(keyframe.NewVec3(a.X, a.Y, 0.0))
+            const p1 = inv.TransformPoint(keyframe.NewVec3(b.X, b.Y, 0.0))
+            const mx = numeric.Min(p0.X, p1.X)
+            const my = numeric.Min(p0.Y, p1.Y)
+            const mw = numeric.Abs(p1.X - p0.X)
+            const mh = numeric.Abs(p1.Y - p0.Y)
+            const mp = keyframe.BezPathEllipse(mx + mw / 2.0, my + mh / 2.0, mw / 2.0, mh / 2.0) if self.Tool() == ViewerTool.Ellipse else keyframe.BezPathRect(mx, my, mw, mh)
+            const mg = keyframe.Mask(mp, "add")
+            mg.base.SetKey(target.Masks().UniqueKey("mask"))
+            mg.base.SetName(i18n.Fill1(Tr("Mask %d"), format.I32(target.Masks().Children().Size() + 1)))
+            discard target.Masks().AddGroup(mg)
+            target.MarkChanged()
+        } else {
+            var layer = keyframe.NoKeyframeLayer()
+            if !target.IsNull() && target.Kind() == keyframe.LayerKind.Shape {
+                layer = target.Clone()
+            } else {
+                layer = keyframe.ShapeLayer(self.Doc().Comp(), "")
+                layer.Transform().Prop("position").SetValue(samples.DoublesOf([a.X + w / 2.0, a.Y + h / 2.0, 0.0]))
+                self.Doc().Comp().AddLayer(layer, 0)
+            }
+            const found = layer.WorldMatrix(self.Doc().Time(), 0).Inverted()
+            const inv = found.Clone() if !found.IsNull() else keyframe.NewMat4()
+            const center = inv.TransformPoint(keyframe.NewVec3(a.X + w / 2.0, a.Y + h / 2.0, 0.0))
+            const name = Tr("Rectangle") if self.Tool() == ViewerTool.Rect else (Tr("Ellipse") if self.Tool() == ViewerTool.Ellipse else Tr("Polystar"))
+            const grp = keyframe.ShapeGroup(name)
+            grp.base.SetKey(layer.Contents().UniqueKey("group"))
+            var gen = keyframe.NoPropGroup()
+            if self.Tool() == ViewerTool.Rect {
+                gen = keyframe.Rect(w, h, 0.0)
+            } else {
+                if self.Tool() == ViewerTool.Ellipse {
+                    gen = keyframe.Ellipse(w, h)
+                } else {
+                    gen = keyframe.Star(false, 5, numeric.Min(w, h) / 2.0, numeric.Min(w, h) / 4.0)
+                }
+            }
+            gen.Prop("position").SetValue(samples.DoublesOf([center.X, center.Y]))
+            discard grp.Group("contents").AddGroup(gen)
+            discard grp.Group("contents").AddGroup(keyframe.Stroke(samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 2.0))
+            discard grp.Group("contents").AddGroup(keyframe.Fill(samples.DoublesOf([0.95, 0.45, 0.15, 1.0])))
+            layer.Contents().Insert(0, grp.base)
+            layer.MarkChanged()
+            self.Doc().SelectLayer(layer, false)
+        }
+        self.Doc().EndEdit()
+        self.Doc().EmitContentChanged()
+        self.EmitToolFinished()
+    }
+
+    fn PenClick(self, c shapes.Point, n i32) void {
+        const target = self.Doc().Primary()
+        if self.PenPath().IsNull() {
+            self.SetPenPath(keyframe.NewBezPath())
+            self.PenPath().SetClosed(false)
+            self.SetPenLayer(target.Clone())
+        }
+        var chosen keyframe.Mat4 = keyframe.NoMat4()
+        if !self.PenLayer().IsNull() {
+            const found = self.PenLayer().WorldMatrix(self.Doc().Time(), 0).Inverted()
+            chosen = found.Clone() if !found.IsNull() else keyframe.NewMat4()
+        } else {
+            chosen = keyframe.NewMat4()
+        }
+        const m = chosen.Clone()
+        const lp = m.TransformPoint(keyframe.NewVec3(c.X, c.Y, 0.0))
+        if self.PenPath().Count() > 2 {
+            const first = self.PenPath().V().At(0)
+            const fw = (self.PenLayer().WorldMatrix(self.Doc().Time(), 0) if !self.PenLayer().IsNull() else keyframe.NewMat4()).TransformPoint(keyframe.NewVec3(first.X, first.Y, 0.0))
+            const fv = self.ToView(fw.X, fw.Y)
+            const cv = self.ToView(c.X, c.Y)
+            if numeric.Hypot(fv.X - cv.X, fv.Y - cv.Y) < 8.0 || n >= 2 {
+                self.FinishPen(true)
+                return
+            }
+        }
+        self.PenPath().Add(lp.X, lp.Y, 0.0, 0.0, 0.0, 0.0)
+        self.base().QueueDraw()
+    }
+
+    fn FinishPen(self, closed bool) void {
+        if self.PenPath().IsNull() || self.Doc().Comp().IsNull() return
+        const path = self.PenPath()
+        path.SetClosed(closed)
+        const target = self.PenLayer()
+        self.SetPenPath(keyframe.NoBezPath())
+        self.SetPenLayer(keyframe.NoKeyframeLayer())
+        if path.Count() < 2 {
+            self.base().QueueDraw()
+            return
+        }
+        self.Doc().BeginEdit(Tr("Pen"))
+        if !target.IsNull() && target.Kind() != keyframe.LayerKind.Shape && !target.Masks().IsNull() {
+            const mg = keyframe.Mask(path, "add")
+            mg.base.SetKey(target.Masks().UniqueKey("mask"))
+            mg.base.SetName(i18n.Fill1(Tr("Mask %d"), format.I32(target.Masks().Children().Size() + 1)))
+            discard target.Masks().AddGroup(mg)
+            target.MarkChanged()
+        } else {
+            var layer = target.Clone()
+            if layer.IsNull() || layer.Kind() != keyframe.LayerKind.Shape {
+                layer = keyframe.ShapeLayer(self.Doc().Comp(), "")
+                layer.Transform().Prop("position").SetValue(samples.DoublesOf([0.0, 0.0, 0.0]))
+                self.Doc().Comp().AddLayer(layer, 0)
+            }
+            const grp = keyframe.ShapeGroup(Tr("Path"))
+            grp.base.SetKey(layer.Contents().UniqueKey("group"))
+            discard grp.Group("contents").AddGroup(keyframe.PathShape(path))
+            discard grp.Group("contents").AddGroup(keyframe.Stroke(samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 3.0))
+            if closed {
+                discard grp.Group("contents").AddGroup(keyframe.Fill(samples.DoublesOf([0.2, 0.6, 1.0, 1.0])))
+            }
+            layer.Contents().Insert(0, grp.base)
+            layer.MarkChanged()
+            self.Doc().SelectLayer(layer, false)
+        }
+        self.Doc().EndEdit()
+        self.Doc().EmitContentChanged()
+        self.base().QueueDraw()
+    }
+
+    fn CancelPen(self) void {
+        self.SetPenPath(keyframe.NoBezPath())
+        self.SetPenLayer(keyframe.NoKeyframeLayer())
+        self.base().QueueDraw()
+    }
+}
+
+fn NoViewer() Viewer { Viewer { native = .None cell = cells.NullCell<viewerData>() } }
+
+fn viewerFields() viewerData {
+
+    viewerData {
+        doc = NoKeyframeDocument()
+        zoom = 0.5
+        offsetX = 20.0
+        offsetY = 20.0
+        fitMode = true
+        tool = ViewerTool.Select
+        checker = true
+        showPaths = true
+        showSafe = false
+        showGrid = false
+        texture = .None
+        shown = NoRenderRequest()
+        lastSerial = 0
+        dragX = 0.0
+        dragY = 0.0
+        pressX = 0.0
+        pressY = 0.0
+        dragKind = ""
+        dragStartValues = cells.Handles<Vals>()
+        scrollCtl = .None
+        dragProp = keyframe.NoProperty()
+        dragIndex = -1
+        dragMask = keyframe.NoPropGroup()
+        penPath = keyframe.NoBezPath()
+        penLayer = keyframe.NoKeyframeLayer()
+        rubberX0 = 0.0
+        rubberY0 = 0.0
+        rubberX1 = 0.0
+        rubberY1 = 0.0
+        status = ""
+        toolFinishedEvent = cells.NewSignal<bool>()
+        requestTextEvent = cells.NewSignal<viewerRequestText>()
+        requestTrackPointEvent = cells.NewSignal<viewerRequestTrackPoint>()
+        requestPuppetPinEvent = cells.NewSignal<viewerRequestPuppetPin>()
+    }
+}
+
+fn freshViewer() Viewer {
+    const base = sit.NewDrawingArea()
+    Viewer { native = .Some(base) cell = cells.NewCell(viewerFields()) }
+}
+
+fn NewViewer(doc KeyframeDocument) Viewer {
+    const made = freshViewer()
+    made.SetDoc(doc.Clone())
+    made.base().SetHexpand(true)
+    made.base().SetVexpand(true)
+    made.base().SetFocusable(true)
+    const owner = made.Clone()
+    made.base().SetDrawFunc(fn(value1 sit.DrawingArea, value2 sit.Canvas, value3 i32, value4 i32) void capture($owner) { discard owner.Draw(value1, value2, value3, value4) })
+    made.base().AddCssClass("keyframe-viewer")
+    const click = sit.NewGestureClick()
+    click.SetButton(0)
+    const sender = click
+    const owner2 = made.Clone()
+    discard click.OnPressed(fn(part0 i32, part1 f64, part2 f64) void capture($owner2, sender) {
+        owner2.OnPress(sender, part0, part1, part2)
+    })
+    const sender2 = click
+    const owner3 = made.Clone()
+    discard click.OnReleased(fn(part0 i32, part1 f64, part2 f64) void capture($owner3, sender2) {
+        owner3.OnRelease(sender2, part0, part1, part2)
+    })
+    made.base().AddController(click)
+    const drag = sit.NewGestureDrag()
+    const owner4 = made.Clone()
+    discard drag.OnDragUpdate(fn(value1 f64, value2 f64) void capture($owner4) { discard owner4.OnDrag(value1, value2) })
+    const owner5 = made.Clone()
+    discard drag.OnDragEnd(fn(x f64, y f64) void capture($owner5) {
+        owner5.EndDrag()
+    })
+    made.base().AddController(drag)
+    made.SetScrollCtl(sit.NewEventControllerScroll(sit.EventControllerScrollFlagsBothAxes()))
+    const owner6 = made.Clone()
+    discard made.ScrollCtl().OnScroll(fn(value1 f64, value2 f64) bool capture($owner6) { owner6.OnScroll(value1, value2) })
+    made.base().AddController(made.ScrollCtl())
+    const motion = sit.NewEventControllerMotion()
+    const owner7 = made.Clone()
+    discard motion.OnMotion(fn(x f64, y f64) void capture($owner7) {
+        const c = owner7.ToComp(x, y)
+        owner7.SetStatus(values.Fixed(c.X, 0) + ", " + values.Fixed(c.Y, 0))
+    })
+    made.base().AddController(motion)
+    const owner8 = made.Clone()
+    discard doc.Service().OnFrameReady(fn(value1 RenderRequest, value2 rasters.FloatImage) void capture($owner8) { discard owner8.OnFrame(value1, value2) })
+    const owner9 = made.Clone()
+    discard doc.OnServiceChanged(fn() void capture($owner9) { discard owner9.Rebind() })
+    const owner10 = made.Clone()
+    discard doc.OnTimeChanged(fn() void capture($owner10) { discard owner10.Refresh() })
+    const owner11 = made.Clone()
+    discard doc.OnContentChanged(fn() void capture($owner11) { discard owner11.Refresh() })
+    const owner12 = made.Clone()
+    discard doc.OnCompSwitched(fn() void capture($owner12) {
+        owner12.SetFitMode(true)
+        owner12.SetTexture(.None)
+        owner12.Refresh()
+    })
+    const owner13 = made.Clone()
+    discard doc.OnSelectionChanged(fn() void capture($owner13) {
+        owner13.base().QueueDraw()
+    })
+    const owner14 = made.Clone()
+    discard made.base().OnNotify("width", fn() void capture($owner14) { discard owner14.Refresh() })
+    made
+}
+
+fn ViewerPaletteInset() f64 { 56.0 }
+
+fn Bounds(l keyframe.KeyframeLayer, t f64) shapes.Rect {
+    const lt = l.LayerTime(t)
+    const subject = l.Kind()
+    if subject == keyframe.LayerKind.Shape {
+        if l.Contents().IsNull() return shapes.NewRect(0.0, 0.0, 0.0, 0.0)
+        const scene = keyframe.NewShapeRenderer(lt).Build(l.Contents(), keyframe.NewMat4())
+        const b = scene.Bounds()
+        return shapes.NewRect(-10.0, -10.0, 20.0, 20.0) if b.IsEmpty() else b
+    }
+    if subject == keyframe.LayerKind.Text {
+        const tg = l.TextGroup()
+        if tg.IsNull() return shapes.NewRect(0.0, 0.0, 0.0, 0.0)
+        const doc = tg.Prop("source-text").TextAt(lt)
+        const tl = keyframe.TextRendererLayoutGlyphs(doc)
+        keyframe.TextRendererApplyAnimators(tg, tl, lt, l, doc)
+        const b = keyframe.TextRendererBounds(tl, tg, keyframe.NoBezPath(), lt, doc)
+        return shapes.NewRect(-10.0, -10.0, 20.0, 20.0) if b.IsEmpty() else b
+    }
+    if subject == keyframe.LayerKind.Camera || subject == keyframe.LayerKind.Light || subject == keyframe.LayerKind.Audio {
+        return shapes.NewRect(-20.0, -20.0, 40.0, 40.0)
+    }
+    return shapes.NewRect(0.0, 0.0, f64.From(l.SolidWidth()), f64.From(l.SolidHeight()))
+}
+
+fn Corners(r keyframe.KeyframeRenderer, l keyframe.KeyframeLayer, t f64) cells.List<shapes.Point> {
+    const b = Bounds(l, t)
+    const xs = samples.DoublesOf([b.X, b.X2(), b.X2(), b.X])
+    const ys = samples.DoublesOf([b.Y, b.Y, b.Y2(), b.Y2()])
+    const items = cells.NewList<shapes.Point>(fn(value shapes.Point) shapes.Point { value }, fn(left shapes.Point, right shapes.Point) bool { false })
+    items.Resize(4, shapes.ZeroPoint())
+    const pts = items.Clone()
+    if l.IsThreeD() && l.Kind() != keyframe.LayerKind.Camera && l.Kind() != keyframe.LayerKind.Light && !l.Comp().IsNull() {
+        const s = keyframe.NewRenderSettings()
+        const cam = r.CameraInfo(l.Comp(), t, s)
+        const hm = keyframe.HomographyFromMat4Plane(r.ModelViewProjection(l, t, s, cam))
+        for i in range(0, 4, 1) {
+            var x = 0.0
+            var y = 0.0
+            hm.Apply(xs.At(i), ys.At(i), &x, &y)
+            pts.Set(i, shapes.NewPoint(x, y))
+        }
+        return pts.Copy()
+    }
+    const m = l.WorldMatrix(t, 0)
+    for i in range(0, 4, 1) {
+        const p = m.TransformPoint(keyframe.NewVec3(xs.At(i), ys.At(i), 0.0))
+        pts.Set(i, shapes.NewPoint(p.X, p.Y))
+    }
+    return pts.Copy()
+}
+
+fn Contains(q cells.List<shapes.Point>, x f64, y f64) bool {
+    var inside = false
+    var i = 0
+    var j = q.Size() - 1
+    while i < q.Size() {
+        if q.At(i).Y > y != q.At(j).Y > y && x < (q.At(j).X - q.At(i).X) * (y - q.At(i).Y) / (q.At(j).Y - q.At(i).Y + 1e-12) + q.At(i).X {
+            inside = !inside
+        }
+        const before = i
+        i += 1
+        j = before
+    }
+    return inside
+}

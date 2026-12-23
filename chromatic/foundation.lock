@@ -1,0 +1,23 @@
+format foundation.lock/v1
+root chromatic 0.1.0
+target linux
+native c keyframe_chromatic_aberration - sha256:4631cea63dfe7ff8b0f9282aea3df30079c9668a97d259846e0075588d797c2f
+package reals 0.1.5 sha256:d3367b4b3f477dd2f021b2acf5dca46ae6a6b8dfa79ae07d300cbed926de5551 registry foundation
+package sinty.cells 0.1.0 sha256:ec3ba322c23bacaa76c73cd84b7b4bf0b17507ff2def57ade5ee69522e99bbd2 path ../../libsinty-own/repo/cells
+package sinty.collections 0.1.2 sha256:88bdbf198127a2d81d8f094c2f9847a64dd219dced83d58aefc0b7ada103f95e registry foundation
+package sinty.i18n 0.1.6 sha256:cd6e3844209dcfeaba6bf28a55784959575fb885d955b1084669dc585afbebbe path ../../libsinty-own/repo/i18n
+package sinty.numeric 0.1.4 sha256:ac7feef688e4b7093c17890d91c6a8f033eda5d1be50333d9eecdc0409818d9e path ../../libsinty-own/repo/numeric
+package sinty.samples 0.1.0 sha256:c865eedd768538c678bdfeff5fbb286684c3b0321c78d02a02c595b8242c71e4 path ../../libsinty-own/repo/samples
+package sinty.values 0.1.0 sha256:ed0a37cbf3c6434084015b3306faa8db66d1ad8c0464238c0282e9b4acb371dc path ../../libsinty-own/repo/values
+package texts 0.1.15 sha256:961d67d441c18041d282dbe616d643eba360eaa2ec1671c8c41671858d9e9abe registry foundation
+edge chromatic sinty.i18n
+edge chromatic sinty.numeric
+edge chromatic sinty.samples
+edge chromatic sinty.values
+edge chromatic texts
+edge sinty.cells sinty.collections
+edge sinty.cells texts
+edge sinty.i18n texts
+edge sinty.numeric reals
+edge sinty.samples sinty.cells
+edge sinty.values sinty.cells

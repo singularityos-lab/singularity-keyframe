@@ -1,7 +1,6 @@
 package keyframe
 
 import sinty.cells
-import sinty.i18n
 import sinty.numeric
 import sinty.rasters
 import sinty.samples
@@ -611,34 +610,34 @@ fn ClearCache() void {
 }
 
 fn ParticlesRegister() void {
-    EffectRegistryAdd(NewEffectDef("particle-world", i18n.Tr("Particle World"), i18n.Tr("Simulation"), NewEffectBuild(fn(g PropGroup) void {
-        discard g.AddProp(Scalar("birth-rate", i18n.Tr("Birth Rate"), 2.0).Range(0.0, 1000.0).UiRange(0.0, 20.0))
-        discard g.AddProp(Scalar("longevity", i18n.Tr("Longevity (sec)"), 1.5).Range(0.01, 100.0).UiRange(0.1, 10.0))
-        discard g.AddProp(Point("position", i18n.Tr("Producer Position"), samples.DoublesOf([0.0, 0.0])))
-        discard g.AddProp(Scalar("radius", i18n.Tr("Producer Radius"), 10.0).Range(0.0, 10000.0).UiRange(0.0, 200.0))
-        discard g.AddProp(Scalar("velocity", i18n.Tr("Velocity"), 200.0).Range(0.0, 100000.0).UiRange(0.0, 1000.0))
-        discard g.AddProp(Angle("direction", i18n.Tr("Direction"), 0.0))
-        discard g.AddProp(Angle("spread", i18n.Tr("Spread"), 360.0).Range(0.0, 360.0))
-        discard g.AddProp(Percent("inherit-velocity", i18n.Tr("Inherit Velocity %"), 0.0).Range(-1000.0, 1000.0))
-        discard g.AddProp(Scalar("gravity", i18n.Tr("Gravity"), 300.0).Range(-100000.0, 100000.0).UiRange(-2000.0, 2000.0))
-        discard g.AddProp(Scalar("resistance", i18n.Tr("Resistance"), 0.0).Range(0.0, 100.0).UiRange(0.0, 10.0))
-        discard g.AddProp(Vec("wind", i18n.Tr("Wind"), samples.DoublesOf([0.0, 0.0])))
-        discard g.AddProp(Scalar("turbulence", i18n.Tr("Turbulence"), 0.0).Range(0.0, 100000.0).UiRange(0.0, 2000.0))
-        discard g.AddProp(Scalar("turbulence-scale", i18n.Tr("Turbulence Scale"), 100.0).Range(1.0, 10000.0).UiRange(10.0, 1000.0))
-        discard g.AddProp(Toggle("floor", i18n.Tr("Floor Collision"), false))
-        discard g.AddProp(Scalar("floor-y", i18n.Tr("Floor Position"), 1000.0).UiRange(0.0, 4000.0))
-        discard g.AddProp(Percent("bounce", i18n.Tr("Bounciness"), 50.0).Range(0.0, 100.0))
-        discard g.AddProp(Percent("friction", i18n.Tr("Friction"), 10.0).Range(0.0, 100.0))
-        discard g.AddProp(Choice("type", i18n.Tr("Particle Type"), cells.TextsOf([i18n.Tr("Dot"), i18n.Tr("Faded Sphere"), i18n.Tr("Square"), i18n.Tr("Star"), i18n.Tr("Textured Layer")]), 1))
-        discard g.AddProp(LayerRef("texture", i18n.Tr("Texture Layer")))
-        discard g.AddProp(Scalar("birth-size", i18n.Tr("Birth Size"), 8.0).Range(0.0, 10000.0).UiRange(0.0, 100.0))
-        discard g.AddProp(Scalar("death-size", i18n.Tr("Death Size"), 2.0).Range(0.0, 10000.0).UiRange(0.0, 100.0))
-        discard g.AddProp(Color("birth-color", i18n.Tr("Birth Color"), samples.DoublesOf([1.0, 0.85, 0.3, 1.0])))
-        discard g.AddProp(Color("death-color", i18n.Tr("Death Color"), samples.DoublesOf([0.8, 0.1, 0.05, 1.0])))
-        discard g.AddProp(Percent("opacity", i18n.Tr("Max Opacity"), 100.0).Range(0.0, 100.0))
-        discard g.AddProp(Choice("transfer", i18n.Tr("Transfer Mode"), cells.TextsOf([i18n.Tr("Composite"), i18n.Tr("Add"), i18n.Tr("Screen")]), 0))
-        discard g.AddProp(Scalar("seed", i18n.Tr("Random Seed"), 1.0).Range(0.0, 100000.0))
-        discard g.AddProp(Scalar("max-particles", i18n.Tr("Max Particles"), 20000.0).Range(1.0, 200000.0))
+    EffectRegistryAdd(NewEffectDef("particle-world", Tr("Particle World"), Tr("Simulation"), NewEffectBuild(fn(g PropGroup) void {
+        discard g.AddProp(Scalar("birth-rate", Tr("Birth Rate"), 2.0).Range(0.0, 1000.0).UiRange(0.0, 20.0))
+        discard g.AddProp(Scalar("longevity", Tr("Longevity (sec)"), 1.5).Range(0.01, 100.0).UiRange(0.1, 10.0))
+        discard g.AddProp(Point("position", Tr("Producer Position"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("radius", Tr("Producer Radius"), 10.0).Range(0.0, 10000.0).UiRange(0.0, 200.0))
+        discard g.AddProp(Scalar("velocity", Tr("Velocity"), 200.0).Range(0.0, 100000.0).UiRange(0.0, 1000.0))
+        discard g.AddProp(Angle("direction", Tr("Direction"), 0.0))
+        discard g.AddProp(Angle("spread", Tr("Spread"), 360.0).Range(0.0, 360.0))
+        discard g.AddProp(Percent("inherit-velocity", Tr("Inherit Velocity %"), 0.0).Range(-1000.0, 1000.0))
+        discard g.AddProp(Scalar("gravity", Tr("Gravity"), 300.0).Range(-100000.0, 100000.0).UiRange(-2000.0, 2000.0))
+        discard g.AddProp(Scalar("resistance", Tr("Resistance"), 0.0).Range(0.0, 100.0).UiRange(0.0, 10.0))
+        discard g.AddProp(Vec("wind", Tr("Wind"), samples.DoublesOf([0.0, 0.0])))
+        discard g.AddProp(Scalar("turbulence", Tr("Turbulence"), 0.0).Range(0.0, 100000.0).UiRange(0.0, 2000.0))
+        discard g.AddProp(Scalar("turbulence-scale", Tr("Turbulence Scale"), 100.0).Range(1.0, 10000.0).UiRange(10.0, 1000.0))
+        discard g.AddProp(Toggle("floor", Tr("Floor Collision"), false))
+        discard g.AddProp(Scalar("floor-y", Tr("Floor Position"), 1000.0).UiRange(0.0, 4000.0))
+        discard g.AddProp(Percent("bounce", Tr("Bounciness"), 50.0).Range(0.0, 100.0))
+        discard g.AddProp(Percent("friction", Tr("Friction"), 10.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("type", Tr("Particle Type"), cells.TextsOf([Tr("Dot"), Tr("Faded Sphere"), Tr("Square"), Tr("Star"), Tr("Textured Layer")]), 1))
+        discard g.AddProp(LayerRef("texture", Tr("Texture Layer")))
+        discard g.AddProp(Scalar("birth-size", Tr("Birth Size"), 8.0).Range(0.0, 10000.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Scalar("death-size", Tr("Death Size"), 2.0).Range(0.0, 10000.0).UiRange(0.0, 100.0))
+        discard g.AddProp(Color("birth-color", Tr("Birth Color"), samples.DoublesOf([1.0, 0.85, 0.3, 1.0])))
+        discard g.AddProp(Color("death-color", Tr("Death Color"), samples.DoublesOf([0.8, 0.1, 0.05, 1.0])))
+        discard g.AddProp(Percent("opacity", Tr("Max Opacity"), 100.0).Range(0.0, 100.0))
+        discard g.AddProp(Choice("transfer", Tr("Transfer Mode"), cells.TextsOf([Tr("Composite"), Tr("Add"), Tr("Screen")]), 0))
+        discard g.AddProp(Scalar("seed", Tr("Random Seed"), 1.0).Range(0.0, 100000.0))
+        discard g.AddProp(Scalar("max-particles", Tr("Max Particles"), 20000.0).Range(1.0, 200000.0))
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const s = Simulate(ctx.Layer(), fx, t, ctx.Comp().Fps())
         RenderParticles(ctx, fx, t, s)

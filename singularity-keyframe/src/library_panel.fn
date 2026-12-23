@@ -1,0 +1,319 @@
+package main
+
+import sinty
+import sinty.assets
+import sinty.cells
+import keyframe
+import sinty.numeric
+import sinty.samples
+import sinty.values
+import sit
+import std.text as strings
+
+struct libraryPanelData {
+    win KeyframeWindow
+    kind String
+}
+
+struct LibraryPanel implements cells.Handle<LibraryPanel> {
+    native Option<sit.Box>
+    cell cells.Cell<libraryPanelData>
+
+    fn Clone(self) LibraryPanel { LibraryPanel { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other LibraryPanel) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn Win(self) KeyframeWindow { cells.Read(self.cell, fn(data libraryPanelData) KeyframeWindow { data.win.Clone() }) }
+
+    fn SetWin(self, value KeyframeWindow) void { self.cell.Edit(fn(&data libraryPanelData) void capture(value) { data.win = value.Clone() }) }
+
+    fn Kind(self) String { cells.Read(self.cell, fn(data libraryPanelData) String { strings.Copy(data.kind) }) }
+
+    fn SetKind(self, value String) void { self.cell.Edit(fn(&data libraryPanelData) void capture(value) { data.kind = strings.Copy(value) }) }
+
+    fn Fill(self) void {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.base().GetFirstChild()
+            if !(!c.IsNone()) break
+            keyframe.Remove(c)
+        }
+        const kinds = values.GridOf<String>(cells.TextsOf(["color", Tr("Colors"), Tr("No Saved Colors"), Tr("Select a color property or a solid, then press Add."), "shape", Tr("Shapes"), Tr("No Saved Shapes"), Tr("Select a shape layer, then press Add."), "text", Tr("Texts"), Tr("No Saved Texts"), Tr("Select a text layer, then press Add."), "footage", Tr("Footage"), Tr("No Saved Footage"), Tr("Select footage in the project, then press Add.")]), 4)
+        var k = 0
+        while k < kinds.Rows() {
+            self.base().Append(self.KindGroup(kinds.At(k, 0), kinds.At(k, 1), kinds.At(k, 2), kinds.At(k, 3)).AsWidget())
+            k += 1
+        }
+    }
+
+    fn KindGroup(self, kindId String, title String, emptyTitle String, emptyHint String) sinty.PreferencesGroup {
+        const g = sinty.NewPreferencesGroup(title)
+        const add = sit.NewButtonWithLabel(Tr("Add"))
+        add.SetValign(sit.Align.Center)
+        add.SetTooltipText(Tr("Add the selection to the shared library"))
+        const owner = self.Clone()
+        const kindId2 = strings.Copy(kindId)
+        discard add.OnClicked(fn() void capture($owner, $kindId2) {
+            owner.SetKind(strings.Copy(kindId2))
+            owner.AddSelection()
+        })
+        g.AddHeaderSuffix(add)
+        const items = assets.AssetLibraryGetDefault().List(.Some(strings.Copy(kindId)), .None)
+        if items.Size() == 0 {
+            const row = sinty.NewActionRow(emptyTitle, emptyHint)
+            row.Row.SetActivatable(false)
+            g.AddRow(row.AsWidget())
+            return g
+        }
+        for a in items.Items() {
+            const row = sinty.NewActionRow(a.Name() if a.Name() != "" else Tr("Untitled"), self.SubtitleFor(a))
+            if a.Kind() == "color" {
+                const sw = sit.NewDrawingArea()
+                sw.SetSizeRequest(22, 22)
+                sw.SetValign(sit.Align.Center)
+                sw.SetMarginEnd(10)
+                const hex = a.GetField("color", "")
+                const hex2 = strings.Copy(hex)
+                sw.SetDrawFunc(fn(d sit.DrawingArea, cr sit.Canvas, w i32, h i32) void capture($hex2) {
+                    const rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+                    const parsed = sit.ParseRgba(hex2)
+                    match parsed {
+                        Some(color): { rgba = color }
+                        None: {}
+                    }
+                    if !parsed.IsSome() return
+                    cr.Arc(f64.From(w) / 2.0, f64.From(h) / 2.0, 10.0, 0.0, numeric.Pi() * 2.0)
+                    cr.SetSourceRgba(rgba.Red, rgba.Green, rgba.Blue, rgba.Alpha)
+                    cr.Fill()
+                })
+                row.AddPrefix(sw)
+            }
+            const useValue = sit.NewButtonWithLabel(Tr("Use"))
+            useValue.SetValign(sit.Align.Center)
+            const asset = a.Clone()
+            const owner2 = self.Clone()
+            const asset2 = asset.Clone()
+            discard useValue.OnClicked(fn() void capture($owner2, $asset2) {
+                owner2.UseAsset(asset2)
+            })
+            row.AddSuffix(useValue)
+            g.AddRow(row.AsWidget())
+        }
+        return g
+    }
+
+    fn SubtitleFor(self, a assets.Asset) String {
+        const subject = a.Kind()
+        if subject == "color" return a.GetField("color", "")
+        if subject == "text" return a.GetField("text", "")
+        if subject == "footage" return values.BaseName(a.GetField("path", ""))
+        return a.App()
+    }
+
+    fn RgbaOf(self, hex String) samples.Doubles {
+        const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        const parsed = sit.ParseRgba(hex)
+        match parsed {
+            Some(color): { c = color }
+            None: {}
+        }
+        if !parsed.IsSome() return samples.NoDoubles()
+        return samples.DoublesOf([c.Red, c.Green, c.Blue, c.Alpha])
+    }
+
+    fn HexOf(self, v samples.Doubles) String {
+        return "#" + values.Hex(values.UlongOfI32(values.IntOfF64(numeric.Clamp(v.At(0), 0.0, 1.0) * 255.0)), 2) + values.Hex(values.UlongOfI32(values.IntOfF64(numeric.Clamp(v.At(1), 0.0, 1.0) * 255.0)), 2) + values.Hex(values.UlongOfI32(values.IntOfF64(numeric.Clamp(v.At(2), 0.0, 1.0) * 255.0)), 2)
+    }
+
+    fn UseAsset(self, a assets.Asset) void {
+        const doc = self.Win().Doc()
+        if doc.Comp().IsNull() return
+        const subject = a.Kind()
+        if subject == "color" {
+            const colValue = self.RgbaOf(a.GetField("color", ""))
+            if colValue.IsNull() return
+            const p = doc.ActiveProperty()
+            const l = doc.Primary()
+            if !p.IsNull() && p.Kind() == keyframe.PropKind.Color && !p.base.OwnerLayer().IsNull() {
+                const owner = p.base.OwnerLayer()
+                const p2 = p.Clone()
+                const owner2 = owner.Clone()
+                const doc2 = doc.Clone()
+                const colValue2 = colValue.Clone()
+                doc.Edit(Tr("Apply Color"), NewDocumentCallback(fn() void capture($p2, $owner2, $doc2, $colValue2) {
+                    p2.SetValueAt(owner2.LayerTime(doc2.Time()), colValue2)
+                }))
+            } else {
+                if !l.IsNull() && l.Kind() == keyframe.LayerKind.Solid {
+                    const l2 = l.Clone()
+                    const colValue2 = colValue.Clone()
+                    doc.Edit(Tr("Apply Color"), NewDocumentCallback(fn() void capture($l2, $colValue2) {
+                        l2.SetSolidColor(colValue2.Copy())
+                        l2.MarkChanged()
+                    }))
+                } else {
+                    const doc2 = doc.Clone()
+                    const a2 = a.Clone()
+                    const colValue2 = colValue.Clone()
+                    doc.Edit(Tr("New Solid"), NewDocumentCallback(fn() void capture($doc2, $a2, $colValue2) {
+                        const s = keyframe.FactorySolid(doc2.Comp(), a2.Name() if a2.Name() != "" else Tr("Solid"), colValue2, 0, 0)
+                        doc2.Comp().AddLayer(s, 0)
+                        doc2.SelectLayer(s, false)
+                    }))
+                }
+            }
+        }
+        if subject == "text" {
+            const doc2 = doc.Clone()
+            const a2 = a.Clone()
+            const owner = self.Clone()
+            doc.Edit(Tr("New Text Layer"), NewDocumentCallback(fn() void capture($doc2, $a2, $owner) {
+                const t = keyframe.TextLayer(doc2.Comp(), a2.GetField("text", a2.Name()))
+                const d = t.TextGroup().Prop("source-text").Text()
+                d.SetFont(a2.GetField("font", d.Font()))
+                d.SetSize(a2.GetNumber("size", d.Size()))
+                const colValue = owner.RgbaOf(a2.GetField("color", "#ffffff"))
+                if !colValue.IsNull() {
+                    d.SetFill(colValue.Copy())
+                }
+                doc2.Comp().AddLayer(t, 0)
+                doc2.SelectLayer(t, false)
+            }))
+        }
+        if subject == "shape" {
+            const doc2 = doc.Clone()
+            const a2 = a.Clone()
+            const owner = self.Clone()
+            doc.Edit(Tr("New Shape Layer"), NewDocumentCallback(fn() void capture($doc2, $a2, $owner) {
+                const l = keyframe.ShapeLayer(doc2.Comp(), a2.Name())
+                const g = keyframe.ShapeGroup(a2.Name() if a2.Name() != "" else Tr("Shape"))
+                discard g.Group("contents").AddGroup(keyframe.PathShape(keyframe.BezPathParse(a2.GetField("path", "c"))))
+                const colValue = owner.RgbaOf(a2.GetField("fill", "#ff8a33"))
+                if !colValue.IsNull() {
+                    discard g.Group("contents").AddGroup(keyframe.Fill(colValue))
+                }
+                discard l.Contents().AddGroup(g)
+                doc2.Comp().AddLayer(l, 0)
+                doc2.SelectLayer(l, false)
+            }))
+        }
+        if subject == "footage" {
+            self.Win().ImportPath(.Some(a.GetField("path", "")))
+        }
+    }
+
+    fn AddSelection(self) void {
+        const doc = self.Win().Doc()
+        const lib = assets.AssetLibraryGetDefault()
+        const a = assets.NewAsset()
+        a.SetKind(self.Kind())
+        a.SetApp("dev.sinty.keyframe")
+        const l = doc.Primary()
+        const lt = l.LayerTime(doc.Time()) if !l.IsNull() else 0.0
+        const subject = self.Kind()
+        if subject == "color" {
+            const p = doc.ActiveProperty()
+            if !p.IsNull() && p.Kind() == keyframe.PropKind.Color {
+                a.SetField("color", self.HexOf(p.ValueAt(lt)))
+                a.SetName(p.base.Name())
+            } else {
+                if !l.IsNull() && l.Kind() == keyframe.LayerKind.Solid {
+                    a.SetField("color", self.HexOf(l.SolidColor()))
+                    a.SetName(l.Name())
+                } else {
+                    self.Win().Toast(Tr("Select a color property or a solid first"))
+                    return
+                }
+            }
+        }
+        if subject == "text" {
+            if l.IsNull() || l.TextGroup().IsNull() {
+                self.Win().Toast(Tr("Select a text layer first"))
+                return
+            }
+            const d = l.TextGroup().Prop("source-text").TextAt(lt)
+            a.SetName(l.Name())
+            a.SetField("text", d.Text())
+            a.SetField("font", d.Font())
+            a.SetField("size", values.General(d.Size(), 6))
+            a.SetField("color", self.HexOf(d.Fill()))
+        }
+        if subject == "shape" {
+            if l.IsNull() || l.Contents().IsNull() {
+                self.Win().Toast(Tr("Select a shape layer first"))
+                return
+            }
+            const scene = keyframe.NewShapeRenderer(lt).Build(l.Contents(), keyframe.NewMat4())
+            var first = keyframe.NoBezPath()
+            for n in scene.Nodes().Items() {
+                if n.Paths().Size() > 0 && first.IsNull() {
+                    first = n.Paths().At(0)
+                }
+            }
+            if first.IsNull() return
+            a.SetName(l.Name())
+            a.SetField("path", first.Serialize())
+            for op in scene.Ops().Items() {
+                if op.Style().Type() == "shape.fill" {
+                    a.SetField("fill", self.HexOf(op.Style().Vec("color", lt)))
+                }
+            }
+        }
+        if subject == "footage" {
+            const f = self.Win().ProjectPanel().SelectedItem().Askeyframe.Footage()
+            if f.IsNull() {
+                self.Win().Toast(Tr("Select footage in the project first"))
+                return
+            }
+            a.SetName(f.base.Name())
+            a.SetField("path", f.Path())
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = lib.Add(a) else fault {
+                failure = .Some(fault)
+                break
+            }
+            self.Win().Toast(Tr("Added to the library"))
+            break
+        }
+        match failure {
+            Some(e): {
+                self.Win().Toast(e.Message)
+            }
+            None: {}
+        }
+    }
+}
+
+fn NoLibraryPanel() LibraryPanel { LibraryPanel { native = .None cell = cells.NullCell<libraryPanelData>() } }
+
+fn libraryPanelFields() libraryPanelData {
+
+    libraryPanelData {
+        win = NoKeyframeWindow()
+        kind = "color"
+    }
+}
+
+fn freshLibraryPanel() LibraryPanel {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    LibraryPanel { native = .Some(base) cell = cells.NewCell(libraryPanelFields()) }
+}
+
+fn NewLibraryPanel(win KeyframeWindow) LibraryPanel {
+    const made = freshLibraryPanel()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(12)
+    made.SetWin(win.Clone())
+    const owner = made.Clone()
+    discard assets.AssetLibraryGetDefault().OnChanged(fn() void capture($owner) { discard owner.Fill() })
+    made.Fill()
+    made
+}
