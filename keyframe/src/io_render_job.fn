@@ -204,7 +204,7 @@ fn RenderJobsRender(p Project, comp Composition, outputs cells.List<OutputModule
 
 fn HelperArgv(projectPath String, itemId String) cells.List<String> {
     const selfDir = values.EnvironmentText("SINGULARITY_KEYFRAME_RENDER")
-    const exe = cells.CopyOption(selfDir) if !selfDir.IsNone() && !cells.IsText(selfDir, "") else .Some(cells.Or(gio.FindProgramInPath("singularity-keyframe-render"), "singularity-keyframe-render"))
+    const exe = cells.CopyOption(selfDir) if !selfDir.IsNone() && !cells.IsText(selfDir, "") else .Some(cells.Or(FindProgram("singularity-keyframe-render"), "singularity-keyframe-render"))
     return cells.TextsOf([cells.OrEmpty(exe), "--project", strings.Copy(projectPath), "--item", strings.Copy(itemId)])
 }
 

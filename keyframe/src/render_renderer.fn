@@ -1289,15 +1289,17 @@ fn NewKeyframeRenderer(project Project) KeyframeRenderer {
     const made = freshKeyframeRenderer()
     made.SetProject(project.Clone())
     made.SetMedia(NewMediaPool(project))
-    SetKeyframeRendererCache(NewFrameCache(512))
+    made.SetCache(NewFrameCache(512))
+    const cache = made.Cache()
+    const cache2 = cache.Clone()
     const project2 = project.Clone()
-    discard project.OnChanged(fn(c Composition, l KeyframeLayer) void capture($project2) {
+    discard project.OnChanged(fn(c Composition, l KeyframeLayer) void capture($project2, $cache) {
         if !c.IsNull() {
-            self.Cache().Invalidate(project2, c, l)
+            cache.Invalidate(project2, c, l)
         }
     })
-    discard project.OnStructureChanged(fn() void {
-        self.Cache().Clear()
+    discard project.OnStructureChanged(fn() void capture($cache2) {
+        cache2.Clear()
     })
     EffectRegistryEnsure()
     ExpressionsInstall()

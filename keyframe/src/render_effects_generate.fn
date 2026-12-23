@@ -591,8 +591,8 @@ fn EffectsGenerateRegister() void {
     }), NewEffectApply(fn(ctx EffectContext, fx PropGroup, t f64) void {
         const img = ctx.Buf().Img()
         const gen = rasters.NewFloatImage(img.Width(), img.Height())
-        const pts = values.NewGrid<f64>(samples.NewDoubles(0), 4, 2, 0.0)
-        const cols = values.NewGrid<f64>(samples.NewDoubles(0), 4, 3, 0.0)
+        const pts = values.NewGrid<f64>(cells.Reals(), 4, 2, 0.0)
+        const cols = values.NewGrid<f64>(cells.Reals(), 4, 3, 0.0)
         for k in range(0, 4, 1) {
             const p = PointInPixels(ctx, fx, "point" + format.I32(k + 1))
             const cv = fx.Vec("color" + format.I32(k + 1), t)

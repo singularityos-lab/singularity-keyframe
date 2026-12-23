@@ -1,5 +1,6 @@
 package keyframe
 
+import sinty.cells
 import sinty.numeric
 import sinty.values
 import sit.gio as gio
@@ -28,13 +29,19 @@ fn SleepMs(milliseconds i32) void {
 }
 
 /// A program of the search path, or none.
-fn FindProgram(name String) Option<String> { gio.FindProgramInPath(name) }
+fn FindProgram(name String) Option<String> {
+    const found = gio.FindProgramForPath(name, .None, .None) else { return .None }
+    .Some($found)
+}
 
 /// A number with zeros in front up to a count of digits.
 fn PadNumber(number i32, digits i32) String {
-    if number >= 0 { return zeros(digits - i32.From(format.I32(number).Len())) + format.I32(number) }
+    if number >= 0 {
+        const digitsOf = format.I32(number)
+        return zeros(digits - cells.Length(digitsOf)) + digitsOf
+    }
     const plain = format.I64(-i64.From(number))
-    "-" + zeros(digits - 1 - i32.From(plain.Len())) + plain
+    "-" + zeros(digits - 1 - cells.Length(plain)) + plain
 }
 
 fn zeros(count i32) String {

@@ -1470,9 +1470,9 @@ struct LottieImport implements cells.Handle<LottieImport> {
 
     fn BuildLayers(self, comp Composition, arr jsondoc.Array, depth i32) void {
         const byInd = cells.IntMap<KeyframeLayer>(fn(value KeyframeLayer) KeyframeLayer { value.Clone() })
-        const parents = cells.NewMap<KeyframeLayer, i32>(fn(value KeyframeLayer) KeyframeLayer { value.Clone() }, fn(left KeyframeLayer, right KeyframeLayer) bool { left == right }, fn(value KeyframeLayer) u64 { value.Id() }, fn(value i32) i32 { value })
+        const parents = cells.NewMap<KeyframeLayer, i32>(fn(value KeyframeLayer) KeyframeLayer { value.Clone() }, fn(left KeyframeLayer, right KeyframeLayer) bool { left.Same(right) }, fn(value KeyframeLayer) u64 { value.Id() }, fn(value i32) i32 { value })
         const order = cells.Handles<KeyframeLayer>()
-        const matteTypes = cells.NewMap<KeyframeLayer, i32>(fn(value KeyframeLayer) KeyframeLayer { value.Clone() }, fn(left KeyframeLayer, right KeyframeLayer) bool { left == right }, fn(value KeyframeLayer) u64 { value.Id() }, fn(value i32) i32 { value })
+        const matteTypes = cells.NewMap<KeyframeLayer, i32>(fn(value KeyframeLayer) KeyframeLayer { value.Clone() }, fn(left KeyframeLayer, right KeyframeLayer) bool { left.Same(right) }, fn(value KeyframeLayer) u64 { value.Id() }, fn(value i32) i32 { value })
         for e in arr.GetElements().Items() {
             const o = e.GetObject()
             const l = self.MakeLayer(comp, o, depth)

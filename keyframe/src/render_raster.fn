@@ -253,7 +253,7 @@ fn StrokeCoverage(paths cells.List<BezPath>, toPx Mat4, w i32, h i32, st StrokeS
     cr.SetLineJoin(st.Join())
     cr.SetMiterLimit(st.Miter())
     if st.Dashes().Size() > 0 {
-        drawing.SetDash(cr, st.Dashes(), st.DashOffset())
+        drawing.SetDash(cr, st.Dashes().List(), st.DashOffset())
     }
     for p in paths.Items() {
         if p.Count() < 2 continue

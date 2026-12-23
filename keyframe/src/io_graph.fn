@@ -168,7 +168,7 @@ struct MediaGraph implements cells.Handle<MediaGraph> {
             packet.SetData(sampleOctets(sample))
             packet.SetPts(values.LongOfU64(sample.Pts()))
             packet.SetKey(sample.KeyFrame())
-            into.Add(packet)
+            into.Add($packet)
         }
     }
 
@@ -179,7 +179,7 @@ struct MediaGraph implements cells.Handle<MediaGraph> {
         while true {
             const sample = sink.Pull(5 * media.MediaSecond()) else { return all }
             const kept = all.Clone()
-            discard sample.WithData($fn(address u64, size u64) bool capture($kept) {
+            discard sample.WithData(fn(address u64, size u64) bool capture($kept) {
                 const from = kept.Size()
                 const amount = values.IntOfU64(size / 4)
                 if amount == 0 return true

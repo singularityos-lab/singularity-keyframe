@@ -474,7 +474,7 @@ fn LoadTexture(ti i32, textures jsondoc.Array, images jsondoc.Array, views jsond
             }
             bytes = got.Copy()
         }
-        const got = sit.NewTextureFromBytes(bytes) else {
+        const got = sit.NewTextureFromBytes(bytes.ToBytes()) else {
             failure = .Some(values.NewFault("model", "unreadable texture"))
             break
         }
