@@ -320,7 +320,7 @@ struct TestScript implements cells.Handle<TestScript> {
             var tops = sit.WindowGetToplevels()
             while tops.Len() > 0 {
                 const top = tops.PopFront() else { break }
-                if top.GetVisible() { discard sinty.CloseDialogWindow(top) }
+                if top.GetVisible() { discard sinty.CloseDialogOf(top) }
             }
             return .Ok(900)
         }

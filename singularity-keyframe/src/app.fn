@@ -248,6 +248,11 @@ fn emptyVariant() sinty.Variant {
 fn main(args [String]) i32 {
     cells.UseThreads()
     i18n.SetLocale("singularity-keyframe", i18n.ProgramLocaleDirectory())
+    const options = sinty.NewAppOptions("singularity-keyframe")
+    match options.Settle(args) {
+        Some(status): { return status }
+        None: {}
+    }
     sinty.RunApp<keyframeState>(appId(), "singularity-keyframe", "Keyframe", true, args, fn(host sinty.AppHost) keyframeState {
         const settings = appcore.NewSettings(appId()) if sinty.AppSettings(appId()).IsSome() else appcore.NoSettings()
         keyframeState { app = KeyframeApp { host = host settings = settings } }
