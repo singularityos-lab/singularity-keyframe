@@ -549,8 +549,8 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         self.Resolution().SetSelected(values.UintOfI32(pref))
         self.Doc().SetPreviewDownsample(pref)
         const owner = self.Clone()
-        discard self.Resolution().Button.OnNotify("selected", fn() void capture($owner) {
-            owner.Doc().SetPreviewDownsample(values.IntOfU32(owner.Resolution().Selected()))
+        self.Resolution().OnSelected(fn(chosen u32) void capture($owner) {
+            owner.Doc().SetPreviewDownsample(values.IntOfU32(chosen))
             owner.Viewer().Refresh()
             owner.Timeline().Base().QueueDraw()
         })

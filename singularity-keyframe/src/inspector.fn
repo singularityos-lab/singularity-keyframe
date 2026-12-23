@@ -429,7 +429,7 @@ struct Inspector implements cells.Handle<Inspector> {
         const stretch = sinty.NewSpinRow(Tr("Time Stretch"), Tr("In percent"), -1000.0, 1000.0, 1.0, l.Stretch() * 100.0)
         const owner3 = self.Clone()
         const l11 = l.Clone()
-        discard stretch.Row.OnNotify("value", fn() void capture($owner3, $l11, stretch) {
+        discard stretch.Spin.OnValueChanged(fn() void capture($owner3, $l11, stretch) {
             const l10 = l11.Clone()
             owner3.Doc().EditMerged("stretch" + l11.IdValue(), Tr("Time Stretch"), NewDocumentCallback(fn() void capture(stretch, $l10) {
                 if numeric.Abs(stretch.Spin.GetValue()) < 1.0 return
@@ -1065,7 +1065,7 @@ struct Inspector implements cells.Handle<Inspector> {
         const owner = self.Clone()
         const l2 = l.Clone()
         const f3 = f.Clone()
-        discard row.Row.OnNotify("value", fn() void capture($owner, $l2, row, $f3) {
+        discard row.Spin.OnValueChanged(fn() void capture($owner, $l2, row, $f3) {
             const f2 = f3.Clone()
             owner.UpdateDoc(l2, NewDocEdit(fn(nd keyframe.TextDocument) void capture(row, $f2) {
                 f2.Call(nd, row.Spin.GetValue())
