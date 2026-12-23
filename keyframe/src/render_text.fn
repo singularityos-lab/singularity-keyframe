@@ -548,7 +548,7 @@ fn TextRendererApplyAnimators(text PropGroup, tl TextLayout, t f64, layer Keyfra
                 const p = pc.AsProperty()
                 if p.IsNull() continue
                 const val = p.ValueAt(t)
-                const subject = p.base.Key()
+                const subject = p.Base.Key()
                 if subject == "position" {
                     g2.Offset().Set(0, g2.Offset().At(0) + val.At(0) * amt)
                     g2.Offset().Set(1, g2.Offset().At(1) + val.At(1) * amt)

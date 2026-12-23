@@ -157,7 +157,7 @@ methods frameSinkSort {
 
     fn asSequenceSink(self, node FrameSink) SequenceSink {
         match self {
-            SequenceSink(held): SequenceSink { base = node.Clone() cell = held.Clone() }
+            SequenceSink(held): SequenceSink { Base = node.Clone() cell = held.Clone() }
             _: NoSequenceSink()
         }
     }
@@ -171,7 +171,7 @@ methods frameSinkSort {
 
     fn asGstVideoSink(self, node FrameSink) GstVideoSink {
         match self {
-            GstVideoSink(held): GstVideoSink { base = node.Clone() cell = held.Clone() }
+            GstVideoSink(held): GstVideoSink { Base = node.Clone() cell = held.Clone() }
             _: NoGstVideoSink()
         }
     }
@@ -185,7 +185,7 @@ methods frameSinkSort {
 
     fn asFfmpegSink(self, node FrameSink) FfmpegSink {
         match self {
-            FfmpegSink(held): FfmpegSink { base = node.Clone() cell = held.Clone() }
+            FfmpegSink(held): FfmpegSink { Base = node.Clone() cell = held.Clone() }
             _: NoFfmpegSink()
         }
     }
@@ -199,7 +199,7 @@ methods frameSinkSort {
 
     fn asAudioSink(self, node FrameSink) AudioSink {
         match self {
-            AudioSink(held): AudioSink { base = node.Clone() cell = held.Clone() }
+            AudioSink(held): AudioSink { Base = node.Clone() cell = held.Clone() }
             _: NoAudioSink()
         }
     }
@@ -213,7 +213,7 @@ methods frameSinkSort {
 
     fn asWebmAlphaSink(self, node FrameSink) WebmAlphaSink {
         match self {
-            WebmAlphaSink(held): WebmAlphaSink { base = node.Clone() cell = held.Clone() }
+            WebmAlphaSink(held): WebmAlphaSink { Base = node.Clone() cell = held.Clone() }
             _: NoWebmAlphaSink()
         }
     }
@@ -227,7 +227,7 @@ methods frameSinkSort {
 
     fn asGifSink(self, node FrameSink) GifSink {
         match self {
-            GifSink(held): GifSink { base = node.Clone() cell = held.Clone() }
+            GifSink(held): GifSink { Base = node.Clone() cell = held.Clone() }
             _: NoGifSink()
         }
     }
@@ -375,10 +375,10 @@ struct sequenceSinkData {
 }
 
 struct SequenceSink implements cells.Handle<SequenceSink> {
-    base FrameSink
+    Base FrameSink
     cell cells.Cell<sequenceSinkData>
 
-    fn Clone(self) SequenceSink { SequenceSink { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) SequenceSink { SequenceSink { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other SequenceSink) bool { self.cell.Same(other.cell) }
 
@@ -391,17 +391,17 @@ struct SequenceSink implements cells.Handle<SequenceSink> {
     fn SetFormat(self, value OutputFormat) void { self.cell.Edit(fn(&data sequenceSinkData) void capture(value) { data.format = value.Clone() }) }
 
     fn Begin(self, width i32, height i32, fps f64) Result<bool, values.Fault> {
-        self.base.SetWidth(width)
-        self.base.SetHeight(height)
-        self.base.SetFps(fps)
-        const dir = values.DirectoryName(FramePath(self.base.Path(), 0, self.Format().Extension()))
+        self.Base.SetWidth(width)
+        self.Base.SetHeight(height)
+        self.Base.SetFps(fps)
+        const dir = values.DirectoryName(FramePath(self.Base.Path(), 0, self.Format().Extension()))
         discard values.MakeDirectories(dir)
         .Ok(true)
     }
 
     fn Write(self, premul rasters.FloatImage, index i32) Result<bool, values.Fault> {
-        const file = FramePath(self.base.Path(), index, self.Format().Extension())
-        const alpha = self.base.Module().Alpha() && self.Format().Alpha()
+        const file = FramePath(self.Base.Path(), index, self.Format().Extension())
+        const alpha = self.Base.Module().Alpha() && self.Format().Alpha()
         var img = premul.Clone()
         if !alpha {
             img = premul.Copy()
@@ -414,38 +414,38 @@ struct SequenceSink implements cells.Handle<SequenceSink> {
         }
         const subject = self.Format().IdValue()
         if subject == "png-sequence" {
-            const got = EncodePng(img, 16 if self.base.Module().BitDepth() >= 16 else 8, alpha, true) else fault { return .Err(fault) }
+            const got = EncodePng(img, 16 if self.Base.Module().BitDepth() >= 16 else 8, alpha, true) else fault { return .Err(fault) }
             const done = values.WriteFile(file, got) else fault { return .Err(fault) }
             discard done
         }
         if subject == "tiff-sequence" {
-            const got = TiffEncode(img, self.base.Module().BitDepth(), alpha, true) else fault { return .Err(fault) }
+            const got = TiffEncode(img, self.Base.Module().BitDepth(), alpha, true) else fault { return .Err(fault) }
             const done = values.WriteFile(file, got) else fault { return .Err(fault) }
             discard done
         }
         if subject == "exr-sequence" {
             var lin = img.Clone()
-            if self.base.Module().ColorSpace() != "" && self.base.Module().ColorSpace() != "linear-srgb" {
+            if self.Base.Module().ColorSpace() != "" && self.Base.Module().ColorSpace() != "linear-srgb" {
                 lin = Unpremultiplied(img)
-                Convert(lin, "linear-srgb", self.base.Module().ColorSpace())
+                Convert(lin, "linear-srgb", self.Base.Module().ColorSpace())
                 Premultiply(lin)
             }
-            const got = ExrEncode(lin, self.base.Module().BitDepth() < 32, true, alpha) else fault { return .Err(fault) }
+            const got = ExrEncode(lin, self.Base.Module().BitDepth() < 32, true, alpha) else fault { return .Err(fault) }
             const done = values.WriteFile(file, got) else fault { return .Err(fault) }
             discard done
         }
         if subject == "jpeg-sequence" {
-            const done = SavePixbuf(img, file, "jpeg", self.base.Module().Quality(), false) else fault { return .Err(fault) }
+            const done = SavePixbuf(img, file, "jpeg", self.Base.Module().Quality(), false) else fault { return .Err(fault) }
             discard done
         }
         if subject == "webp-sequence" {
-            const done = SavePixbuf(img, file, "webp", self.base.Module().Quality(), alpha) else fault { return .Err(fault) }
+            const done = SavePixbuf(img, file, "webp", self.Base.Module().Quality(), alpha) else fault { return .Err(fault) }
             discard done
         }
         if subject != "png-sequence" && subject != "tiff-sequence" && subject != "exr-sequence" && subject != "jpeg-sequence" && subject != "webp-sequence" {
             return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", Tr("Unknown image sequence format")))
         }
-        self.base.Written().Add(strings.Copy(file))
+        self.Base.Written().Add(strings.Copy(file))
         .Ok(true)
     }
 
@@ -454,7 +454,7 @@ struct SequenceSink implements cells.Handle<SequenceSink> {
     }
 }
 
-fn NoSequenceSink() SequenceSink { SequenceSink { base = NoFrameSink() cell = cells.NullCell<sequenceSinkData>() } }
+fn NoSequenceSink() SequenceSink { SequenceSink { Base = NoFrameSink() cell = cells.NullCell<sequenceSinkData>() } }
 
 fn sequenceSinkFields() sequenceSinkData {
 
@@ -465,7 +465,7 @@ fn sequenceSinkFields() sequenceSinkData {
 
 fn freshSequenceSink() SequenceSink {
     const cell0 = cells.NewCell(sequenceSinkFields())
-    SequenceSink { base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .SequenceSink(cell0.Clone()) } cell = cell0 }
+    SequenceSink { Base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .SequenceSink(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewSequenceSink(formatValue OutputFormat) SequenceSink {
@@ -484,10 +484,10 @@ struct gstVideoSinkData {
 }
 
 struct GstVideoSink implements cells.Handle<GstVideoSink> {
-    base FrameSink
+    Base FrameSink
     cell cells.Cell<gstVideoSinkData>
 
-    fn Clone(self) GstVideoSink { GstVideoSink { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) GstVideoSink { GstVideoSink { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other GstVideoSink) bool { self.cell.Same(other.cell) }
 
@@ -520,8 +520,8 @@ struct GstVideoSink implements cells.Handle<GstVideoSink> {
     fn SetFrames(self, value i32) void { self.cell.Edit(fn(&data gstVideoSinkData) void capture(value) { data.frames = value }) }
 
     fn VideoBranch(self) String {
-        const q = numeric.ClampInt(self.base.Module().Quality(), 0, 100)
-        const kbps = self.base.Module().BitrateKbps()
+        const q = numeric.ClampInt(self.Base.Module().Quality(), 0, 100)
+        const kbps = self.Base.Module().BitrateKbps()
         const subject = self.Format().IdValue()
         if subject == "h264-mp4" {
             const x264 = "x264enc bitrate=" + format.I32(kbps) + " speed-preset=medium" if kbps > 0 else "x264enc pass=quant quantizer=" + format.I32(values.IntOfF64(numeric.Round(50.0 - f64.From(q) * 0.38))) + " speed-preset=medium"
@@ -570,9 +570,9 @@ struct GstVideoSink implements cells.Handle<GstVideoSink> {
     }
 
     fn Begin(self, width i32, height i32, fps f64) Result<bool, values.Fault> {
-        self.base.SetWidth(width)
-        self.base.SetHeight(height)
-        self.base.SetFps(fps)
+        self.Base.SetWidth(width)
+        self.Base.SetHeight(height)
+        self.Base.SetFps(fps)
         if self.Format().IdValue() == "dnxhr-mov" && (width < 256 || height < 120) {
             return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", Tr("DNxHR needs frames of at least 256 by 120 pixels")))
         }
@@ -583,32 +583,32 @@ struct GstVideoSink implements cells.Handle<GstVideoSink> {
         var den = 0
         FpsFraction(fps, &num, &den)
         self.SetFrameNs(values.LongOfF64(1000000000.0 * f64.From(den) / f64.From(num)))
-        const dir = values.DirectoryName(self.base.Path())
+        const dir = values.DirectoryName(self.Base.Path())
         discard values.MakeDirectories(dir)
-        const withAudio = !self.base.Audio().IsNull() && self.base.Module().IncludeAudio()
+        const withAudio = !self.Base.Audio().IsNull() && self.Base.Module().IncludeAudio()
         const desc = cells.NewWriter()
         desc.Append("appsrc name=v format=time is-live=false block=false max-bytes=" + format.U32(values.UintOfI32(self.EncW() * self.EncH() * 4 * 4)) + " caps=\"video/x-raw,format=RGBA,width=" + format.I32(self.EncW()) + ",height=" + format.I32(self.EncH()) + ",framerate=" + format.I32(num) + "/" + format.I32(den) + "\" ! queue ! ")
         desc.Append(self.VideoBranch())
         desc.Append(" " + self.Mux() + " ! filesink name=sink")
         if withAudio {
-            desc.Append(" appsrc name=a format=time is-live=false block=false max-bytes=0 caps=\"" + AudioCaps(self.base.Audio().Rate()) + "\" ! queue ! " + self.AudioBranch())
+            desc.Append(" appsrc name=a format=time is-live=false block=false max-bytes=0 caps=\"" + AudioCaps(self.Base.Audio().Rate()) + "\" ! queue ! " + self.AudioBranch())
         }
         self.SetPipeline(MediaGraphParse(desc.Text()))
         if self.Pipeline().IsNull() {
             return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", Tr("Cannot build the encoder")))
         }
-        self.Pipeline().SetLocation("sink", self.base.Path())
+        self.Pipeline().SetLocation("sink", self.Base.Path())
         if !self.Pipeline().Play() {
             return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", Tr("The encoder could not start")))
         }
         if withAudio {
-            PushAudio(self.Pipeline(), "a", self.base.Audio(), self.base.Audio().Duration())
+            PushAudio(self.Pipeline(), "a", self.Base.Audio(), self.Base.Audio().Duration())
         }
         .Ok(true)
     }
 
     fn Write(self, premul rasters.FloatImage, index i32) Result<bool, values.Fault> {
-        const alpha = self.Format().Alpha() && self.base.Module().Alpha()
+        const alpha = self.Format().Alpha() && self.Base.Module().Alpha()
         const data = Rgba8(premul, alpha, self.EncW(), self.EncH())
         const done = self.CheckBus() else fault { return .Err(fault) }
         discard done
@@ -645,7 +645,7 @@ struct GstVideoSink implements cells.Handle<GstVideoSink> {
         const done = WaitEos(self.Pipeline(), 600) else fault { return .Err(fault) }
         discard done
         self.Pipeline().Stop()
-        self.base.Written().Add(self.base.Path())
+        self.Base.Written().Add(self.Base.Path())
         .Ok(true)
     }
 
@@ -653,11 +653,11 @@ struct GstVideoSink implements cells.Handle<GstVideoSink> {
         if !self.Pipeline().IsNull() {
             self.Pipeline().Stop()
         }
-        discard values.RemoveFile(self.base.Path())
+        discard values.RemoveFile(self.Base.Path())
     }
 }
 
-fn NoGstVideoSink() GstVideoSink { GstVideoSink { base = NoFrameSink() cell = cells.NullCell<gstVideoSinkData>() } }
+fn NoGstVideoSink() GstVideoSink { GstVideoSink { Base = NoFrameSink() cell = cells.NullCell<gstVideoSinkData>() } }
 
 fn gstVideoSinkFields() gstVideoSinkData {
 
@@ -673,7 +673,7 @@ fn gstVideoSinkFields() gstVideoSinkData {
 
 fn freshGstVideoSink() GstVideoSink {
     const cell0 = cells.NewCell(gstVideoSinkFields())
-    GstVideoSink { base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .GstVideoSink(cell0.Clone()) } cell = cell0 }
+    GstVideoSink { Base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .GstVideoSink(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewGstVideoSink(formatValue OutputFormat) GstVideoSink {
@@ -690,10 +690,10 @@ struct ffmpegSinkData {
 }
 
 struct FfmpegSink implements cells.Handle<FfmpegSink> {
-    base FrameSink
+    Base FrameSink
     cell cells.Cell<ffmpegSinkData>
 
-    fn Clone(self) FfmpegSink { FfmpegSink { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) FfmpegSink { FfmpegSink { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other FfmpegSink) bool { self.cell.Same(other.cell) }
 
@@ -718,10 +718,10 @@ struct FfmpegSink implements cells.Handle<FfmpegSink> {
     fn SetAudioTmp(self, value String) void { self.cell.Edit(fn(&data ffmpegSinkData) void capture(value) { data.audioTmp = strings.Copy(value) }) }
 
     fn Begin(self, width i32, height i32, fps f64) Result<bool, values.Fault> {
-        self.base.SetWidth(width)
-        self.base.SetHeight(height)
-        self.base.SetFps(fps)
-        discard values.MakeDirectories(values.DirectoryName(self.base.Path()))
+        self.Base.SetWidth(width)
+        self.Base.SetHeight(height)
+        self.Base.SetFps(fps)
+        discard values.MakeDirectories(values.DirectoryName(self.Base.Path()))
         const ff = FfmpegPath()
         if ff.IsNone() {
             return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", self.Format().Reason()))
@@ -730,9 +730,9 @@ struct FfmpegSink implements cells.Handle<FfmpegSink> {
             return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.UNAVAILABLE", Tr("DNxHR needs frames of at least 256 by 120 pixels")))
         }
         var args = cells.TextsOf([cells.OrEmpty(ff), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba64le", "-s", format.I32(width) + "x" + format.I32(height), "-framerate", values.Fixed(fps, 6), "-i", "-"])
-        if !self.base.Audio().IsNull() && self.base.Module().IncludeAudio() {
-            self.SetAudioTmp(self.base.Path() + ".audio.wav")
-            const done = values.WriteFile(self.AudioTmp(), WavEncode(self.base.Audio())) else fault { return .Err(fault) }
+        if !self.Base.Audio().IsNull() && self.Base.Module().IncludeAudio() {
+            self.SetAudioTmp(self.Base.Path() + ".audio.wav")
+            const done = values.WriteFile(self.AudioTmp(), WavEncode(self.Base.Audio())) else fault { return .Err(fault) }
             discard done
             args.Add("-i")
             args.Add(self.AudioTmp())
@@ -760,7 +760,7 @@ struct FfmpegSink implements cells.Handle<FfmpegSink> {
                 args.Add(strings.Copy(a))
             }
         }
-        args.Add(self.base.Path())
+        args.Add(self.Base.Path())
         const got = streams.NewSubprocess(args, 1 | 16) else fault { return .Err(fault) }
         self.SetProc(got.Clone())
         self.SetStdinStream(self.Proc().StdinPipe())
@@ -768,15 +768,15 @@ struct FfmpegSink implements cells.Handle<FfmpegSink> {
     }
 
     fn Write(self, premul rasters.FloatImage, index i32) Result<bool, values.Fault> {
-        const alpha = self.Format().Alpha() && self.base.Module().Alpha()
+        const alpha = self.Format().Alpha() && self.Base.Module().Alpha()
         const img = Unpremultiplied(premul)
-        const data = values.NewOctets(values.IntOfU64(values.MulU64(values.MulU64(values.UlongOfI32(self.base.Width()), values.UlongOfI32(self.base.Height())), 8)))
+        const data = values.NewOctets(values.IntOfU64(values.MulU64(values.MulU64(values.UlongOfI32(self.Base.Width()), values.UlongOfI32(self.Base.Height())), 8)))
         var y = 0
-        while y < self.base.Height() {
+        while y < self.Base.Height() {
             var x = 0
-            while x < self.base.Width() {
+            while x < self.Base.Width() {
                 const i = img.Offset(x, y)
-                const o = values.MulU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(self.base.Width())), values.UlongOfI32(x)), 8)
+                const o = values.MulU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(self.Base.Width())), values.UlongOfI32(x)), 8)
                 const a = numeric.Clamp(img.Data().At(values.IntOfU64(values.AddU64(i, 3))), 0.0, 1.0)
                 for c in range(0, 4, 1) {
                     var v = 0.0
@@ -816,7 +816,7 @@ struct FfmpegSink implements cells.Handle<FfmpegSink> {
         if !self.Proc().Successful() {
             return .Err(values.NewFault("Singularity.Apps.Keyframe.EncodeError.FAILED", i18n.Fill1(Tr("FFmpeg failed: %s"), cells.Strip(cells.Or(errText, "")))))
         }
-        self.base.Written().Add(self.base.Path())
+        self.Base.Written().Add(self.Base.Path())
         .Ok(true)
     }
 
@@ -827,11 +827,11 @@ struct FfmpegSink implements cells.Handle<FfmpegSink> {
         if self.AudioTmp() != "" {
             discard values.RemoveFile(self.AudioTmp())
         }
-        discard values.RemoveFile(self.base.Path())
+        discard values.RemoveFile(self.Base.Path())
     }
 }
 
-fn NoFfmpegSink() FfmpegSink { FfmpegSink { base = NoFrameSink() cell = cells.NullCell<ffmpegSinkData>() } }
+fn NoFfmpegSink() FfmpegSink { FfmpegSink { Base = NoFrameSink() cell = cells.NullCell<ffmpegSinkData>() } }
 
 fn ffmpegSinkFields() ffmpegSinkData {
 
@@ -845,7 +845,7 @@ fn ffmpegSinkFields() ffmpegSinkData {
 
 fn freshFfmpegSink() FfmpegSink {
     const cell0 = cells.NewCell(ffmpegSinkFields())
-    FfmpegSink { base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .FfmpegSink(cell0.Clone()) } cell = cell0 }
+    FfmpegSink { Base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .FfmpegSink(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewFfmpegSink(formatValue OutputFormat) FfmpegSink {
@@ -859,10 +859,10 @@ struct audioSinkData {
 }
 
 struct AudioSink implements cells.Handle<AudioSink> {
-    base FrameSink
+    Base FrameSink
     cell cells.Cell<audioSinkData>
 
-    fn Clone(self) AudioSink { AudioSink { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) AudioSink { AudioSink { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other AudioSink) bool { self.cell.Same(other.cell) }
 
@@ -875,7 +875,7 @@ struct AudioSink implements cells.Handle<AudioSink> {
     fn SetFormat(self, value OutputFormat) void { self.cell.Edit(fn(&data audioSinkData) void capture(value) { data.format = value.Clone() }) }
 
     fn Begin(self, width i32, height i32, fps f64) Result<bool, values.Fault> {
-        discard values.MakeDirectories(values.DirectoryName(self.base.Path()))
+        discard values.MakeDirectories(values.DirectoryName(self.Base.Path()))
         .Ok(true)
     }
 
@@ -884,28 +884,28 @@ struct AudioSink implements cells.Handle<AudioSink> {
     }
 
     fn Finish(self) Result<bool, values.Fault> {
-        const found = self.base.Audio()
+        const found = self.Base.Audio()
         const clip = found.Clone() if !found.IsNull() else NewAudioClip()
         if self.Format().IdValue() == "wav" {
-            const done = values.WriteFile(self.base.Path(), WavEncode(clip)) else fault { return .Err(fault) }
+            const done = values.WriteFile(self.Base.Path(), WavEncode(clip)) else fault { return .Err(fault) }
             discard done
-            self.base.Written().Add(self.base.Path())
+            self.Base.Written().Add(self.Base.Path())
             return .Ok(true)
         }
         const branch = "audioconvert ! audio/x-raw,format=S16LE ! flacenc ! filesink name=sink" if self.Format().IdValue() == "flac" else "audioconvert ! audioresample ! voaacenc bitrate=192000 ! aacparse ! mp4mux ! filesink name=sink"
         const graph = MediaGraphParse("appsrc name=a format=time is-live=false block=false max-bytes=0 caps=\"" + AudioCaps(clip.Rate()) + "\" ! " + branch)
-        graph.SetLocation("sink", self.base.Path())
+        graph.SetLocation("sink", self.Base.Path())
         discard graph.Play()
         PushAudio(graph, "a", clip, clip.Duration())
         const done = WaitEos(graph, 600) else fault { return .Err(fault) }
         discard done
         graph.Stop()
-        self.base.Written().Add(self.base.Path())
+        self.Base.Written().Add(self.Base.Path())
         .Ok(true)
     }
 }
 
-fn NoAudioSink() AudioSink { AudioSink { base = NoFrameSink() cell = cells.NullCell<audioSinkData>() } }
+fn NoAudioSink() AudioSink { AudioSink { Base = NoFrameSink() cell = cells.NullCell<audioSinkData>() } }
 
 fn audioSinkFields() audioSinkData {
 
@@ -916,7 +916,7 @@ fn audioSinkFields() audioSinkData {
 
 fn freshAudioSink() AudioSink {
     const cell0 = cells.NewCell(audioSinkFields())
-    AudioSink { base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .AudioSink(cell0.Clone()) } cell = cell0 }
+    AudioSink { Base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .AudioSink(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewAudioSink(formatValue OutputFormat) AudioSink {
@@ -1086,10 +1086,10 @@ struct webmAlphaSinkData {
 }
 
 struct WebmAlphaSink implements cells.Handle<WebmAlphaSink> {
-    base FrameSink
+    Base FrameSink
     cell cells.Cell<webmAlphaSinkData>
 
-    fn Clone(self) WebmAlphaSink { WebmAlphaSink { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) WebmAlphaSink { WebmAlphaSink { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other WebmAlphaSink) bool { self.cell.Same(other.cell) }
 
@@ -1130,21 +1130,21 @@ struct WebmAlphaSink implements cells.Handle<WebmAlphaSink> {
     fn SetAlphaPackets(self, value cells.List<EncodedPacket>) void { self.cell.Edit(fn(&data webmAlphaSinkData) void capture(value) { data.alphaPackets = value.Clone() }) }
 
     fn Vp9(self) String {
-        const q = numeric.ClampInt(self.base.Module().Quality(), 0, 100)
+        const q = numeric.ClampInt(self.Base.Module().Quality(), 0, 100)
         return "vp9enc end-usage=cq cq-level=" + format.I32(values.IntOfF64(numeric.Round(63.0 - f64.From(q) * 0.5))) + " deadline=1 cpu-used=5 target-bitrate=0 lag-in-frames=0 auto-alt-ref=false keyframe-max-dist=60"
     }
 
     fn Begin(self, width i32, height i32, fps f64) Result<bool, values.Fault> {
-        self.base.SetWidth(width)
-        self.base.SetHeight(height)
-        self.base.SetFps(fps)
+        self.Base.SetWidth(width)
+        self.Base.SetHeight(height)
+        self.Base.SetFps(fps)
         self.SetEncW(width + width % 2)
         self.SetEncH(height + height % 2)
         var num = 0
         var den = 0
         FpsFraction(fps, &num, &den)
         self.SetFrameNs(values.LongOfF64(1000000000.0 * f64.From(den) / f64.From(num)))
-        discard values.MakeDirectories(values.DirectoryName(self.base.Path()))
+        discard values.MakeDirectories(values.DirectoryName(self.Base.Path()))
         self.SetColorPipe(MediaGraphParse("appsrc name=src format=time block=false max-bytes=0 caps=\"video/x-raw,format=RGBA,width=" + format.I32(self.EncW()) + ",height=" + format.I32(self.EncH()) + ",framerate=" + format.I32(num) + "/" + format.I32(den) + "\" ! videoconvert ! video/x-raw,format=I420 ! " + self.Vp9() + " ! appsink name=out sync=false"))
         self.SetAlphaPipe(MediaGraphParse("appsrc name=src format=time block=false max-bytes=0 caps=\"video/x-raw,format=I420,width=" + format.I32(self.EncW()) + ",height=" + format.I32(self.EncH()) + ",framerate=" + format.I32(num) + "/" + format.I32(den) + "\" ! " + self.Vp9() + " ! appsink name=out sync=false"))
         discard self.ColorPipe().Play()
@@ -1180,10 +1180,10 @@ struct WebmAlphaSink implements cells.Handle<WebmAlphaSink> {
 
     fn EncodeOpus(self) Result<cells.List<EncodedPacket>, values.Fault> {
         const packets = cells.Handles<EncodedPacket>()
-        if self.base.Audio().IsNull() || !self.base.Module().IncludeAudio() return .Ok(packets)
-        const pipe = MediaGraphParse("appsrc name=src format=time block=false max-bytes=0 caps=\"" + AudioCaps(self.base.Audio().Rate()) + "\" ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! opusenc bitrate=160000 ! appsink name=out sync=false")
+        if self.Base.Audio().IsNull() || !self.Base.Module().IncludeAudio() return .Ok(packets)
+        const pipe = MediaGraphParse("appsrc name=src format=time block=false max-bytes=0 caps=\"" + AudioCaps(self.Base.Audio().Rate()) + "\" ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! opusenc bitrate=160000 ! appsink name=out sync=false")
         discard pipe.Play()
-        PushAudio(pipe, "src", self.base.Audio(), numeric.Min(self.base.Audio().Duration(), values.RealOfI64(i64.From(self.Frames()) * self.FrameNs()) / 1000000000.0))
+        PushAudio(pipe, "src", self.Base.Audio(), numeric.Min(self.Base.Audio().Duration(), values.RealOfI64(i64.From(self.Frames()) * self.FrameNs()) / 1000000000.0))
         pipe.PullPackets("out", packets)
         pipe.Stop()
         return .Ok(packets)
@@ -1201,9 +1201,9 @@ struct WebmAlphaSink implements cells.Handle<WebmAlphaSink> {
         }
         const got = self.EncodeOpus() else fault { return .Err(fault) }
         const opus = got.Clone()
-        const done = values.WriteFile(self.base.Path(), self.Mux(opus)) else fault { return .Err(fault) }
+        const done = values.WriteFile(self.Base.Path(), self.Mux(opus)) else fault { return .Err(fault) }
         discard done
-        self.base.Written().Add(self.base.Path())
+        self.Base.Written().Add(self.Base.Path())
         .Ok(true)
     }
 
@@ -1329,11 +1329,11 @@ struct WebmAlphaSink implements cells.Handle<WebmAlphaSink> {
         if !self.AlphaPipe().IsNull() {
             self.AlphaPipe().Stop()
         }
-        discard values.RemoveFile(self.base.Path())
+        discard values.RemoveFile(self.Base.Path())
     }
 }
 
-fn NoWebmAlphaSink() WebmAlphaSink { WebmAlphaSink { base = NoFrameSink() cell = cells.NullCell<webmAlphaSinkData>() } }
+fn NoWebmAlphaSink() WebmAlphaSink { WebmAlphaSink { Base = NoFrameSink() cell = cells.NullCell<webmAlphaSinkData>() } }
 
 fn webmAlphaSinkFields() webmAlphaSinkData {
 
@@ -1351,7 +1351,7 @@ fn webmAlphaSinkFields() webmAlphaSinkData {
 
 fn freshWebmAlphaSink() WebmAlphaSink {
     const cell0 = cells.NewCell(webmAlphaSinkFields())
-    WebmAlphaSink { base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .WebmAlphaSink(cell0.Clone()) } cell = cell0 }
+    WebmAlphaSink { Base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .WebmAlphaSink(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewWebmAlphaSink() WebmAlphaSink {
@@ -1518,21 +1518,21 @@ fn Create(om OutputModule) Result<FrameSink, values.Fault> {
     }
     var sink = NoFrameSink()
     if f.Sequence() {
-        sink = NewSequenceSink(f).base.Clone()
+        sink = NewSequenceSink(f).Base.Clone()
     } else {
         if f.IdValue() == "gif" {
-            sink = NewGifSink().base.Clone()
+            sink = NewGifSink().Base.Clone()
         } else {
             if f.AudioOnly() {
-                sink = NewAudioSink(f).base.Clone()
+                sink = NewAudioSink(f).Base.Clone()
             } else {
                 if f.IdValue() == "vp9-webm" && om.Alpha() {
-                    sink = NewWebmAlphaSink().base.Clone()
+                    sink = NewWebmAlphaSink().Base.Clone()
                 } else {
                     if f.Backend() == "ffmpeg" {
-                        sink = NewFfmpegSink(f).base.Clone()
+                        sink = NewFfmpegSink(f).Base.Clone()
                     } else {
-                        sink = NewGstVideoSink(f).base.Clone()
+                        sink = NewGstVideoSink(f).Base.Clone()
                     }
                 }
             }

@@ -458,7 +458,7 @@ methods propNodeSort {
 
     fn asProperty(self, node PropNode) Property {
         match self {
-            Property(held): Property { base = node.Clone() cell = held.Clone() }
+            Property(held): Property { Base = node.Clone() cell = held.Clone() }
             _: NoProperty()
         }
     }
@@ -472,7 +472,7 @@ methods propNodeSort {
 
     fn asPropGroup(self, node PropNode) PropGroup {
         match self {
-            PropGroup(held): PropGroup { base = node.Clone() cell = held.Clone() }
+            PropGroup(held): PropGroup { Base = node.Clone() cell = held.Clone() }
             _: NoPropGroup()
         }
     }
@@ -516,7 +516,7 @@ struct PropNode implements cells.Handle<PropNode> {
         while !n.IsNull() {
             const g = n.AsPropGroup()
             if !g.IsNull() && !g.Layer().IsNull() return g.Layer()
-            n = n.Parent().base.Clone()
+            n = n.Parent().Base.Clone()
         }
         return NoKeyframeLayer()
     }
@@ -533,7 +533,7 @@ struct PropNode implements cells.Handle<PropNode> {
         var n = self.Clone()
         while !n.IsNull() && !n.Parent().IsNull() {
             parts.Insert(0, n.Key())
-            n = n.Parent().base.Clone()
+            n = n.Parent().Base.Clone()
         }
         return cells.Join("/", parts.Copy())
     }
@@ -586,10 +586,10 @@ struct propertyData {
 }
 
 struct Property implements cells.Handle<Property> {
-    base PropNode
+    Base PropNode
     cell cells.Cell<propertyData>
 
-    fn Clone(self) Property { Property { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) Property { Property { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other Property) bool { self.cell.Same(other.cell) }
 
@@ -696,7 +696,7 @@ struct Property implements cells.Handle<Property> {
     }
 
     fn Duplicate(self) PropNode {
-        const p = NewProperty(self.base.Key(), self.base.Name(), self.Kind(), self.Value())
+        const p = NewProperty(self.Base.Key(), self.Base.Name(), self.Kind(), self.Value())
         p.SetDims(self.Dims())
         p.SetPath(self.Path().Copy() if !self.Path().IsNull() else NoBezPath())
         p.SetText(self.Text().Copy() if !self.Text().IsNull() else NoTextDocument())
@@ -713,7 +713,7 @@ struct Property implements cells.Handle<Property> {
         p.SetAnimatable(self.Animatable())
         p.SetSpatial(self.Spatial())
         p.SetUnit(self.Unit())
-        return p.base.Clone()
+        return p.Base.Clone()
     }
 
     fn IsAnimated(self) bool {
@@ -760,7 +760,7 @@ struct Property implements cells.Handle<Property> {
             self.SortKeys()
         }
         k.SetValue(self.ClampValue(v))
-        self.base.Touch()
+        self.Base.Touch()
         return k
     }
 
@@ -772,7 +772,7 @@ struct Property implements cells.Handle<Property> {
             self.SortKeys()
         }
         k.SetPath(p.Copy())
-        self.base.Touch()
+        self.Base.Touch()
         return k
     }
 
@@ -786,13 +786,13 @@ struct Property implements cells.Handle<Property> {
             self.SortKeys()
         }
         k.SetText(d.Copy())
-        self.base.Touch()
+        self.Base.Touch()
         return k
     }
 
     fn RemoveKey(self, k Keyframe) void {
         discard self.Keys().Remove(k)
-        self.base.Touch()
+        self.Base.Touch()
     }
 
     fn ClearKeys(self) void {
@@ -808,7 +808,7 @@ struct Property implements cells.Handle<Property> {
             }
         }
         self.Keys().Clear()
-        self.base.Touch()
+        self.Base.Touch()
     }
 
     fn ClampValue(self, v samples.Doubles) samples.Doubles {
@@ -825,7 +825,7 @@ struct Property implements cells.Handle<Property> {
 
     fn ApplyValue(self, v samples.Doubles) void {
         self.SetValue(self.ClampValue(v))
-        self.base.Touch()
+        self.Base.Touch()
     }
 
     fn SetValueAt(self, t f64, v samples.Doubles) void {
@@ -1181,7 +1181,7 @@ struct Property implements cells.Handle<Property> {
     }
 }
 
-fn NoProperty() Property { Property { base = NoPropNode() cell = cells.NullCell<propertyData>() } }
+fn NoProperty() Property { Property { Base = NoPropNode() cell = cells.NullCell<propertyData>() } }
 
 fn propertyFields() propertyData {
 
@@ -1209,13 +1209,13 @@ fn propertyFields() propertyData {
 
 fn freshProperty() Property {
     const cell0 = cells.NewCell(propertyFields())
-    Property { base = PropNode { cell = cells.NewCell(propNodeFields()) sort = .Property(cell0.Clone()) } cell = cell0 }
+    Property { Base = PropNode { cell = cells.NewCell(propNodeFields()) sort = .Property(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewProperty(key String, name String, kind PropKind, valueValue samples.Doubles) Property {
     const made = freshProperty()
-    made.base.SetKey(strings.Copy(key))
-    made.base.SetName(strings.Copy(name))
+    made.Base.SetKey(strings.Copy(key))
+    made.Base.SetName(strings.Copy(name))
     made.SetKind(kind)
     made.SetValue(valueValue.Copy())
     made.SetDims(valueValue.Size())
@@ -1231,8 +1231,8 @@ fn NewProperty(key String, name String, kind PropKind, valueValue samples.Double
 
 fn NewPropertyWithPath(key String, name String, path BezPath) Property {
     const made = freshProperty()
-    made.base.SetKey(strings.Copy(key))
-    made.base.SetName(strings.Copy(name))
+    made.Base.SetKey(strings.Copy(key))
+    made.Base.SetName(strings.Copy(name))
     made.SetKind(PropKind.Path)
     made.SetPath(path.Clone())
     made.SetDims(0)
@@ -1242,8 +1242,8 @@ fn NewPropertyWithPath(key String, name String, path BezPath) Property {
 
 fn NewPropertyWithText(key String, name String, text TextDocument) Property {
     const made = freshProperty()
-    made.base.SetKey(strings.Copy(key))
-    made.base.SetName(strings.Copy(name))
+    made.Base.SetKey(strings.Copy(key))
+    made.Base.SetName(strings.Copy(name))
     made.SetKind(PropKind.Text)
     made.SetText(text.Clone())
     made.SetDims(0)
@@ -1279,12 +1279,12 @@ fn SetPropertyTextExpressionHook(fresh TextExpressionHook) void {
 }
 
 struct weakPropGroup {
-    base weakPropNode
+    Base weakPropNode
     cell cells.Weak<propGroupData>
 
-    fn Clone(self) weakPropGroup { weakPropGroup { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) weakPropGroup { weakPropGroup { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
-    fn Get(self) PropGroup { PropGroup { base = self.base.Get() cell = self.cell.Get() } }
+    fn Get(self) PropGroup { PropGroup { Base = self.Base.Get() cell = self.cell.Get() } }
 }
 
 struct propGroupData {
@@ -1297,10 +1297,10 @@ struct propGroupData {
 }
 
 struct PropGroup implements cells.Handle<PropGroup> {
-    base PropNode
+    Base PropNode
     cell cells.Cell<propGroupData>
 
-    fn Clone(self) PropGroup { PropGroup { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) PropGroup { PropGroup { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other PropGroup) bool { self.cell.Same(other.cell) }
 
@@ -1308,7 +1308,7 @@ struct PropGroup implements cells.Handle<PropGroup> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Weak(self) weakPropGroup { weakPropGroup { base = self.base.Weak() cell = self.cell.Weak() } }
+    fn Weak(self) weakPropGroup { weakPropGroup { Base = self.Base.Weak() cell = self.cell.Weak() } }
 
     fn Type(self) String { cells.Read(self.cell, fn(data propGroupData) String { strings.Copy(data.typeValue) }) }
 
@@ -1341,12 +1341,12 @@ struct PropGroup implements cells.Handle<PropGroup> {
     }
 
     fn AddProp(self, node Property) Property {
-        discard self.AddNode(node.base)
+        discard self.AddNode(node.Base)
         return node.Clone()
     }
 
     fn AddGroup(self, node PropGroup) PropGroup {
-        discard self.AddNode(node.base)
+        discard self.AddNode(node.Base)
         return node.Clone()
     }
 
@@ -1385,7 +1385,7 @@ struct PropGroup implements cells.Handle<PropGroup> {
     }
 
     fn Find(self, path String) PropNode {
-        var n = self.base.Clone()
+        var n = self.Base.Clone()
         for part in cells.Split(path, "/", 0).Items() {
             if part == "" continue
             const g = n.AsPropGroup()
@@ -1413,7 +1413,7 @@ struct PropGroup implements cells.Handle<PropGroup> {
 
     fn SetAttr(self, key String, valueValue String) void {
         self.Attrs().Set(strings.Copy(key), strings.Copy(valueValue))
-        self.base.Touch()
+        self.Base.Touch()
     }
 
     fn Num(self, key String, t f64) f64 {
@@ -1435,7 +1435,7 @@ struct PropGroup implements cells.Handle<PropGroup> {
     }
 
     fn Duplicate(self) PropNode {
-        const g = NewPropGroup(self.Type(), self.base.Key(), self.base.Name())
+        const g = NewPropGroup(self.Type(), self.Base.Key(), self.Base.Name())
         g.SetEnabled(self.Enabled())
         const table = self.Attrs()
         for key in table.Keys().Items() {
@@ -1445,7 +1445,7 @@ struct PropGroup implements cells.Handle<PropGroup> {
         for c in self.Children().Items() {
             discard g.AddNode(c.Duplicate())
         }
-        return g.base.Clone()
+        return g.Base.Clone()
     }
 
     fn VisitProps(self, into cells.List<Property>) void {
@@ -1468,7 +1468,7 @@ struct PropGroup implements cells.Handle<PropGroup> {
     }
 }
 
-fn NoPropGroup() PropGroup { PropGroup { base = NoPropNode() cell = cells.NullCell<propGroupData>() } }
+fn NoPropGroup() PropGroup { PropGroup { Base = NoPropNode() cell = cells.NullCell<propGroupData>() } }
 
 fn propGroupFields() propGroupData {
 
@@ -1484,14 +1484,14 @@ fn propGroupFields() propGroupData {
 
 fn freshPropGroup() PropGroup {
     const cell0 = cells.NewCell(propGroupFields())
-    PropGroup { base = PropNode { cell = cells.NewCell(propNodeFields()) sort = .PropGroup(cell0.Clone()) } cell = cell0 }
+    PropGroup { Base = PropNode { cell = cells.NewCell(propNodeFields()) sort = .PropGroup(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewPropGroup(typeValue String, key String, name String) PropGroup {
     const made = freshPropGroup()
     made.SetType(strings.Copy(typeValue))
-    made.base.SetKey(strings.Copy(key))
-    made.base.SetName(strings.Copy(name))
+    made.Base.SetKey(strings.Copy(key))
+    made.Base.SetName(strings.Copy(name))
     made
 }
 

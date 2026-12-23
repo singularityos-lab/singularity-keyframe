@@ -121,7 +121,7 @@ fn AddItem(container PropGroup, item draw.Item, textsValue cells.List<TextDocume
     const grp = item.AsGroup()
     if !grp.IsNull() {
         const g = ShapeGroup(item.Name() if item.Name() != "" else Tr("Group"))
-        g.base.SetKey(container.UniqueKey("group"))
+        g.Base.SetKey(container.UniqueKey("group"))
         for i in range(grp.Children().Size() - 1, 0 - 1, -1) {
             AddItem(g.Group("contents"), grp.Children().At(i), textsValue)
         }
@@ -132,11 +132,11 @@ fn AddItem(container PropGroup, item draw.Item, textsValue cells.List<TextDocume
     if shape.IsNull() return
     const st = item.Style()
     const g = ShapeGroup(item.Name() if item.Name() != "" else Tr("Shape"))
-    g.base.SetKey(container.UniqueKey("group"))
+    g.Base.SetKey(container.UniqueKey("group"))
     const contents = g.Group("contents")
     for p in PathsOf(shape.PageOutline()).Items() {
         const ps = PathShape(p)
-        ps.base.SetKey(contents.UniqueKey("path"))
+        ps.Base.SetKey(contents.UniqueKey("path"))
         discard contents.AddGroup(ps)
     }
     const stroke = ColorOf(st.Stroke(), 1.0)

@@ -1,6 +1,8 @@
 package main
 
+import sinty.i18n
 import sinty.cells
+import sinty.drawing
 import keyframe
 import sinty.numeric
 import sinty.samples
@@ -38,7 +40,7 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn base(self) sit.DrawingArea { values.Must(self.native) }
+    fn Base(self) sit.DrawingArea { values.Must(self.native) }
 
     fn Doc(self) KeyframeDocument { cells.Read(self.cell, fn(data graphEditorData) KeyframeDocument { data.doc.Clone() }) }
 
@@ -102,7 +104,7 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
 
     fn HasCurve(self) bool {
         const p = self.Property()
-        return !p.IsNull() && !p.base.OwnerLayer().IsNull() && p.Dims() > 0 && p.Kind() != keyframe.PropKind.Path
+        return !p.IsNull() && !p.Base.OwnerLayer().IsNull() && p.Dims() > 0 && p.Kind() != keyframe.PropKind.Path
     }
 
     fn Property(self) keyframe.Property {
@@ -111,7 +113,7 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
 
     fn Layer(self) keyframe.KeyframeLayer {
         const p = self.Property()
-        return p.base.OwnerLayer() if !p.IsNull() else keyframe.NoKeyframeLayer()
+        return p.Base.OwnerLayer() if !p.IsNull() else keyframe.NoKeyframeLayer()
     }
 
     fn Fit(self) void {
@@ -157,27 +159,27 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
         }
         self.SetVMin(self.VMin() - vp)
         self.SetVMax(self.VMax() + vp)
-        self.base().QueueDraw()
+        self.Base().QueueDraw()
     }
 
     fn Tx(self, t f64) f64 {
-        return f64.From(GraphEditorMargin()) + (t - self.TMin()) / (self.TMax() - self.TMin()) * f64.From(self.base().GetWidth() - GraphEditorMargin() * 2)
+        return f64.From(GraphEditorMargin()) + (t - self.TMin()) / (self.TMax() - self.TMin()) * f64.From(self.Base().GetWidth() - GraphEditorMargin() * 2)
     }
 
     fn Vy(self, v f64) f64 {
-        return f64.From(self.base().GetHeight() - GraphEditorMargin()) - (v - self.VMin()) / (self.VMax() - self.VMin()) * f64.From(self.base().GetHeight() - GraphEditorMargin() * 2)
+        return f64.From(self.Base().GetHeight() - GraphEditorMargin()) - (v - self.VMin()) / (self.VMax() - self.VMin()) * f64.From(self.Base().GetHeight() - GraphEditorMargin() * 2)
     }
 
     fn Xt(self, x f64) f64 {
-        return self.TMin() + (x - f64.From(GraphEditorMargin())) / f64.From(self.base().GetWidth() - GraphEditorMargin() * 2) * (self.TMax() - self.TMin())
+        return self.TMin() + (x - f64.From(GraphEditorMargin())) / f64.From(self.Base().GetWidth() - GraphEditorMargin() * 2) * (self.TMax() - self.TMin())
     }
 
     fn Yv(self, y f64) f64 {
-        return self.VMin() + (f64.From(self.base().GetHeight() - GraphEditorMargin()) - y) / f64.From(self.base().GetHeight() - GraphEditorMargin() * 2) * (self.VMax() - self.VMin())
+        return self.VMin() + (f64.From(self.Base().GetHeight() - GraphEditorMargin()) - y) / f64.From(self.Base().GetHeight() - GraphEditorMargin() * 2) * (self.VMax() - self.VMin())
     }
 
     fn Color(self, cr sit.Canvas, name String, alpha f64) void {
-        match self.base().AsWidget().LookupColor(name) {
+        match self.Base().AsWidget().LookupColor(name) {
             Some(c): { cr.SetSourceRgba(c.Red, c.Green, c.Blue, c.Alpha * alpha) }
             None: { cr.SetSourceRgba(0.85, 0.85, 0.85, alpha) }
         }
@@ -188,7 +190,7 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
         cr.Paint()
         const p = self.Property()
         const l = self.Layer()
-        const layout = self.base().CreatePangoLayout("")
+        const layout = drawing.NewWidgetLayout(self.Base(), "")
         if !self.HasCurve() return
         self.Color(cr, "window_fg_color", 0.08)
         cr.SetLineWidth(1.0)
@@ -203,7 +205,7 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
             layout.Show(cr)
             self.Color(cr, "window_fg_color", 0.08)
         }
-        layout.SetText(p.base.Name() + "  " + (Tr("Speed Graph") if self.SpeedMode() else Tr("Value Graph")))
+        layout.SetText(p.Base.Name() + "  " + (Tr("Speed Graph") if self.SpeedMode() else Tr("Value Graph")))
         self.Color(cr, "window_fg_color", 0.8)
         cr.MoveTo(f64.From(GraphEditorMargin()), 4.0)
         layout.Show(cr)
@@ -229,7 +231,7 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
                 } else {
                     cr.SetSourceRgba(self.DimColors().At(d, 0), self.DimColors().At(d, 1), self.DimColors().At(d, 2), 1.0 if d == 0 else 0.8)
                 }
-                if !l.ThreeD() && (p.base.Key() == "position" || p.base.Key() == "anchor" || p.base.Key() == "scale") && d == 2 {
+                if !l.ThreeD() && (p.Base.Key() == "position" || p.Base.Key() == "anchor" || p.Base.Key() == "scale") && d == 2 {
                     d += 1
                     continue
                 }
@@ -393,7 +395,7 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
         const y = self.PressY() + dy
         if self.Drag() == "key" {
             const fps = self.Doc().Comp().Fps()
-            const nt = numeric.Round(l.CompTime(self.KeyT0()) * fps + dx / f64.From(self.base().GetWidth() - GraphEditorMargin() * 2) * (self.TMax() - self.TMin()) * fps) / fps
+            const nt = numeric.Round(l.CompTime(self.KeyT0()) * fps + dx / f64.From(self.Base().GetWidth() - GraphEditorMargin() * 2) * (self.TMax() - self.TMin()) * fps) / fps
             self.DragKey().SetTime(l.LayerTime(nt))
             var nv = self.KeyV0().Copy()
             if p.Dims() == 1 {
@@ -401,8 +403,8 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
             }
             self.DragKey().SetValue(p.ClampValue(nv))
             p.SortKeys()
-            p.base.Touch()
-            self.base().QueueDraw()
+            p.Base.Touch()
+            self.Base().QueueDraw()
         } else {
             if self.Drag() == "handle" {
                 const times = p.EffectiveTimes()
@@ -439,8 +441,8 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
                         p.Keys().At(s + 1).SetAutoBezier(false)
                     }
                 }
-                p.base.Touch()
-                self.base().QueueDraw()
+                p.Base.Touch()
+                self.Base().QueueDraw()
             }
         }
     }
@@ -477,18 +479,18 @@ fn freshGraphEditor() GraphEditor {
 fn NewGraphEditor(doc KeyframeDocument) GraphEditor {
     const made = freshGraphEditor()
     made.SetDoc(doc.Clone())
-    made.base().SetHexpand(true)
-    made.base().SetVexpand(true)
+    made.Base().SetHexpand(true)
+    made.Base().SetVexpand(true)
     const owner = made.Clone()
-    made.base().SetDrawFunc(fn(value1 sit.DrawingArea, value2 sit.Canvas, value3 i32, value4 i32) void capture($owner) { discard owner.Draw(value1, value2, value3, value4) })
-    made.base().AddCssClass("keyframe-graph")
+    made.Base().SetDrawFunc(fn(value1 sit.DrawingArea, value2 sit.Canvas, value3 i32, value4 i32) void capture($owner) { discard owner.Draw(value1, value2, value3, value4) })
+    made.Base().AddCssClass("keyframe-graph")
     const click = sit.NewGestureClick()
     const sender = click
     const owner2 = made.Clone()
     discard click.OnPressed(fn(part0 i32, part1 f64, part2 f64) void capture($owner2, sender) {
         owner2.OnPress(sender, part0, part1, part2)
     })
-    made.base().AddController(click)
+    made.Base().AddController(click)
     const dr = sit.NewGestureDrag()
     const owner3 = made.Clone()
     discard dr.OnDragUpdate(fn(value1 f64, value2 f64) void capture($owner3) { discard owner3.OnDrag(value1, value2) })
@@ -501,7 +503,7 @@ fn NewGraphEditor(doc KeyframeDocument) GraphEditor {
         }
         owner4.SetDrag("")
     })
-    made.base().AddController(dr)
+    made.Base().AddController(dr)
     const scroll = sit.NewEventControllerScroll(sit.EventControllerScrollFlagsVertical())
     const owner5 = made.Clone()
     discard scroll.OnScroll(fn(dx f64, dy f64) bool capture($owner5) {
@@ -510,22 +512,22 @@ fn NewGraphEditor(doc KeyframeDocument) GraphEditor {
         const half = (owner5.TMax() - owner5.TMin()) / 2.0 * f
         owner5.SetTMin(c - half)
         owner5.SetTMax(c + half)
-        owner5.base().QueueDraw()
+        owner5.Base().QueueDraw()
         return true
     })
-    made.base().AddController(scroll)
+    made.Base().AddController(scroll)
     const owner6 = made.Clone()
     discard doc.OnSelectionChanged(fn() void capture($owner6) {
         owner6.Fit()
-        owner6.base().QueueDraw()
+        owner6.Base().QueueDraw()
     })
     const owner7 = made.Clone()
     discard doc.OnContentChanged(fn() void capture($owner7) {
-        owner7.base().QueueDraw()
+        owner7.Base().QueueDraw()
     })
     const owner8 = made.Clone()
     discard doc.OnTimeChanged(fn() void capture($owner8) {
-        owner8.base().QueueDraw()
+        owner8.Base().QueueDraw()
     })
     made
 }

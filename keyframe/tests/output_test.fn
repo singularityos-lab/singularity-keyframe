@@ -1,0 +1,1108 @@
+package keyframe
+
+import sinty.cells
+import sinty.drawing
+import sinty.jsondoc
+import sinty.media
+import sinty.numeric
+import sinty.platform
+import sinty.samples
+import sinty.streams
+import sinty.values
+import std.format
+import std.text as strings
+
+struct decodedData {
+    frames i32
+    width i32
+    height i32
+    first values.Octets
+    last values.Octets
+    alphaSeen bool
+}
+
+struct Decoded implements cells.Handle<Decoded> {
+    cell cells.Cell<decodedData>
+
+    fn Clone(self) Decoded { Decoded { cell = self.cell.Clone() } }
+
+    fn Same(self, other Decoded) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Frames(self) i32 { cells.Read(self.cell, fn(data decodedData) i32 { data.frames }) }
+
+    fn SetFrames(self, value i32) void { self.cell.Edit(fn(&data decodedData) void capture(value) { data.frames = value }) }
+
+    fn Width(self) i32 { cells.Read(self.cell, fn(data decodedData) i32 { data.width }) }
+
+    fn SetWidth(self, value i32) void { self.cell.Edit(fn(&data decodedData) void capture(value) { data.width = value }) }
+
+    fn Height(self) i32 { cells.Read(self.cell, fn(data decodedData) i32 { data.height }) }
+
+    fn SetHeight(self, value i32) void { self.cell.Edit(fn(&data decodedData) void capture(value) { data.height = value }) }
+
+    fn First(self) values.Octets { cells.Read(self.cell, fn(data decodedData) values.Octets { data.first.Clone() }) }
+
+    fn SetFirst(self, value values.Octets) void { self.cell.Edit(fn(&data decodedData) void capture(value) { data.first = value.Clone() }) }
+
+    fn Last(self) values.Octets { cells.Read(self.cell, fn(data decodedData) values.Octets { data.last.Clone() }) }
+
+    fn SetLast(self, value values.Octets) void { self.cell.Edit(fn(&data decodedData) void capture(value) { data.last = value.Clone() }) }
+
+    fn AlphaSeen(self) bool { cells.Read(self.cell, fn(data decodedData) bool { data.alphaSeen }) }
+
+    fn SetAlphaSeen(self, value bool) void { self.cell.Edit(fn(&data decodedData) void capture(value) { data.alphaSeen = value }) }
+}
+
+fn NoDecoded() Decoded { Decoded { cell = cells.NullCell<decodedData>() } }
+
+fn decodedFields() decodedData {
+
+    decodedData {
+        frames = 0
+        width = 0
+        height = 0
+        first = values.NewOctets(0)
+        last = values.NewOctets(0)
+        alphaSeen = false
+    }
+}
+
+fn freshDecoded() Decoded {
+
+    Decoded { cell = cells.NewCell(decodedFields()) }
+}
+
+fn NewDecoded() Decoded {
+    const made = freshDecoded()
+    made
+}
+
+@threadlocal
+var dirKept String = ""
+
+fn OutputDir() String { outputDirKept.With(fn(value String) String { strings.Copy(value) }) }
+
+fn OutputSetDir(fresh String) void {
+    outputDirKept.Edit(fn(&value String) void capture(fresh) { value = strings.Copy(fresh) })
+}
+
+fn DecodeVideo(path String) Decoded {
+    const d = NewDecoded()
+    const pipe = media.ParsePipeline("filesrc name=src ! decodebin ! videoconvert ! video/x-raw,format=RGBA ! appsink name=sink sync=false") else {
+        Check(false, "decode " + path)
+        return d
+    }
+    const source = pipe.Find("src") else { return d }
+    const sink = pipe.Find("sink") else { return d }
+    discard source.SetText("location", path)
+    discard pipe.SetState(.Playing)
+    while true {
+        const sample = sink.Pull(20 * media.MediaSecond()) else { break }
+        const shape = sample.Picture() else { break }
+        d.SetWidth(shape.Width)
+        d.SetHeight(shape.Height)
+        const copy = values.OctetsOfBytes(sample.Data())
+        if d.Frames() == 0 { d.SetFirst(copy) }
+        d.SetLast(copy)
+        for i in range(3, copy.Size(), 4) {
+            if i32.From(copy.At(i)) < 128 { d.SetAlphaSeen(true) }
+        }
+        d.SetFrames(d.Frames() + 1)
+    }
+    discard pipe.SetState(.Null)
+    d
+}
+
+fn HasAudioStream(path String, &duration f64) bool {
+    duration = 0.0
+    const info = MediaFactsDiscover(path) else { return false }
+    duration = info.Duration()
+    info.AudioStreams() > 0
+}
+
+fn BuildProject(&comp Composition) Project {
+    const p = NewProject()
+    comp = NewComposition("Out", 64, 48, 10.0, 1.0)
+    p.AddItem(comp.Base)
+    const bg = Solid(comp, "Half", samples.DoublesOf([0.0, 0.0, 1.0, 0.5]), 32, 48)
+    bg.Transform().Prop("position").SetValue(samples.DoublesOf([48.0, 24.0, 0.0]))
+    comp.AddLayer(bg, 0)
+    const red = Solid(comp, "Red", samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 16, 16)
+    discard red.Transform().Prop("position").SetKey(0.0, samples.DoublesOf([8.0, 24.0, 0.0]))
+    discard red.Transform().Prop("position").SetKey(0.9, samples.DoublesOf([40.0, 24.0, 0.0]))
+    comp.AddLayer(red, 0)
+    const sr = 48000
+    const clip = NewAudioClip()
+    clip.SetSamples(samples.NewSingles(sr * 2 * 2))
+    for i in range(0, sr * 2, 1) {
+        const v = values.Single(0.5 * numeric.Sin(2.0 * numeric.Pi() * 440.0 * f64.From(i) / f64.From(sr)))
+        clip.Samples().Set(i * 2, v)
+        clip.Samples().Set(i * 2 + 1, v)
+    }
+    const wav = values.JoinPath([OutputDir(), "tone.wav"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(wav, WavEncode(clip)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got = MediaPoolProbe(wav) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const f = got.Clone()
+        p.AddItem(f.Base)
+        const al = FootageLayer(comp, f)
+        al.Root().Group("audio").Prop("levels").SetValue(samples.DoublesOf([-6.0, -6.0]))
+        al.SetOutPoint(1.0)
+        comp.AddLayer(al, 0)
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "audio fixture " + e.Message)
+        }
+        None: {}
+    }
+    return p
+}
+
+fn TestAudioMix() void {
+    var comp = NoComposition()
+    const p = BuildProject(&comp)
+    const r = NewKeyframeRenderer(p)
+    const mix = AudioMixMix(p, r.Media(), comp, 0.0, 1.0, 0)
+    Check(mix.Samples().Size() == 48000 * 2, "mix length")
+    const rms = Rms(mix, 0.1, 0.9)
+    Check(Near(rms, 0.5 / numeric.Sqrt(2.0) * DbToGain(-6.0), 0.01), "mix applies -6 dB level (rms " + values.Fixed(rms, 4) + ")")
+    const wav = WavEncode(mix)
+    Check(i32.From(wav.At(0)) == 82 && i32.From(wav.At(8)) == 87 && wav.Size() == 44 + 48000 * 2 * 2, "wav header and size")
+    const back = WavDecode(wav)
+    Check(!back.IsNull() && back.Rate() == 48000 && back.Channels() == 2, "wav decodes")
+    const levels = comp.Layers().At(0).Root().Group("audio").Prop("levels")
+    discard levels.SetKey(0.0, samples.DoublesOf([-96.0, -96.0]))
+    discard levels.SetKey(1.0, samples.DoublesOf([0.0, 0.0]))
+    const ramp = AudioMixMix(p, r.Media(), comp, 0.0, 1.0, 0)
+    Check(Rms(ramp, 0.0, 0.2) < Rms(ramp, 0.8, 1.0), "animated level ramps up")
+    comp.Layers().At(0).SetAudio(false)
+    Check(Peak(AudioMixMix(p, r.Media(), comp, 0.0, 1.0, 0)) == 0.0, "audio switch mutes")
+}
+
+fn RenderOne(p Project, comp Composition, formatValue String, alpha bool, depth i32) Result<String, values.Fault> {
+    const om = NewOutputModule()
+    om.SetFormat(strings.Copy(formatValue))
+    om.SetAlpha(alpha)
+    om.SetBitDepth(depth)
+    const f = EncodersFind(formatValue)
+    om.SetPath(values.JoinPath([OutputDir(), formatValue + "/f_####." + f.Extension() if f.Sequence() else formatValue + "." + f.Extension()]))
+    const outs = cells.Handles<OutputModule>()
+    outs.Add(om.Clone())
+    const framesSeen = values.NewIntVar(0)
+    const framesSeen2 = framesSeen.Clone()
+    const got = RenderJobsRender(p, comp, outs, 0.0, comp.Duration(), 1, true, streams.NoCancellable(), NewRenderProgress(fn(fr f64, n i32) void capture($framesSeen2) {
+        framesSeen2.Set(framesSeen2.Get() + 1)
+    })) else fault { return .Err(fault) }
+    const res = got.Clone()
+    Check(f.AudioOnly() || framesSeen.Get() >= 10, formatValue + " progress reported")
+    return .Ok(res.At(0))
+}
+
+fn RedAt(px values.Octets, w i32, x i32, y i32, what String) void {
+    const i = (y * w + x) * 4
+    Check(px.Size() > i + 3 && i32.From(px.At(i)) > 200 && i32.From(px.At(i + 1)) < 60 && i32.From(px.At(i + 2)) < 60, what + (" red pixel (" + format.I32(i32.From(px.At(i)) if px.Size() > i + 2 else -1) + "," + format.I32(i32.From(px.At(i + 1)) if px.Size() > i + 2 else -1) + "," + format.I32(i32.From(px.At(i + 2)) if px.Size() > i + 2 else -1) + ")"))
+}
+
+fn DamageImages(tiff values.Octets, exr values.Octets) void {
+    const rand = platform.NewRandWithSeed(13)
+    for round in range(0, 300, 1) {
+        const t = tiff.Copy()
+        const e = exr.Copy()
+        const flips = 1 + rand.IntRange(0, 6)
+        for i in range(0, flips, 1) {
+            t.Set(rand.IntRange(0, numeric.MinInt(t.Size(), 400)), values.ByteOfI32(rand.IntRange(0, 256)))
+            e.Set(rand.IntRange(0, numeric.MinInt(e.Size(), 600)), values.ByteOfI32(rand.IntRange(0, 256)))
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = TiffDecode(t) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        var failure2 Option<values.Fault> = .None
+        while true {
+            const got = ExrDecode(e) else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            break
+        }
+    }
+    Check(true, "damaged tiff and exr do not crash")
+}
+
+fn TestFormats() void {
+    var comp = NoComposition()
+    const p = BuildProject(&comp)
+    for f in Formats().Items() {
+        values.Print("format " + f.IdValue() + " " + ("available" if f.Available() else "unavailable") + " " + f.Reason() + "\n")
+    }
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = RenderOne(p, comp, "png-sequence", true, 16) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const png = strings.Copy(got)
+        const got2 = ImageIOLoad(png, "srgb") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const img = got2.Clone()
+        Check(img.Width() == 64 && img.Height() == 48, "png size")
+        var r = 0.0
+        var g = 0.0
+        var b = 0.0
+        var a = 0.0
+        img.GetPixel(8, 24, &r, &g, &b, &a)
+        Check(r > 0.95 && a > 0.99, "png first frame red")
+        img.GetPixel(48, 2, &r, &g, &b, &a)
+        Check(Near(a, 0.5, 0.01), "png keeps half alpha")
+        var count = 0
+        var failure2 Option<values.Fault> = .None
+        while true {
+            const got3 = values.OpenFolder(values.DirectoryName(png)) else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            const d = got3.Clone()
+            while !d.ReadName().IsNone() {
+                count += 1
+            }
+            break
+        }
+        Check(count == 10, "png sequence has 10 frames")
+        const got3 = RenderOne(p, comp, "tiff-sequence", true, 32) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const tif = strings.Copy(got3)
+        var data = values.NoOctets()
+        const got4 = values.ReadFile(tif) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got4.Clone()
+        const got5 = TiffDecode(data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const timg = got5.Clone()
+        timg.GetPixel(48, 2, &r, &g, &b, &a)
+        Check(Near(a, 0.5, 1e-4) && Near(b, 1.0, 1e-4), "tiff float keeps straight colour and alpha")
+        const got6 = RenderOne(p, comp, "exr-sequence", true, 16) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const exr = strings.Copy(got6)
+        const got7 = values.ReadFile(exr) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got7.Clone()
+        const got8 = ExrDecode(data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const eimg = got8.Clone()
+        eimg.GetPixel(8, 24, &r, &g, &b, &a)
+        Check(Near(r, 1.0, 2e-3), "exr half frame")
+        var tiffData = values.NoOctets()
+        const got9 = values.ReadFile(tif) else fault {
+            failure = .Some(fault)
+            break
+        }
+        tiffData = got9.Clone()
+        DamageImages(tiffData, data)
+        if EncodersFind("jpeg-sequence").Available() {
+            const got10 = RenderOne(p, comp, "jpeg-sequence", false, 8) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const jpg = strings.Copy(got10)
+            const got11 = drawing.OpenPicture(jpg) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const pb = got11.Clone()
+            Check(pb.Width() == 64, "jpeg decodes")
+        }
+        if EncodersFind("webp-sequence").Available() {
+            const got10 = RenderOne(p, comp, "webp-sequence", true, 8) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const webp = strings.Copy(got10)
+            const got11 = drawing.OpenPicture(webp) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const wpb = got11.Clone()
+            Check(wpb.Width() == 64 && wpb.At(0, 0) / 0x1000000 < 255, "webp decodes with alpha")
+        }
+        const got10 = RenderOne(p, comp, "gif", true, 8) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const gif = strings.Copy(got10)
+        const got11 = drawing.OpenPicture(gif) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const gpb = got11.Clone()
+        Check(gpb.Width() == 64, "gif has the size of the composition")
+        RedAt(gpb.Load().Flattened(), 64, 8, 24, "gif")
+        var gd = values.NoOctets()
+        const gifData = values.ReadFile(gif) else fault {
+            failure = .Some(fault)
+            break
+        }
+        gd = gifData.Clone()
+        var frames = 0
+        var i = 0
+        while i + 1 < gd.Size() {
+            if i32.From(gd.At(i)) == 0x21 && i32.From(gd.At(i + 1)) == 0xF9 {
+                frames += 1
+            }
+            i += 1
+        }
+        Check(frames > 1, "gif is animated")
+        Check(frames == 10, "gif has 10 frames")
+        for id in cells.TextsOf(["h264-mp4", "hevc-mp4", "av1-mp4", "av1-webm", "vp9-webm", "png-mov"]).Items() {
+            const f2 = EncodersFind(id)
+            if !f2.Available() {
+                values.Print("skip " + id + ": " + f2.Reason() + "\n")
+                continue
+            }
+            const got12 = RenderOne(p, comp, id, id == "png-mov", 8) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const path = strings.Copy(got12)
+            const d = DecodeVideo(path)
+            Check(d.Frames() == 10, id + (" decodes 10 frames (got " + format.I32(d.Frames()) + ")"))
+            Check(d.Width() == 64 && d.Height() == 48, id + " size")
+            RedAt(d.First(), d.Width(), 8, 24, id)
+            var dur = 0.0
+            const au = HasAudioStream(path, &dur)
+            Check(au, id + " has the audio track")
+            Check(Near(dur, 1.0, 0.15), id + (" duration " + values.Fixed(dur, 3)))
+            if id == "png-mov" {
+                Check(d.AlphaSeen(), "png-mov keeps alpha")
+            }
+        }
+        if !failure.IsNone() break
+        const got12 = RenderOne(p, comp, "vp9-webm", true, 8) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const alpha = strings.Copy(got12)
+        const ad = DecodeVideo(alpha)
+        Check(ad.Frames() >= 9, "vp9 alpha decodes with GStreamer (got " + format.I32(ad.Frames()) + ")")
+        const ffa = FfmpegPath()
+        if !ffa.IsNone() {
+            const got13 = streams.NewSubprocess(cells.TextsOf([cells.OrEmpty(ffa), "-v", "error", "-c:v", "libvpx-vp9", "-i", strings.Copy(alpha), "-f", "rawvideo", "-pix_fmt", "rgba", "-"]), 4 | 16) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const probe = got13.Clone()
+            const said = probe.Communicate(values.NoOctets(), streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const raw = said.Output.Clone()
+            Check(raw.Size() == 64 * 48 * 4 * 10, "vp9 alpha: ffmpeg decodes all 10 frames")
+            var clear = false
+            var half = false
+            for i2 in range(3, 64 * 48 * 4, 4) {
+                if i32.From(raw.At(i2)) == 0 {
+                    clear = true
+                }
+                if i32.From(raw.At(i2)) > 100 && i32.From(raw.At(i2)) < 160 {
+                    half = true
+                }
+            }
+            Check(clear && half, "vp9 alpha: ffmpeg sees transparent and half transparent pixels")
+        }
+        Check(ad.AlphaSeen(), "vp9 alpha channel survives decoding")
+        RedAt(ad.First(), ad.Width(), 8, 24, "vp9 alpha")
+        var adur = 0.0
+        Check(HasAudioStream(alpha, &adur), "vp9 alpha webm has audio")
+        var failure3 Option<values.Fault> = .None
+        while true {
+            const got13 = RenderOne(p, comp, "dnxhr-mov", false, 8) else fault {
+                failure3 = .Some(fault)
+                break
+            }
+            Check(!EncodersFind("dnxhr-mov").Available(), "dnxhr rejects tiny frames")
+            break
+        }
+        match failure3 {
+            Some(e): {
+                Check(strings.Contains(e.Message, "256"), "dnxhr explains the minimum size")
+            }
+            None: {}
+        }
+        var big = NoComposition()
+        const pbig = BuildProject(&big)
+        big.SetWidth(256)
+        big.SetHeight(144)
+        for id2 in cells.TextsOf(["prores-4444-mov", "prores-422-mov", "dnxhr-mov"]).Items() {
+            const f2 = EncodersFind(id2)
+            if !f2.Available() {
+                values.Print("skip " + id2 + ": " + f2.Reason() + "\n")
+                continue
+            }
+            const got13 = RenderOne(pbig, big, id2, id2 == "prores-4444-mov", 8) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const path = strings.Copy(got13)
+            Check(values.FileExists(path), id2 + " written")
+            const ff = FfmpegPath()
+            if !ff.IsNone() {
+                const got14 = streams.NewSubprocess(cells.TextsOf([cells.OrEmpty(ff), "-v", "error", "-i", strings.Copy(path), "-f", "rawvideo", "-pix_fmt", "rgba", "-"]), 4 | 16) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const probe = got14.Clone()
+                const said = probe.Communicate(values.NoOctets(), streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const raw = said.Output.Clone()
+                Check(raw.Size() == 256 * 144 * 4 * 10, id2 + (" ffmpeg decodes 10 frames (" + format.I32(raw.Size()) + " bytes)"))
+                RedAt(raw.Slice(0, 256 * 144 * 4), 256, 8, 24, id2)
+                if id2 == "prores-4444-mov" {
+                    var seen = false
+                    for i2 in range(3, 256 * 144 * 4, 4) {
+                        if i32.From(raw.At(i2)) < 200 {
+                            seen = true
+                        }
+                    }
+                    Check(seen, "prores 4444 keeps alpha")
+                }
+            }
+        }
+        if !failure.IsNone() break
+        for id3 in cells.TextsOf(["wav", "flac", "aac"]).Items() {
+            const f2 = EncodersFind(id3)
+            if !f2.Available() continue
+            const got13 = RenderOne(p, comp, id3, false, 8) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const path = strings.Copy(got13)
+            var dur = 0.0
+            Check(HasAudioStream(path, &dur), id3 + " audio stream")
+            Check(Near(dur, 1.0, 0.1), id3 + (" duration " + values.Fixed(dur, 3)))
+        }
+        if !failure.IsNone() break
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "formats: " + e.Message)
+        }
+        None: {}
+    }
+    const cancel = streams.NewCancellable()
+    const om = NewOutputModule()
+    om.SetFormat("png-sequence")
+    om.SetPath(values.JoinPath([OutputDir(), "cancel/f_####.png"]))
+    const list = cells.Handles<OutputModule>()
+    list.Add(om.Clone())
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const cancel2 = cancel.Clone()
+        const got = RenderJobsRender(p, comp, list, 0.0, 1.0, 1, false, cancel, NewRenderProgress(fn(f2 f64, n i32) void capture($cancel2) {
+            if n == 2 {
+                cancel2.Cancel()
+            }
+        })) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        Check(false, "cancel should stop")
+        break
+    }
+    match failure2 {
+        Some(e): {
+            Check(e.Matches("Singularity.Apps.Keyframe.EncodeError.CANCELLED"), "cancellation reported")
+        }
+        None: {}
+    }
+    const bad = NewOutputModule()
+    bad.SetFormat("nope")
+    var failure3 Option<values.Fault> = .None
+    while true {
+        const got = Create(bad) else fault {
+            failure3 = .Some(fault)
+            break
+        }
+        Check(false, "unknown format rejected")
+        break
+    }
+    match failure3 {
+        Some(e): {
+            Check(strings.Contains(e.Message, "nope"), "clear error for unknown format")
+        }
+        None: {}
+    }
+    Check(FramePath("/x/a_####.png", 7, "png") == "/x/a_0007.png", "frame path padding")
+    Check(FramePath("/x/a.png", 7, "png") == "/x/a_00007.png", "frame path without hashes")
+}
+
+fn TestCli() void {
+    const cli = values.EnvironmentText("KEYFRAME_RENDER_CLI")
+    if cli.IsNone() || cells.IsText(cli, "") {
+        values.Print("skip cli: KEYFRAME_RENDER_CLI not set\n")
+        return
+    }
+    var comp = NoComposition()
+    const p = BuildProject(&comp)
+    const item = NewRenderItem(comp.Base.IdValue())
+    const om = NewOutputModule()
+    om.SetFormat("png-sequence")
+    om.SetPath(values.JoinPath([OutputDir(), "cli/frame_###.png"]))
+    item.Outputs().Add(om.Clone())
+    p.RenderQueue().Add(item.Clone())
+    const path = values.JoinPath([OutputDir(), "cli.keyframe"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = Save(p, path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got = streams.NewSubprocess(cells.TextsOf([cells.OrEmpty(cli), "--project", strings.Copy(path), "--item", item.IdValue()]), 4 | 16) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const proc = got.Clone()
+        var so Option<String> = .None
+        var se Option<String> = .None
+        var output Option<String> = .None
+        var errors Option<String> = .None
+        const got2 = proc.CommunicateUtf8(.None, &output, &errors, streams.NoCancellable()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        so = output
+        se = errors
+        Check(proc.ExitStatus() == 0, "cli exits 0: " + cells.OrEmpty(se))
+        Check(strings.Contains(cells.OrEmpty(so), "progress 1.0000") && strings.Contains(cells.OrEmpty(so), "frame 9") && strings.Contains(cells.OrEmpty(so), "done ") && strings.Contains(cells.OrEmpty(so), "frame_000.png"), "cli protocol lines")
+        Check(values.FileExists(values.JoinPath([OutputDir(), "cli/frame_009.png"])), "cli wrote last frame")
+        const got3 = streams.NewSubprocess(cells.TextsOf([cells.OrEmpty(cli), "--project", strings.Copy(path), "--item", "missing"]), 4) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bad = got3.Clone()
+        var bo Option<String> = .None
+        var output2 Option<String> = .None
+        var errors2 Option<String> = .None
+        const got4 = bad.CommunicateUtf8(.None, &output2, &errors2, streams.NoCancellable()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        bo = output2
+        Check(bad.ExitStatus() == 2 && strings.StartsWith(cells.OrEmpty(bo), "error "), "cli reports missing item")
+        const got5 = streams.NewSubprocess(cells.TextsOf([cells.OrEmpty(cli), "--list-formats"]), 4) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const list = got5.Clone()
+        var lo Option<String> = .None
+        var output3 Option<String> = .None
+        var errors3 Option<String> = .None
+        const got6 = list.CommunicateUtf8(.None, &output3, &errors3, streams.NoCancellable()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        lo = output3
+        Check(strings.Contains(cells.OrEmpty(lo), "format h264-mp4|"), "cli lists formats")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "cli " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn LottieSource(p Project) Composition {
+    const comp = NewComposition("Lottie", 200, 120, 25.0, 2.0)
+    p.AddItem(comp.Base)
+    const nested = NewComposition("Inner", 50, 50, 25.0, 2.0)
+    p.AddItem(nested.Base)
+    const dot = Solid(nested, "Dot", samples.DoublesOf([0.0, 1.0, 0.0, 1.0]), 20, 20)
+    dot.Transform().Prop("position").SetValue(samples.DoublesOf([25.0, 25.0, 0.0]))
+    nested.AddLayer(dot, 0)
+    const pre = PrecompLayer(comp, nested)
+    pre.Transform().Prop("position").SetValue(samples.DoublesOf([170.0, 30.0, 0.0]))
+    comp.AddLayer(pre, 0)
+    const nul = NullLayer(comp)
+    discard nul.Transform().Prop("position").SetKey(0.0, samples.DoublesOf([60.0, 60.0, 0.0]))
+    discard nul.Transform().Prop("position").SetKey(1.5, samples.DoublesOf([120.0, 70.0, 0.0]))
+    nul.Transform().Prop("position").Keys().At(0).SetEasyEase()
+    nul.Transform().Prop("position").Keys().At(1).SetEasyEase()
+    comp.AddLayer(nul, 0)
+    const shape = ShapeLayer(comp, "Shape")
+    const grp = ShapeGroup("Box")
+    const c = grp.Group("contents")
+    discard c.AddGroup(Rect(40.0, 30.0, 6.0))
+    discard c.AddGroup(Fill(samples.DoublesOf([1.0, 0.5, 0.0, 1.0])))
+    const st = Stroke(samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 3.0)
+    discard c.AddGroup(st)
+    const tm = FactoryTrim()
+    discard tm.Prop("end").SetKey(0.0, samples.DoublesOf([0.0]))
+    discard tm.Prop("end").SetKey(1.0, samples.DoublesOf([100.0]))
+    tm.Prop("end").Keys().At(0).SetOutInterp(Interp.Hold)
+    discard c.AddGroup(tm)
+    discard shape.Contents().AddGroup(grp)
+    discard shape.Contents().AddGroup(Repeater(2))
+    discard shape.Transform().Prop("rotation").SetKey(0.0, samples.DoublesOf([0.0]))
+    discard shape.Transform().Prop("rotation").SetKey(2.0, samples.DoublesOf([90.0]))
+    shape.SetParentId(nul.IdValue())
+    shape.Transform().Prop("position").SetValue(samples.DoublesOf([0.0, 0.0, 0.0]))
+    const m = Mask(BezPathRect(-60.0, -40.0, 120.0, 80.0), "add")
+    discard shape.Masks().AddGroup(m)
+    discard EffectRegistryAddToLayer(shape, "gaussian-blur")
+    comp.AddLayer(shape, 0)
+    const text = TextLayer(comp, "Hi")
+    text.SetName("Hi")
+    text.TextGroup().Prop("source-text").Text().SetSize(24.0)
+    text.Transform().Prop("position").SetValue(samples.DoublesOf([100.0, 110.0, 0.0]))
+    const an = TextAnimator("Fade")
+    discard an.Group("selectors").AddGroup(RangeSelector())
+    const op = AnimatorProperty("opacity")
+    op.SetValue(samples.DoublesOf([0.0]))
+    discard an.Group("properties").AddProp(op)
+    discard text.TextGroup().Group("animators").AddGroup(an)
+    comp.AddLayer(text, 0)
+    const matteSrc = Solid(comp, "MatteSrc", samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 200, 60)
+    const matted = Solid(comp, "Matted", samples.DoublesOf([0.2, 0.4, 1.0, 1.0]), 200, 120)
+    comp.AddLayer(matted, comp.Layers().Size())
+    comp.AddLayer(matteSrc, comp.Layers().Size() - 1)
+    matted.SetMatteMode(MatteMode.Alpha)
+    matteSrc.Transform().Prop("position").SetValue(samples.DoublesOf([100.0, 90.0, 0.0]))
+    return comp
+}
+
+fn TestLottie() void {
+    const p = NewProject()
+    const comp = LottieSource(p)
+    const ex = NewLottieExport(p)
+    const text = ex.Export(comp)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = JsonUtilParse(text) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const root = got.GetObject()
+        Check(JsonUtilNum(root, "fr", 0.0) == 25.0 && JsonUtilNum(root, "op", 0.0) == 50.0 && JsonUtilNum(root, "w", 0.0) == 200.0, "lottie header")
+        const layers = root.GetArrayMember("layers")
+        Check(layers.GetLength() == values.UintOfI32(comp.Layers().Size()), "lottie layer count")
+        var types = cells.Ints()
+        for e in layers.GetElements().Items() {
+            types.Add(values.IntOfF64(JsonUtilNum(e.GetObject(), "ty", 0.0)))
+        }
+        var textNm = ""
+        for e2 in layers.GetElements().Items() {
+            if JsonUtilNum(e2.GetObject(), "ty", 0.0) == 5.0 {
+                textNm = JsonUtilStr(e2.GetObject(), "nm", "")
+            }
+        }
+        Check(textNm == "Hi", "text layer name exported (got '" + textNm + "', model '" + comp.Layers().At(0).Name() + "')")
+        const fl = root.GetObjectMember("fonts").GetArrayMember("list").GetElement(0).GetObject()
+        Check(JsonUtilStr(fl, "fStyle", "") == "Regular" && JsonUtilStr(fl, "fFamily", "") == "Sans", "font list entry")
+        Check(types.Contains(0) && types.Contains(1) && types.Contains(3) && types.Contains(4) && types.Contains(5), "lottie layer types")
+        Check(root.GetArrayMember("assets").GetLength() == 1, "precomp asset")
+        var shapeO = jsondoc.NoObject()
+        var nullO = jsondoc.NoObject()
+        var mattedO = jsondoc.NoObject()
+        var srcO = jsondoc.NoObject()
+        for e3 in layers.GetElements().Items() {
+            const o = e3.GetObject()
+            if JsonUtilStr(o, "nm", "") == "Shape" {
+                shapeO = o.Clone()
+            }
+            if JsonUtilNum(o, "ty", 0.0) == 3.0 {
+                nullO = o.Clone()
+            }
+            if JsonUtilStr(o, "nm", "") == "Matted" {
+                mattedO = o.Clone()
+            }
+            if JsonUtilStr(o, "nm", "") == "MatteSrc" {
+                srcO = o.Clone()
+            }
+        }
+        Check(!shapeO.IsNull() && shapeO.HasMember("parent") && shapeO.HasMember("masksProperties"), "parent and masks exported")
+        const pk = nullO.GetObjectMember("ks").GetObjectMember("p")
+        Check(JsonUtilNum(pk, "a", 0.0) == 1.0, "animated position")
+        const k0 = pk.GetArrayMember("k").GetElement(0).GetObject()
+        Check(k0.HasMember("o") && k0.HasMember("i") && k0.HasMember("to") && k0.HasMember("ti"), "easing and spatial tangents exported")
+        const shapesValue = shapeO.GetArrayMember("shapes")
+        const gr = shapesValue.GetElement(0).GetObject()
+        const it = gr.GetArrayMember("it")
+        Check(JsonUtilStr(gr, "ty", "") == "gr" && JsonUtilStr(it.GetElement(values.SubU32(it.GetLength(), 1)).GetObject(), "ty", "") == "tr", "group with trailing transform")
+        var its = cells.Texts()
+        for e4 in it.GetElements().Items() {
+            its.Add(JsonUtilStr(e4.GetObject(), "ty", ""))
+        }
+        Check(its.Contains("rc") && its.Contains("fl") && its.Contains("st") && its.Contains("tm"), "group items")
+        Check(JsonUtilStr(shapesValue.GetElement(1).GetObject(), "ty", "") == "rp", "repeater exported")
+        Check(!mattedO.IsNull() && JsonUtilNum(mattedO, "tt", 0.0) == 1.0 && !srcO.IsNull() && JsonUtilNum(srcO, "td", 0.0) == 1.0, "track matte tt/td")
+        var blurWarned = false
+        for w in ex.Warnings().Items() {
+            if strings.Contains(w, "Gaussian Blur") {
+                blurWarned = true
+            }
+        }
+        Check(blurWarned, "unsupported effect warned")
+        const q = NewProject()
+        const imp = NewLottieImport(q)
+        const got2 = imp.ImportText(text, "") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const back = got2.Clone()
+        Check(back.Layers().Size() == comp.Layers().Size(), "lottie import layer count")
+        const bnull = back.Layers().At(comp.Layers().IndexOf(comp.LayerByName(NulName(comp))))
+        const origNull = comp.LayerByName(NulName(comp))
+        for t in samples.DoublesOf([0.0, 0.3, 0.75, 1.2, 1.5]).Items() {
+            const a = origNull.Transform().Prop("position").ValueAt(t)
+            const b = bnull.Transform().Prop("position").ValueAt(bnull.LayerTime(t))
+            Check(Near(a.At(0), b.At(0), 0.2) && Near(a.At(1), b.At(1), 0.2), "round trip position at " + values.Fixed(t, 2) + " (" + values.Fixed(a.At(0), 2) + "," + values.Fixed(a.At(1), 2) + " vs " + values.Fixed(b.At(0), 2) + "," + values.Fixed(b.At(1), 2) + ")")
+        }
+        const r1 = NewKeyframeRenderer(p)
+        const r2 = NewKeyframeRenderer(q)
+        const rs = NewRenderSettings()
+        rs.SetUseCache(false)
+        for e5 in comp.LayerByName("Shape").Effects().Children().Copy().Items() {
+            comp.LayerByName("Shape").Effects().Remove(e5)
+        }
+        for t2 in samples.DoublesOf([0.2, 0.8, 1.6]).Items() {
+            const i1 = r1.Render(comp, t2, rs)
+            const i2 = r2.Render(back, t2, rs)
+            var diff = 0.0
+            var i u64 = 0
+            while i < values.UlongOfI32(i1.Data().Size()) {
+                diff += numeric.Abs(values.Single(i1.Data().At(values.IntOfU64(i)) - i2.Data().At(values.IntOfU64(i))))
+                i = values.AddU64(i, 1)
+            }
+            diff = diff / f64.From(i1.Data().Size())
+            Check(diff < 0.01, "round trip render matches at " + values.Fixed(t2, 1) + " (mean diff " + values.Fixed(diff, 4) + ")")
+        }
+        const done = values.WriteFile(values.JoinPath([OutputDir(), "export.json"]), values.OctetsOfText(text)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "lottie " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn NulName(c Composition) String {
+    for l in c.Layers().Items() {
+        if l.Kind() == LayerKind.Null return l.Name()
+    }
+    return ""
+}
+
+fn TestOtio() void {
+    const p = NewProject()
+    const comp = NewComposition("Edit", 320, 180, 24.0, 5.0)
+    p.AddItem(comp.Base)
+    const clip = NewAudioClip()
+    clip.SetSamples(samples.NewSingles(48000 * 2 * 3))
+    const wav = values.JoinPath([OutputDir(), "otio.wav"])
+    const nested = NewComposition("Title", 320, 180, 24.0, 3.0)
+    p.AddItem(nested.Base)
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(wav, WavEncode(clip)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got = MediaPoolProbe(wav) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const f = got.Clone()
+        p.AddItem(f.Base)
+        const l = FootageLayer(comp, f)
+        l.SetInPoint(1.0)
+        l.SetOutPoint(3.0)
+        l.SetStartTime(0.5)
+        comp.AddLayer(l, 0)
+        const pre = PrecompLayer(comp, nested)
+        pre.SetInPoint(2.0)
+        pre.SetOutPoint(4.0)
+        pre.SetStartTime(2.0)
+        comp.AddLayer(pre, 0)
+        p.SetPath(values.JoinPath([OutputDir(), "otio.keyframe"]))
+        const done2 = Save(p, p.Path()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        const warnings = cells.Texts()
+        const text = Export(p, comp, warnings)
+        const done3 = values.WriteFile(values.JoinPath([OutputDir(), "edit.otio"]), values.OctetsOfText(text)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done3
+        const got2 = JsonUtilParse(text) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const root = got2.GetObject()
+        Check(JsonUtilStr(root, "OTIO_SCHEMA", "") == "Timeline.1", "otio schema")
+        const got3 = NativeFormatLoad(p.Path()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const q = got3.Clone()
+        const got4 = ImportText(q, text, warnings) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const back = got4.Clone()
+        Check(back.Layers().Size() == 2, "otio import layers")
+        const bl = back.Layers().At(back.Layers().Size() - 1)
+        Check(Near(bl.InPoint(), 1.0, 1e-3) && Near(bl.OutPoint(), 3.0, 1e-3) && Near(bl.StartTime(), 0.5, 1e-3), "otio footage timing round trip")
+        const bp = back.Layers().At(0)
+        Check(bp.Kind() == LayerKind.Precomp && Near(bp.InPoint(), 2.0, 1e-3) && Near(bp.StartTime(), 2.0, 1e-3), "otio composition reference round trip")
+        Check(Near(back.Fps(), 24.0, 1e-3), "otio rate")
+        const got5 = JsonUtilParse(CompositionReference(p, nested)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const refj = got5.GetObject()
+        Check(refj.GetObjectMember("tracks").GetArrayMember("children").GetLength() == 1, "composition reference clip")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "otio " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn TestTemplates() void {
+    const p = NewProject()
+    const comp = NewComposition("Lower Third", 200, 100, 25.0, 2.0)
+    p.AddItem(comp.Base)
+    const t = TextLayer(comp, "Name")
+    comp.AddLayer(t, 0)
+    const s = Solid(comp, "Bar", samples.DoublesOf([1.0, 0.0, 0.0, 1.0]), 200, 20)
+    comp.AddLayer(s, 0)
+    const shape = ShapeLayer(comp, "Accent")
+    const g = ShapeGroup("G")
+    const fill = Fill(samples.DoublesOf([0.0, 1.0, 0.0, 1.0]))
+    discard g.Group("contents").AddGroup(Rect(10.0, 10.0, 0.0))
+    discard g.Group("contents").AddGroup(fill)
+    discard shape.Contents().AddGroup(g)
+    comp.AddLayer(shape, 0)
+    discard Expose(comp, t, t.TextGroup().Prop("source-text"), "Title")
+    discard Expose(comp, shape, fill.Prop("color"), "Accent Color")
+    discard Expose(comp, s, s.Transform().Prop("opacity"), "Bar Opacity")
+    Check(Params(comp).Size() == 3, "three exposed params")
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = ApplyOverrides(comp, "{\"Title\":\"Ada Lovelace\",\"Accent Color\":\"#0000ff\",\"Bar Opacity\":40,\"Unknown\":1}") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const n = got
+        Check(n == 3, "three overrides applied")
+        Check(t.TextGroup().Prop("source-text").Text().Text() == "Ada Lovelace", "text override")
+        Check(Near(fill.Prop("color").Value().At(2), 1.0, 1e-3) && Near(fill.Prop("color").Value().At(1), 0.0, 1e-3), "colour override")
+        Check(Near(s.Transform().Prop("opacity").Value().At(0), 40.0, 1e-3), "number override")
+        const path = values.JoinPath([OutputDir(), "lower-third.keyframe"])
+        const extra = NewComposition("Unrelated", 10, 10, 25.0, 1.0)
+        p.AddItem(extra.Base)
+        const done = SaveTemplate(p, comp, path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got2 = Instantiate(path, "{\"Title\":\"Grace Hopper\"}") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const inst = got2.Clone()
+        Check(inst.Compositions().Size() == 1, "template keeps only needed compositions")
+        const mainValue = MainComposition(inst)
+        Check(!mainValue.IsNull() && mainValue.Base.Name() == "Lower Third", "template main composition")
+        const tl = mainValue.LayerByName(t.Name())
+        Check(tl.TextGroup().Prop("source-text").Text().Text() == "Grace Hopper", "instantiated override")
+        Check(strings.Contains(ValuesJson(mainValue, 0.0), "Grace Hopper"), "values json")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "templates " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn PullFrame(desc String, seekTo f64, &w i32, &h i32) values.Octets {
+    h = 0
+    w = 0
+    const pipe = MediaGraphParse(desc + " ! videoconvert ! video/x-raw,format=RGBA ! appsink name=sink sync=false")
+    if pipe.IsNull() {
+        Check(false, "pipeline " + desc)
+        return values.NoOctets()
+    }
+    discard pipe.Pause()
+    discard pipe.Settle(20)
+    if seekTo > 0.0 {
+        pipe.Seek(values.LongOfF64(seekTo * 1000000000.0))
+        discard pipe.Settle(20)
+    }
+    const picture = pipe.Preroll("sink")
+    pipe.Stop()
+    if picture.IsNull() { return values.NoOctets() }
+    w = picture.Width()
+    h = picture.Height()
+    picture.Data()
+}
+
+fn TestGstPlugin() void {
+    if !MediaGraphHasElement("keyframedec") {
+        values.Print("skip gst plugin: keyframedec not found\n")
+        return
+    }
+    var comp = NoComposition()
+    const p = BuildProject(&comp)
+    const path = values.JoinPath([OutputDir(), "live.keyframe"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = Save(p, path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const info = MediaFactsDiscover(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        Check(Near(info.Duration(), 1.0, 0.01), "discoverer reads the composition duration")
+        Check(info.VideoStreams() == 1 && info.Width() == 64, "discoverer sees the video stream")
+        var w = 0
+        var h = 0
+        const px = PullFrame("uridecodebin uri=" + platform.FileForPath(path).GetUri(), 0.5, &w, &h)
+        Check(!px.IsNull() && w == 64 && h == 48, "uridecodebin plays the composition")
+        const r = NewKeyframeRenderer(p)
+        const rs = NewRenderSettings()
+        rs.SetUseCache(false)
+        const direct = Rgba8(r.Render(comp, 0.5, rs), true, 0, 0)
+        var maxd = 0
+        var i = 0
+        while !px.IsNull() && i < direct.Size() && i < px.Size() {
+            maxd = numeric.MaxInt(maxd, values.AbsI32(i32.From(direct.At(i)) - i32.From(px.At(i))))
+            i += 1
+        }
+        Check(!px.IsNull() && maxd <= 2, "seeked frame matches a direct render (max diff " + format.I32(maxd) + ")")
+        const cpx = PullFrame("filesrc location=\"" + path + "\" ! keyframedec", 0.0, &w, &h)
+        Check(!cpx.IsNull() && i32.From(cpx.At((24 * 64 + 8) * 4)) > 200, "first frame red")
+        const tpath = values.JoinPath([OutputDir(), "lower-third.keyframe"])
+        if values.FileExists(tpath) {
+            const a = PullFrame("filesrc location=\"" + tpath + "\" ! keyframedec overrides=\"{\\\"Bar Opacity\\\":100}\"", 0.0, &w, &h)
+            const b = PullFrame("filesrc location=\"" + tpath + "\" ! keyframedec overrides=\"{\\\"Bar Opacity\\\":0}\"", 0.0, &w, &h)
+            var diff = 0
+            var i2 = 0
+            while !a.IsNull() && !b.IsNull() && i2 < a.Size() {
+                diff += values.AbsI32(i32.From(a.At(i2)) - i32.From(b.At(i2)))
+                i2 += 1
+            }
+            Check(!a.IsNull() && !b.IsNull() && diff > 1000, "overrides property changes the rendered template")
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "gst plugin " + e.Message)
+        }
+        None: {}
+    }
+}
+
+test "output audio mix" {
+    SetFailures(0)
+    if OutputDir() == "" { OutputSetDir(OutDir()) }
+    TestAudioMix()
+    expect(Failures() == 0)
+}
+
+test "output formats" {
+    SetFailures(0)
+    if OutputDir() == "" { OutputSetDir(OutDir()) }
+    TestFormats()
+    expect(Failures() == 0)
+}
+
+test "output cli" {
+    SetFailures(0)
+    if OutputDir() == "" { OutputSetDir(OutDir()) }
+    TestCli()
+    expect(Failures() == 0)
+}
+
+test "output lottie" {
+    SetFailures(0)
+    if OutputDir() == "" { OutputSetDir(OutDir()) }
+    TestLottie()
+    expect(Failures() == 0)
+}
+
+test "output otio" {
+    SetFailures(0)
+    if OutputDir() == "" { OutputSetDir(OutDir()) }
+    TestOtio()
+    expect(Failures() == 0)
+}
+
+test "output templates" {
+    SetFailures(0)
+    if OutputDir() == "" { OutputSetDir(OutDir()) }
+    TestTemplates()
+    expect(Failures() == 0)
+}
+
+test "output gst plugin" {
+    SetFailures(0)
+    if OutputDir() == "" { OutputSetDir(OutDir()) }
+    TestGstPlugin()
+    expect(Failures() == 0)
+}

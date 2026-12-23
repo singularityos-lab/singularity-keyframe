@@ -78,7 +78,7 @@ struct TestScript implements cells.Handle<TestScript> {
     }
 
     fn inWindow(self, widget sit.Widget, x f64, y f64) shapes.Point {
-        const place = widget.AsWidget().ComputePoint(self.Win().base().Window, x, y) else { return shapes.NewPoint(0.0, 0.0) }
+        const place = widget.AsWidget().ComputePoint(self.Win().Base().Window, x, y) else { return shapes.NewPoint(0.0, 0.0) }
         shapes.NewPoint(place[0], place[1])
     }
 
@@ -88,7 +88,7 @@ struct TestScript implements cells.Handle<TestScript> {
         const subject = a.At(0)
         if subject == "sleep" return .Ok(values.UintOfI32(numeric.ParseInt(a.At(1))))
         if subject == "maximize" {
-            self.Win().base().Window.Maximize()
+            self.Win().Base().Window.Maximize()
             return .Ok(900)
         }
         if subject == "dark" {
@@ -108,11 +108,11 @@ struct TestScript implements cells.Handle<TestScript> {
             return .Ok(1500)
         }
         if subject == "action" {
-            values.Must(self.Win().base().Window.AsApplicationWindow()).ActivateAction(a.At(1), appcore.PlainVariant(appcore.VariantString(a.At(2)) if a.Size() > 2 else appcore.NoVariant()))
+            values.Must(self.Win().Base().Window.AsApplicationWindow()).ActivateAction(a.At(1), appcore.PlainVariant(appcore.VariantString(a.At(2)) if a.Size() > 2 else appcore.NoVariant()))
             return .Ok(900)
         }
         if subject == "action-int" {
-            values.Must(self.Win().base().Window.AsApplicationWindow()).ActivateAction(a.At(1), appcore.PlainVariant(appcore.VariantInt32(numeric.ParseInt(a.At(2)))))
+            values.Must(self.Win().Base().Window.AsApplicationWindow()).ActivateAction(a.At(1), appcore.PlainVariant(appcore.VariantInt32(numeric.ParseInt(a.At(2)))))
             return .Ok(900)
         }
         if subject == "time" {
@@ -151,11 +151,11 @@ struct TestScript implements cells.Handle<TestScript> {
             return .Ok(700)
         }
         if subject == "lower" {
-            values.Must(self.Win().base().Window.AsApplicationWindow()).ActivateAction("graph-editor", .None)
+            values.Must(self.Win().Base().Window.AsApplicationWindow()).ActivateAction("graph-editor", .None)
             return .Ok(900)
         }
         if subject == "tab" {
-            const stack = TestScriptFindStack(self.Win().Inspector().base().AsWidget())
+            const stack = TestScriptFindStack(self.Win().Inspector().Base().AsWidget())
             if !stack.IsNone() {
                 values.Must(stack).SetVisibleChildName(a.At(1))
             }
@@ -163,7 +163,7 @@ struct TestScript implements cells.Handle<TestScript> {
         }
         if subject == "comp" {
             for comp in self.Win().Doc().Project().Compositions().Items() {
-                if comp.base.Name() == rest {
+                if comp.Base.Name() == rest {
                     self.Win().Doc().OpenComp(comp)
                 }
             }
@@ -212,15 +212,15 @@ struct TestScript implements cells.Handle<TestScript> {
         if subject == "viewer-drag" {
             const p1 = self.Win().Viewer().ToView(values.ParseReal(a.At(1)), values.ParseReal(a.At(2)))
             const p2 = self.Win().Viewer().ToView(values.ParseReal(a.At(3)), values.ParseReal(a.At(4)))
-            const src = self.inWindow(self.Win().Viewer().base(), p1.X, p1.Y)
-            const dst = self.inWindow(self.Win().Viewer().base(), p2.X, p2.Y)
+            const src = self.inWindow(self.Win().Viewer().Base(), p1.X, p1.Y)
+            const dst = self.inWindow(self.Win().Viewer().Base(), p2.X, p2.Y)
             values.PrintError("script: drag " + format.I32(values.IntOfF64(src.X)) + "," + format.I32(values.IntOfF64(src.Y)) + " to " + format.I32(values.IntOfF64(dst.X)) + "," + format.I32(values.IntOfF64(dst.Y)) + "\n")
             TestScriptPointer("move " + format.I32(values.IntOfF64(src.X)) + " " + format.I32(values.IntOfF64(src.Y)) + " press left drag " + format.I32(values.IntOfF64(dst.X)) + " " + format.I32(values.IntOfF64(dst.Y)) + " 20 15 wait 150 release left")
             return .Ok(1500)
         }
         if subject == "viewer-click" {
             const pv = self.Win().Viewer().ToView(values.ParseReal(a.At(1)), values.ParseReal(a.At(2)))
-            const at = self.inWindow(self.Win().Viewer().base(), pv.X, pv.Y)
+            const at = self.inWindow(self.Win().Viewer().Base(), pv.X, pv.Y)
             TestScriptPointer("move " + format.I32(values.IntOfF64(at.X)) + " " + format.I32(values.IntOfF64(at.Y)) + " click left")
             return .Ok(900)
         }
@@ -242,12 +242,12 @@ struct TestScript implements cells.Handle<TestScript> {
             return .Ok(100)
         }
         if subject == "measure" {
-            TestScriptMeasureTree(self.Win().Inspector().base().AsWidget(), 0, numeric.ParseInt(a.At(1)))
+            TestScriptMeasureTree(self.Win().Inspector().Base().AsWidget(), 0, numeric.ParseInt(a.At(1)))
             return .Ok(300)
         }
         if subject == "choice" {
             const parts = cells.Split(rest, "|", 0)
-            const cr = TestScriptFindChoice(self.Win().Inspector().base().AsWidget(), parts.At(0))
+            const cr = TestScriptFindChoice(self.Win().Inspector().Base().AsWidget(), parts.At(0))
             if cr.IsNull() {
                 return .Err(values.NewFault("GLib.FileError.NOENT", "no choice " + parts.At(0)))
             }
@@ -258,7 +258,7 @@ struct TestScript implements cells.Handle<TestScript> {
             return .Ok(900)
         }
         if subject == "expand-choice" {
-            const er = TestScriptFindChoice(self.Win().Inspector().base().AsWidget(), rest)
+            const er = TestScriptFindChoice(self.Win().Inspector().Base().AsWidget(), rest)
             if !er.IsNull() {
                 er.Row().Expander.SetExpanded(true)
             }
@@ -271,8 +271,8 @@ struct TestScript implements cells.Handle<TestScript> {
             return .Ok(1200)
         }
         if subject == "focus-viewer" {
-            discard self.Win().Viewer().base().GrabFocus()
-            values.PrintError("script: viewer focus " + format.Bool(self.Win().Viewer().base().HasFocus()) + "\n")
+            discard self.Win().Viewer().Base().GrabFocus()
+            values.PrintError("script: viewer focus " + format.Bool(self.Win().Viewer().Base().HasFocus()) + "\n")
             return .Ok(600)
         }
         if subject == "add-effect" {
@@ -288,13 +288,13 @@ struct TestScript implements cells.Handle<TestScript> {
             return .Ok(900)
         }
         if subject == "timeline-drag" {
-            const tp = self.inWindow(self.Win().Timeline().base(), f64.From(self.Win().Timeline().LeftWidth()), f64.From(TimelineHeader() + 40))
+            const tp = self.inWindow(self.Win().Timeline().Base(), f64.From(self.Win().Timeline().LeftWidth()), f64.From(TimelineHeader() + 40))
             const tdx = numeric.ParseInt(a.At(1))
             TestScriptPointer("move " + format.I32(values.IntOfF64(tp.X)) + " " + format.I32(values.IntOfF64(tp.Y)) + " press left drag " + format.I32(values.IntOfF64(tp.X) + tdx) + " " + format.I32(values.IntOfF64(tp.Y)) + " 20 15 wait 150 release left")
             return .Ok(1500)
         }
         if subject == "inspector-end" {
-            const ist = TestScriptFindStack(self.Win().Inspector().base().AsWidget())
+            const ist = TestScriptFindStack(self.Win().Inspector().Base().AsWidget())
             const isw = values.Must(values.Must(ist).GetVisibleChild()).AsScrolledWindow() if !ist.IsNone() else .None
             if !isw.IsNone() {
                 values.Must(isw).GetVadjustment().SetValue(values.Must(isw).GetVadjustment().GetUpper() - values.Must(isw).GetVadjustment().GetPageSize() - (values.ParseReal(a.At(1)) if a.Size() > 1 else 0.0))
@@ -302,7 +302,7 @@ struct TestScript implements cells.Handle<TestScript> {
             return .Ok(800)
         }
         if subject == "inspector-at" {
-            const ast = TestScriptFindStack(self.Win().Inspector().base().AsWidget())
+            const ast = TestScriptFindStack(self.Win().Inspector().Base().AsWidget())
             const asw = values.Must(values.Must(ast).GetVisibleChild()).AsScrolledWindow() if !ast.IsNone() else .None
             if !asw.IsNone() {
                 values.Must(asw).GetVadjustment().SetValue(values.ParseReal(a.At(1)))
@@ -413,7 +413,7 @@ fn TestScriptFindButton(w sit.WidgetRef, label String) Option<sit.WidgetRef> {
 
 fn TestScriptPointer(args String) void {
     var command = cells.TextsOf([cells.Or(values.EnvironmentText("KEYFRAME_VPTR"), "vptr")])
-    for word in cells.Split(args, " ", 0).Items() { command.Add(word) }
+    for word in cells.Split(args, " ", 0).Items() { command.Add(strings.Copy(word)) }
     const started = streams.NewSubprocess(command, 0) else fault {
         values.PrintError("script: pointer " + fault.Message + "\n")
         return
@@ -458,7 +458,7 @@ fn TestScriptMeasureTree(w sit.WidgetRef, depth i32, limit i32) void {
 
 fn TestScriptFindChoice(w sit.WidgetRef, title String) ChoiceRow {
     const row = ChoiceRowOf(w)
-    if !row.IsNull() && row.Action().GetTitle() == title && w.IsDrawable() return row.Clone()
+    if !row.IsNull() && row.Action().Title() == title && w.IsDrawable() return row.Clone()
     var c = w.GetFirstChild()
     while !c.IsNone() {
         const r = TestScriptFindChoice(values.Must(c), title)
@@ -469,7 +469,7 @@ fn TestScriptFindChoice(w sit.WidgetRef, title String) ChoiceRow {
 }
 
 fn TestScriptFindStack(w sit.WidgetRef) Option<sit.Stack> {
-    const stack = w.AsStack()
+    const stack = sit.StackOf(w)
     if stack.IsSome() return stack
     var c = w.GetFirstChild()
     while !c.IsNone() {
@@ -484,7 +484,7 @@ fn Build(kind String) keyframe.Project {
     const p = keyframe.NewProject()
     const comp = keyframe.NewComposition("Title", 1280, 720, 30.0, 4.0)
     comp.SetBackground(samples.DoublesOf([0.04, 0.04, 0.07, 1.0]))
-    p.AddItem(comp.base)
+    p.AddItem(comp.Base)
     const bg = keyframe.FactorySolid(comp, "Background", samples.DoublesOf([0.1, 0.1, 0.2, 1.0]), 0, 0)
     const ramp = keyframe.EffectRegistryAddToLayer(bg, "gradient-ramp")
     ramp.Prop("end").SetValue(samples.DoublesOf([1280.0, 720.0, 0.0]))

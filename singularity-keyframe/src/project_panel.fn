@@ -3,7 +3,6 @@ package main
 import sinty
 import sinty.cells
 import sinty.i18n
-import sinty.jsondoc
 import keyframe
 import sinty.values
 import sit
@@ -42,7 +41,7 @@ struct ProjectPanel implements cells.Handle<ProjectPanel> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn base(self) sinty.AppSidebar { values.Must(self.native) }
+    fn Base(self) sinty.AppSidebar { values.Must(self.native) }
 
     fn Doc(self) KeyframeDocument { cells.Read(self.cell, fn(data projectPanelData) KeyframeDocument { data.doc.Clone() }) }
 
@@ -118,7 +117,7 @@ struct ProjectPanel implements cells.Handle<ProjectPanel> {
                 sp.SetTitle(Tr("No Results"))
                 sp.SetDescription(Tr("No composition or footage matches the search."))
                 sp.SetCompact(true)
-                self.AppendStatic(sp.AsWidget())
+                self.AppendStatic(sp.Root.AsWidget())
             }
             return
         }
@@ -222,7 +221,7 @@ struct ProjectPanel implements cells.Handle<ProjectPanel> {
             return values.BaseName(f.Path())
         }
         const d = it.AsFolder()
-        if !d.IsNull() return i18n.Fill1(TrN("%d item", "%d items", self.Doc().Project().ChildrenOf(d.base.IdValue()).Size()), format.I32(self.Doc().Project().ChildrenOf(d.base.IdValue()).Size()))
+        if !d.IsNull() return i18n.Fill1(TrN("%d item", "%d items", self.Doc().Project().ChildrenOf(d.Base.IdValue()).Size()), format.I32(self.Doc().Project().ChildrenOf(d.Base.IdValue()).Size()))
         return ""
     }
 
@@ -260,7 +259,7 @@ struct ProjectPanel implements cells.Handle<ProjectPanel> {
         const id = it.IdValue()
         const id2 = strings.Copy(id)
         discard ds.OnPrepare(fn(x f64, y f64) Option<sit.ContentProvider> capture($id2) {
-            .Some(sit.NewContentProviderForValue(strings.Copy(id2)))
+            .Some(sit.NewContentProviderForValue(sit.ContentValueOfString(id2)))
         })
         row.AddController(ds)
         const rc = sit.NewGestureClick()
@@ -287,7 +286,7 @@ fn projectPanelFields() projectPanelData {
         list = .None
         footageEmpty = .None
         query = ""
-        rowItems = cells.NewMap<sit.ListBoxRow, keyframe.KeyframeItem>(fn(value sit.ListBoxRow) sit.ListBoxRow { value }, fn(left sit.ListBoxRow, right sit.ListBoxRow) bool { left.Same(right) }, fn(value sit.ListBoxRow) u64 { value.Id() }, fn(value keyframe.KeyframeItem) keyframe.KeyframeItem { value.Clone() })
+        rowItems = cells.NewMap<sit.ListBoxRow, keyframe.KeyframeItem>(fn(value sit.ListBoxRow) sit.ListBoxRow { value }, fn(left sit.ListBoxRow, right sit.ListBoxRow) bool { left.Id().Slot == right.Id().Slot && left.Id().Generation == right.Id().Generation }, fn(value sit.ListBoxRow) u64 { u64.From(value.Id().Slot) * 4294967296 + u64.From(value.Id().Generation) }, fn(value keyframe.KeyframeItem) keyframe.KeyframeItem { value.Clone() })
         selectedItem = keyframe.NoKeyframeItem()
         itemActivatedEvent = cells.NewSignal<keyframe.KeyframeItem>()
         requestImportEvent = cells.NewSignal<bool>()
@@ -305,28 +304,28 @@ fn NewProjectPanel(doc KeyframeDocument) ProjectPanel {
     const made = freshProjectPanel()
     made.SetDoc(doc.Clone())
     const owner = made.Clone()
-    discard made.base().AddBubbleIcon("list-add-symbolic", Tr("Import Footage (Ctrl+I)"), fn() void capture($owner) {
+    discard made.Base().AddBubbleIcon("list-add-symbolic", Tr("Import Footage (Ctrl+I)"), fn() void capture($owner) {
         owner.EmitRequestImport()
     })
     const owner2 = made.Clone()
-    discard made.base().AddBubbleIcon("document-new-symbolic", Tr("New Composition (Ctrl+N)"), fn() void capture($owner2) {
+    discard made.Base().AddBubbleIcon("document-new-symbolic", Tr("New Composition (Ctrl+N)"), fn() void capture($owner2) {
         owner2.EmitRequestNewComp()
     })
     const doc3 = doc.Clone()
     const owner4 = made.Clone()
-    discard made.base().AddBubbleIcon("folder-new-symbolic", Tr("New Folder"), fn() void capture($doc3, $owner4) {
+    discard made.Base().AddBubbleIcon("folder-new-symbolic", Tr("New Folder"), fn() void capture($doc3, $owner4) {
         const owner3 = owner4.Clone()
         const doc2 = doc3.Clone()
         doc3.Edit(Tr("New Folder"), NewDocumentCallback(fn() void capture($owner3, $doc2) {
             const f = keyframe.NewFolder(Tr("Folder"))
             if owner3.SelectedItem().IsFolder() {
-                f.base.SetFolderId(owner3.SelectedItem().IdValue())
+                f.Base.SetFolderId(owner3.SelectedItem().IdValue())
             }
-            doc2.Project().AddItem(f.base)
+            doc2.Project().AddItem(f.Base)
         }))
     })
     const owner5 = made.Clone()
-    discard made.base().AddBubbleSearch(Tr("Search Project"), fn(t String) void capture($owner5) {
+    discard made.Base().AddBubbleSearch(Tr("Search Project"), fn(t String) void capture($owner5) {
         owner5.SetQuery(strings.Copy(t))
         owner5.Rebuild()
     })
@@ -345,10 +344,11 @@ fn NewProjectPanel(doc KeyframeDocument) ProjectPanel {
         owner6.EmitItemActivated(it)
     })
     const owner7 = made.Clone()
-    discard made.List().OnRowSelected(fn(row sit.ListBoxRow) void capture($owner7) {
-        owner7.SetSelectedItem(values.ValueOr<keyframe.KeyframeItem>(owner7.RowItems().Get(row), keyframe.NoKeyframeItem()) if !row.IsNull() else keyframe.NoKeyframeItem())
+    discard made.List().OnSelectedRowsChanged(fn() void capture($owner7) {
+        const row = owner7.List().GetSelectedRow()
+        owner7.SetSelectedItem(values.ValueOr<keyframe.KeyframeItem>(owner7.RowItems().Get(values.Must(row)), keyframe.NoKeyframeItem()) if !row.IsNone() else keyframe.NoKeyframeItem())
     })
-    made.base().Content.Append(made.List())
+    made.Base().Content.Append(made.List())
     made.SetFootageEmpty(sinty.NewWelcomePage("", "", ""))
     made.FootageEmpty().SetSection(true)
     made.FootageEmpty().SetCompact(true)
@@ -367,14 +367,14 @@ fn NewProjectPanel(doc KeyframeDocument) ProjectPanel {
     made.FootageEmpty().Root.SetMarginEnd(6)
     made.FootageEmpty().Root.SetValign(sit.Align.Start)
     made.FootageEmpty().Root.SetVexpand(false)
-    made.base().Content.Append(made.FootageEmpty().Root)
-    const drop = sit.NewDropTarget(jsondoc.ValueKind.Text, sit.DragActionMove())
+    made.Base().Content.Append(made.FootageEmpty().Root)
+    const drop = sit.NewDropTarget(sit.ContentTypeString(), sit.DragActionMove())
     const owner10 = made.Clone()
     const doc5 = doc.Clone()
     discard drop.OnDrop(fn(val sit.ContentValue, x f64, y f64) bool capture($owner10, $doc5) {
         const targetRow = owner10.List().GetRowAtY(values.IntOfF64(y))
         const target = values.ValueOr<keyframe.KeyframeItem>(owner10.RowItems().Get(values.Must(targetRow)), keyframe.NoKeyframeItem()) if !targetRow.IsNone() else keyframe.NoKeyframeItem()
-        const it = doc5.Project().ItemById(val)
+        const it = doc5.Project().ItemById(val.GetString())
         if it.IsNull() return false
         const folder = values.NewTextVar("")
         if target.IsFolder() {

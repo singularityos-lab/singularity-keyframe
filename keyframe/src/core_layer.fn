@@ -601,7 +601,7 @@ struct KeyframeLayer implements cells.Handle<KeyframeLayer> {
         self.SetComment(o.Comment())
         self.SetRoot(o.Root().Duplicate().AsPropGroup())
         self.Root().SetLayer(self.Clone())
-        self.Root().base.SetName(self.Name())
+        self.Root().Base.SetName(self.Name())
     }
 
     fn AllProps(self) cells.List<Property> {

@@ -34,7 +34,7 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn base(self) sinty.ConfirmDialog { values.Must(self.native) }
+    fn Base(self) sinty.ConfirmDialog { values.Must(self.native) }
 
     fn Win(self) KeyframeWindow { cells.Read(self.cell, fn(data renderQueueDialogData) KeyframeWindow { data.win.Clone() }) }
 
@@ -66,7 +66,7 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
 
     fn CloseDialog(self) void {
         if self.Rendering() return
-        self.base().CloseDialog()
+        self.Base().CloseDialog()
     }
 
     fn Rebuild(self) void {
@@ -90,11 +90,11 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
                 const comp = self.Win().Doc().Comp()
                 const owner2 = self.Clone()
                 const comp3 = comp.Clone()
-                sp.AddAction("video-x-generic", Tr("Add Current Composition"), comp.base.Name(), fn() void capture($owner2, $comp3) {
+                sp.AddAction("video-x-generic", Tr("Add Current Composition"), comp.Base.Name(), fn() void capture($owner2, $comp3) {
                     const comp2 = comp3.Clone()
                     const owner = owner2.Clone()
                     owner2.Win().Doc().Edit(Tr("Add to Render Queue"), NewDocumentCallback(fn() void capture($comp2, $owner) {
-                        const ri = keyframe.NewRenderItem(comp2.base.IdValue())
+                        const ri = keyframe.NewRenderItem(comp2.Base.IdValue())
                         ri.SetStart(comp2.WorkStart())
                         ri.SetEnd(comp2.WorkAreaEnd())
                         const om = keyframe.NewOutputModule()
@@ -115,10 +115,10 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
                 })
             }
             self.List().Append(sp.Root)
-            self.base().SetPrimarySensitive(false)
+            self.Base().SetPrimarySensitive(false)
             return
         }
-        self.base().SetPrimarySensitive(true)
+        self.Base().SetPrimarySensitive(true)
         for item in q.Items() {
             self.List().Append(self.ItemGroup(item))
         }
@@ -130,7 +130,7 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
 
     fn ItemGroup(self, item keyframe.RenderItem) sit.WidgetRef {
         const comp = self.Win().Doc().Project().CompById(item.CompId())
-        const g = sinty.NewPreferencesGroup(comp.base.Name() if !comp.IsNull() else Tr("Missing composition"))
+        const g = sinty.NewPreferencesGroup(comp.Base.Name() if !comp.IsNull() else Tr("Missing composition"))
         const del = sit.NewButtonFromIconName("user-trash-symbolic")
         del.AddCssClass("flat")
         del.SetTooltipText(Tr("Remove From Queue"))
@@ -277,14 +277,14 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
         const comp = self.Win().Doc().Project().CompById(item.CompId())
         const dlg = sit.NewFileDialog()
         dlg.SetTitle(Tr("Render To"))
-        dlg.SetInitialName(self.WithExtension(comp.base.Name() if !comp.IsNull() else "render", f))
+        dlg.SetInitialName(self.WithExtension(comp.Base.Name() if !comp.IsNull() else "render", f))
         const owner = self.Clone()
         const om2 = om.Clone()
         const f2 = f.Clone()
         fibers.Start(fn() void capture(dlg, $owner, $om2, $f2, row) {
             var failure Option<values.Fault> = .None
             while true {
-                const file = appcore.ChooseSave(.Some(owner.Win().base().Window), dlg) else fault {
+                const file = appcore.ChooseSave(.Some(owner.Win().Base().Window), dlg) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -354,7 +354,7 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
     fn RenderAll(self) void {
         if self.Rendering() return
         self.SetRendering(true)
-        self.base().SetPrimarySensitive(false)
+        self.Base().SetPrimarySensitive(false)
         self.SetCancel(streams.NewCancellable())
         for item in self.Win().Doc().Project().RenderQueue().Items() {
             if self.Cancel().IsCancelled() break
@@ -368,7 +368,7 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
             self.RenderItem(item)
         }
         self.SetRendering(false)
-        self.base().SetPrimarySensitive(true)
+        self.Base().SetPrimarySensitive(true)
         self.SetCancel(streams.NoCancellable())
         self.Win().Doc().Project().SetModified(true)
     }
@@ -488,24 +488,24 @@ fn renderQueueDialogFields() renderQueueDialogData {
 }
 
 fn freshRenderQueueDialog(win KeyframeWindow) RenderQueueDialog {
-    const base = sinty.NewConfirmDialog(win.base().Window, Tr("Render Queue"), "", "", Tr("Render"), .Suggested)
+    const base = sinty.NewConfirmDialog(win.Base().Window, Tr("Render Queue"), "", "", Tr("Render"), .Suggested)
     RenderQueueDialog { native = .Some(base) cell = cells.NewCell(renderQueueDialogFields()) }
 }
 
 fn NewRenderQueueDialog(win KeyframeWindow) RenderQueueDialog {
     const made = freshRenderQueueDialog(win)
     made.SetWin(win.Clone())
-    made.base().Dialog.Window.SetTransientFor(win.base().Window)
-    made.base().Dialog.Window.SetDefaultSize(620, 640)
+    made.Base().Dialog.Window.SetTransientFor(win.Base().Window)
+    made.Base().Dialog.Window.SetDefaultSize(620, 640)
     const sw = sit.NewScrolledWindow()
     const policy = sw.GetPolicy()
     sw.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
     sw.SetMinContentHeight(460)
     made.SetList(sit.NewBox(sit.Orientation.Vertical, 12))
     sw.SetChild(made.List())
-    made.base().CustomArea().Append(sw)
+    made.Base().CustomArea().Append(sw)
     const owner2 = made.Clone()
-    discard made.base().OnResponse(fn(r sinty.ConfirmResponse) void capture($owner2) {
+    discard made.Base().OnResponse(fn(r sinty.ConfirmResponse) void capture($owner2) {
         if confirmed(r) {
             const owner = owner2.Clone()
             fibers.Start(fn() void capture($owner) {
@@ -521,9 +521,9 @@ fn NewRenderQueueDialog(win KeyframeWindow) RenderQueueDialog {
         }
     })
     const closing = made.Clone()
-    made.base().Dialog.OverrideCloseDialog(fn() void capture($closing) {
+    made.Base().Dialog.OverrideCloseDialog(fn() void capture($closing) {
         if closing.Rendering() return
-        closing.base().Dialog.CloseDialogBase()
+        closing.Base().Dialog.CloseDialogBase()
     })
     made.Rebuild()
     made

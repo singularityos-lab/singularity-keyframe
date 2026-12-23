@@ -69,7 +69,7 @@ fn NewTemplateParam(label String, layer KeyframeLayer, prop Property, entry Esse
 }
 
 fn Expose(comp Composition, layer KeyframeLayer, prop Property, label String) EssentialProperty {
-    const path = prop.base.PathString()
+    const path = prop.Base.PathString()
     for e in comp.Essential().Items() {
         if e.LayerId() == layer.IdValue() && e.Path() == path {
             e.SetLabel(strings.Copy(label))
@@ -113,7 +113,7 @@ fn MainComposition(p Project) Composition {
     }
     var last = NoComposition()
     for c3 in p.Compositions().Items() {
-        if !used.Has(c3.base.IdValue()) {
+        if !used.Has(c3.Base.IdValue()) {
             last = c3.Clone()
         }
     }
@@ -143,7 +143,7 @@ fn SetValue(tp TemplateParam, v jsondoc.Node) bool {
             d.SetText(cells.OrEmpty(text))
             p.SetText(d.Clone())
         }
-        p.base.Touch()
+        p.Base.Touch()
         return true
     }
     var vals = samples.NoDoubles()
@@ -186,7 +186,7 @@ fn SetValue(tp TemplateParam, v jsondoc.Node) bool {
     } else {
         p.SetValue(p.ClampValue(full))
     }
-    p.base.Touch()
+    p.Base.Touch()
     return true
 }
 
@@ -241,8 +241,8 @@ fn ValuesJson(comp Composition, t f64) String {
 }
 
 fn Collect(p Project, c Composition, ids cells.Set<String>, depth i32) void {
-    if depth > 16 || ids.Has(c.base.IdValue()) return
-    discard ids.Add(c.base.IdValue())
+    if depth > 16 || ids.Has(c.Base.IdValue()) return
+    discard ids.Add(c.Base.IdValue())
     for l in c.Layers().Items() {
         if l.SourceId() == "" continue
         discard ids.Add(l.SourceId())
@@ -257,7 +257,7 @@ fn SaveTemplate(p Project, comp Composition, path String) Result<bool, values.Fa
     const got = Restore(Snapshot(p), p.BaseDir()) else fault { return .Err(fault) }
     const copy = got.Clone()
     const ids = cells.TextSet()
-    Collect(copy, copy.CompById(comp.base.IdValue()), ids, 0)
+    Collect(copy, copy.CompById(comp.Base.IdValue()), ids, 0)
     const drop = cells.Handles<KeyframeItem>()
     for i in copy.Items().Items() {
         if !ids.Has(i.IdValue()) && !i.IsFolder() {
@@ -268,10 +268,10 @@ fn SaveTemplate(p Project, comp Composition, path String) Result<bool, values.Fa
         discard copy.Items().Remove(i2)
     }
     copy.RenderQueue().Clear()
-    const mainValue = copy.CompById(comp.base.IdValue())
+    const mainValue = copy.CompById(comp.Base.IdValue())
     if !mainValue.IsNull() {
-        discard copy.Items().Remove(mainValue.base)
-        copy.Items().Insert(0, mainValue.base.Clone())
+        discard copy.Items().Remove(mainValue.Base)
+        copy.Items().Insert(0, mainValue.Base.Clone())
     }
     const done = NativeFormatSave(copy, path) else fault { return .Err(fault) }
     discard done

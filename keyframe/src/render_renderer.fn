@@ -385,7 +385,7 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
         if depth > self.DepthLimit() return rasters.NewFloatImage(w, h)
         const onFrame = numeric.Abs(t * comp.Fps() - numeric.Round(t * comp.Fps())) < 1e-4
         if s.UseCache() && onFrame {
-            const hit = self.Cache().Lookup(comp.base.IdValue(), values.IntOfF64(numeric.Round(t * comp.Fps())), s.Key())
+            const hit = self.Cache().Lookup(comp.Base.IdValue(), values.IntOfF64(numeric.Round(t * comp.Fps())), s.Key())
             if !hit.IsNull() return hit
         }
         const canvas = rasters.NewFloatImage(w, h)
@@ -427,7 +427,7 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
             Quantize(canvas, self.Project().BitDepth())
         }
         if s.UseCache() && onFrame {
-            self.Cache().Store(comp.base.IdValue(), values.IntOfF64(numeric.Round(t * comp.Fps())), s.Key(), canvas, t)
+            self.Cache().Store(comp.Base.IdValue(), values.IntOfF64(numeric.Round(t * comp.Fps())), s.Key(), canvas, t)
         }
         return canvas
     }

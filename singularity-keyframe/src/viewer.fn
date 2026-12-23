@@ -1,7 +1,6 @@
 package main
 
 import sinty.cells
-import sinty.drawing
 import sinty.i18n
 import keyframe
 import sinty.numeric
@@ -161,7 +160,7 @@ struct Viewer implements cells.Handle<Viewer> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn base(self) sit.CustomWidget { values.Must(self.native) }
+    fn Base(self) sit.CustomWidget { values.Must(self.native) }
 
     fn Doc(self) KeyframeDocument { cells.Read(self.cell, fn(data viewerData) KeyframeDocument { data.doc.Clone() }) }
 
@@ -328,8 +327,8 @@ struct Viewer implements cells.Handle<Viewer> {
 
     fn Fit(self) void {
         if self.Doc().Comp().IsNull() return
-        const w = self.base().GetWidth()
-        const h = self.base().GetHeight()
+        const w = self.Base().GetWidth()
+        const h = self.Base().GetHeight()
         if w <= 0 || h <= 0 return
         const left = ViewerPaletteInset()
         self.SetZoom(numeric.Min((f64.From(w) - left - 40.0) / f64.From(self.Doc().Comp().Width()), (f64.From(h) - 40.0) / f64.From(self.Doc().Comp().Height())))
@@ -340,7 +339,7 @@ struct Viewer implements cells.Handle<Viewer> {
         if self.UpdateAutoDownsample() {
             self.Refresh()
         } else {
-            self.base().QueueDraw()
+            self.Base().QueueDraw()
         }
     }
 
@@ -348,8 +347,8 @@ struct Viewer implements cells.Handle<Viewer> {
         var cx2 = cx
         var cy2 = cy
         if cx2 < 0.0 {
-            cx2 = f64.From(self.base().GetWidth()) / 2.0
-            cy2 = f64.From(self.base().GetHeight()) / 2.0
+            cx2 = f64.From(self.Base().GetWidth()) / 2.0
+            cy2 = f64.From(self.Base().GetHeight()) / 2.0
         }
         const c = self.ToComp(cx2, cy2)
         self.SetZoom(numeric.Clamp(z, 0.02, 32.0))
@@ -397,30 +396,30 @@ struct Viewer implements cells.Handle<Viewer> {
 
     fn Refresh(self) void {
         if self.Doc().Comp().IsNull() {
-            self.base().QueueDraw()
+            self.Base().QueueDraw()
             return
         }
-        self.SetLastSerial(self.Doc().Service().Request(self.Doc().Comp().base.IdValue(), self.Doc().Time(), self.Doc().CurrentSettings()))
-        self.base().QueueDraw()
+        self.SetLastSerial(self.Doc().Service().Request(self.Doc().Comp().Base.IdValue(), self.Doc().Time(), self.Doc().CurrentSettings()))
+        self.Base().QueueDraw()
     }
 
     fn OnFrame(self, req RenderRequest, img rasters.FloatImage) void {
-        if self.Doc().Comp().IsNull() || req.CompId() != self.Doc().Comp().base.IdValue() return
+        if self.Doc().Comp().IsNull() || req.CompId() != self.Doc().Comp().Base.IdValue() return
         if req.Serial() < self.LastSerial() && !self.Shown().IsNull() && !self.Doc().Playing() return
         self.SetShown(req.Clone())
         self.SetTexture(.Some(keyframe.ToDisplayTextureManaged(img, self.Doc().Project().WorkingSpace(), self.Doc().Project().DisplaySpace(), true)))
-        self.base().QueueDraw()
+        self.Base().QueueDraw()
     }
 
     fn Snapshot(self, snapshot sit.Snapshot) void {
-        const found = self.base().AsWidget().LookupColor("window_bg_color")
+        const found = self.Base().AsWidget().LookupColor("window_bg_color")
         var bg = sit.Rgba { Red = 0.11999999731779099 Green = 0.11999999731779099 Blue = 0.12999999523162842 Alpha = 1.0 }
         match found {
             Some(color): { bg = color }
             None: {}
         }
         bg = sit.Rgba { Red = bg.Red * 0.8500000238418579 Green = bg.Green * 0.8500000238418579 Blue = bg.Blue * 0.8500000238418579 Alpha = 1.0 }
-        const area = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = f64.From(self.base().GetWidth()) Height = f64.From(self.base().GetHeight()) }
+        const area = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = f64.From(self.Base().GetWidth()) Height = f64.From(self.Base().GetHeight()) }
         snapshot.AppendColor(bg, area.X, area.Y, area.Width, area.Height)
         const comp = self.Doc().Comp()
         if !comp.IsNull() {
@@ -450,11 +449,11 @@ struct Viewer implements cells.Handle<Viewer> {
         cr.Stroke()
         if self.Doc().RoiEnabled() && self.Doc().RoiW() > 0.0 {
             cr.SetSourceRgba(1.0, 0.8, 0.2, 0.9)
-            drawing.SetDash(cr, samples.DoublesOf([4.0, 3.0]), 0.0)
+            cr.SetDash([4.0, 3.0], 0.0)
             const a = self.ToView(self.Doc().RoiX(), self.Doc().RoiY())
             cr.Rectangle(a.X, a.Y, self.Doc().RoiW() * self.Zoom(), self.Doc().RoiH() * self.Zoom())
             cr.Stroke()
-            drawing.SetDash(cr, samples.NewDoubles(0), 0.0)
+            cr.SetSolid()
         }
         if self.ShowSafe() {
             self.DrawSafe(cr, comp)
@@ -648,7 +647,7 @@ struct Viewer implements cells.Handle<Viewer> {
         self.SetOffsetX(self.OffsetX() - dx * 30.0)
         self.SetOffsetY(self.OffsetY() - dy * 30.0)
         self.SetFitMode(false)
-        self.base().QueueDraw()
+        self.Base().QueueDraw()
         return true
     }
 
@@ -664,7 +663,7 @@ struct Viewer implements cells.Handle<Viewer> {
     }
 
     fn OnPress(self, g sit.GestureClick, n i32, x f64, y f64) void {
-        discard self.base().GrabFocus()
+        discard self.Base().GrabFocus()
         self.SetPressX(x)
         self.SetPressY(y)
         const button = g.GetCurrentButton()
@@ -676,7 +675,7 @@ struct Viewer implements cells.Handle<Viewer> {
             self.SetDragY(self.OffsetY())
             return
         }
-        const stateValue u32 = g.GetCurrentEventState() if !g.IsNone() else 0
+        const stateValue u32 = g.GetCurrentEventState()
         const shift = (stateValue & sit.ModifierTypeShiftMask()) != 0
         const subject = self.Tool()
         if subject == ViewerTool.Roi {
@@ -854,13 +853,13 @@ struct Viewer implements cells.Handle<Viewer> {
             self.SetOffsetX(self.DragX() + dx)
             self.SetOffsetY(self.DragY() + dy)
             self.SetFitMode(false)
-            self.base().QueueDraw()
+            self.Base().QueueDraw()
             return
         }
         if subject == "rubber" || subject == "roi" || subject == "shape" {
             self.SetRubberX1(x)
             self.SetRubberY1(y)
-            self.base().QueueDraw()
+            self.Base().QueueDraw()
             return
         }
         if subject == "move" {
@@ -938,7 +937,7 @@ struct Viewer implements cells.Handle<Viewer> {
                 k.SetTangentIn(tin.Copy())
                 k.SetTangentOut(tout.Copy())
             }
-            self.DragProp().base.Touch()
+            self.DragProp().Base.Touch()
         }
         if subject == "mask-vertex" {
             while true {
@@ -959,7 +958,7 @@ struct Viewer implements cells.Handle<Viewer> {
                     discard mp.SetPathKey(lt, path)
                 } else {
                     mp.SetPath(path.Clone())
-                    mp.base.Touch()
+                    mp.Base.Touch()
                 }
                 break
             }
@@ -999,7 +998,7 @@ struct Viewer implements cells.Handle<Viewer> {
         self.SetDragKind("")
         self.SetDragMask(keyframe.NoPropGroup())
         self.SetDragProp(keyframe.NoProperty())
-        self.base().QueueDraw()
+        self.Base().QueueDraw()
     }
 
     fn SelectInRect(self) void {
@@ -1043,8 +1042,8 @@ struct Viewer implements cells.Handle<Viewer> {
             const mh = numeric.Abs(p1.Y - p0.Y)
             const mp = keyframe.BezPathEllipse(mx + mw / 2.0, my + mh / 2.0, mw / 2.0, mh / 2.0) if self.Tool() == ViewerTool.Ellipse else keyframe.BezPathRect(mx, my, mw, mh)
             const mg = keyframe.Mask(mp, "add")
-            mg.base.SetKey(target.Masks().UniqueKey("mask"))
-            mg.base.SetName(i18n.Fill1(Tr("Mask %d"), format.I32(target.Masks().Children().Size() + 1)))
+            mg.Base.SetKey(target.Masks().UniqueKey("mask"))
+            mg.Base.SetName(i18n.Fill1(Tr("Mask %d"), format.I32(target.Masks().Children().Size() + 1)))
             discard target.Masks().AddGroup(mg)
             target.MarkChanged()
         } else {
@@ -1061,7 +1060,7 @@ struct Viewer implements cells.Handle<Viewer> {
             const center = inv.TransformPoint(keyframe.NewVec3(a.X + w / 2.0, a.Y + h / 2.0, 0.0))
             const name = Tr("Rectangle") if self.Tool() == ViewerTool.Rect else (Tr("Ellipse") if self.Tool() == ViewerTool.Ellipse else Tr("Polystar"))
             const grp = keyframe.ShapeGroup(name)
-            grp.base.SetKey(layer.Contents().UniqueKey("group"))
+            grp.Base.SetKey(layer.Contents().UniqueKey("group"))
             var gen = keyframe.NoPropGroup()
             if self.Tool() == ViewerTool.Rect {
                 gen = keyframe.Rect(w, h, 0.0)
@@ -1076,7 +1075,7 @@ struct Viewer implements cells.Handle<Viewer> {
             discard grp.Group("contents").AddGroup(gen)
             discard grp.Group("contents").AddGroup(keyframe.Stroke(samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 2.0))
             discard grp.Group("contents").AddGroup(keyframe.Fill(samples.DoublesOf([0.95, 0.45, 0.15, 1.0])))
-            layer.Contents().Insert(0, grp.base)
+            layer.Contents().Insert(0, grp.Base)
             layer.MarkChanged()
             self.Doc().SelectLayer(layer, false)
         }
@@ -1112,7 +1111,7 @@ struct Viewer implements cells.Handle<Viewer> {
             }
         }
         self.PenPath().Add(lp.X, lp.Y, 0.0, 0.0, 0.0, 0.0)
-        self.base().QueueDraw()
+        self.Base().QueueDraw()
     }
 
     fn FinishPen(self, closed bool) void {
@@ -1123,14 +1122,14 @@ struct Viewer implements cells.Handle<Viewer> {
         self.SetPenPath(keyframe.NoBezPath())
         self.SetPenLayer(keyframe.NoKeyframeLayer())
         if path.Count() < 2 {
-            self.base().QueueDraw()
+            self.Base().QueueDraw()
             return
         }
         self.Doc().BeginEdit(Tr("Pen"))
         if !target.IsNull() && target.Kind() != keyframe.LayerKind.Shape && !target.Masks().IsNull() {
             const mg = keyframe.Mask(path, "add")
-            mg.base.SetKey(target.Masks().UniqueKey("mask"))
-            mg.base.SetName(i18n.Fill1(Tr("Mask %d"), format.I32(target.Masks().Children().Size() + 1)))
+            mg.Base.SetKey(target.Masks().UniqueKey("mask"))
+            mg.Base.SetName(i18n.Fill1(Tr("Mask %d"), format.I32(target.Masks().Children().Size() + 1)))
             discard target.Masks().AddGroup(mg)
             target.MarkChanged()
         } else {
@@ -1141,25 +1140,25 @@ struct Viewer implements cells.Handle<Viewer> {
                 self.Doc().Comp().AddLayer(layer, 0)
             }
             const grp = keyframe.ShapeGroup(Tr("Path"))
-            grp.base.SetKey(layer.Contents().UniqueKey("group"))
+            grp.Base.SetKey(layer.Contents().UniqueKey("group"))
             discard grp.Group("contents").AddGroup(keyframe.PathShape(path))
             discard grp.Group("contents").AddGroup(keyframe.Stroke(samples.DoublesOf([1.0, 1.0, 1.0, 1.0]), 3.0))
             if closed {
                 discard grp.Group("contents").AddGroup(keyframe.Fill(samples.DoublesOf([0.2, 0.6, 1.0, 1.0])))
             }
-            layer.Contents().Insert(0, grp.base)
+            layer.Contents().Insert(0, grp.Base)
             layer.MarkChanged()
             self.Doc().SelectLayer(layer, false)
         }
         self.Doc().EndEdit()
         self.Doc().EmitContentChanged()
-        self.base().QueueDraw()
+        self.Base().QueueDraw()
     }
 
     fn CancelPen(self) void {
         self.SetPenPath(keyframe.NoBezPath())
         self.SetPenLayer(keyframe.NoKeyframeLayer())
-        self.base().QueueDraw()
+        self.Base().QueueDraw()
     }
 }
 
@@ -1213,22 +1212,22 @@ fn freshViewer() Viewer {
 fn NewViewer(doc KeyframeDocument) Viewer {
     const made = freshViewer()
     made.SetDoc(doc.Clone())
-    made.base().SetHexpand(true)
-    made.base().SetVexpand(true)
-    made.base().SetFocusable(true)
+    made.Base().SetHexpand(true)
+    made.Base().SetVexpand(true)
+    made.Base().SetFocusable(true)
     const owner = made.Clone()
-    made.base().OnDraw(fn(snapshot sit.Snapshot, width i32, height i32) void capture($owner) {
+    made.Base().OnDraw(fn(snapshot sit.Snapshot, width i32, height i32) void capture($owner) {
         owner.Snapshot(snapshot)
         snapshot.AppendCairo(0.0, 0.0, f64.From(width), f64.From(height), fn(cr sit.Canvas) void capture(owner, width, height) { owner.Draw(cr, width, height) })
     })
     const sized = made.Clone()
-    made.base().OnAllocate(fn(width i32, height i32, baseline i32) void capture($sized) {
+    made.Base().OnAllocate(fn(width i32, height i32, baseline i32) void capture($sized) {
         discard width
         discard height
         discard baseline
         sized.SizeAllocate()
     })
-    made.base().AddCssClass("keyframe-viewer")
+    made.Base().AddCssClass("keyframe-viewer")
     const click = sit.NewGestureClick()
     click.SetButton(0)
     const sender = click
@@ -1241,7 +1240,7 @@ fn NewViewer(doc KeyframeDocument) Viewer {
     discard click.OnReleased(fn(part0 i32, part1 f64, part2 f64) void capture($owner3, sender2) {
         owner3.OnRelease(sender2, part0, part1, part2)
     })
-    made.base().AddController(click)
+    made.Base().AddController(click)
     const drag = sit.NewGestureDrag()
     const owner4 = made.Clone()
     discard drag.OnDragUpdate(fn(value1 f64, value2 f64) void capture($owner4) { discard owner4.OnDrag(value1, value2) })
@@ -1249,18 +1248,18 @@ fn NewViewer(doc KeyframeDocument) Viewer {
     discard drag.OnDragEnd(fn(x f64, y f64) void capture($owner5) {
         owner5.EndDrag()
     })
-    made.base().AddController(drag)
+    made.Base().AddController(drag)
     made.SetScrollCtl(sit.NewEventControllerScroll(sit.EventControllerScrollFlagsBothAxes()))
     const owner6 = made.Clone()
     discard made.ScrollCtl().OnScroll(fn(value1 f64, value2 f64) bool capture($owner6) { owner6.OnScroll(value1, value2) })
-    made.base().AddController(made.ScrollCtl())
+    made.Base().AddController(made.ScrollCtl())
     const motion = sit.NewEventControllerMotion()
     const owner7 = made.Clone()
     discard motion.OnMotion(fn(x f64, y f64) void capture($owner7) {
         const c = owner7.ToComp(x, y)
         owner7.SetStatus(i18n.FormatFixed(c.X, 0) + ", " + i18n.FormatFixed(c.Y, 0))
     })
-    made.base().AddController(motion)
+    made.Base().AddController(motion)
     const owner8 = made.Clone()
     discard doc.Service().OnFrameReady(fn(value1 RenderRequest, value2 rasters.FloatImage) void capture($owner8) { discard owner8.OnFrame(value1, value2) })
     const owner9 = made.Clone()
@@ -1277,10 +1276,10 @@ fn NewViewer(doc KeyframeDocument) Viewer {
     })
     const owner13 = made.Clone()
     discard doc.OnSelectionChanged(fn() void capture($owner13) {
-        owner13.base().QueueDraw()
+        owner13.Base().QueueDraw()
     })
     const owner14 = made.Clone()
-    discard made.base().OnNotify("width", fn() void capture($owner14) { discard owner14.Refresh() })
+    discard made.Base().OnNotify("width", fn() void capture($owner14) { discard owner14.Refresh() })
     made
 }
 

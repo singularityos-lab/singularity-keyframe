@@ -435,7 +435,7 @@ fn EffectRegistryAddToLayer(l KeyframeLayer, id String) PropGroup {
         fx = NewPropGroup("effects", "effects", Tr("Effects"))
         discard l.Root().AddGroup(fx)
     }
-    g.base.SetKey(fx.UniqueKey(id))
+    g.Base.SetKey(fx.UniqueKey(id))
     var n = 1
     for c in fx.Children().Items() {
         if c.AsPropGroup().Type() == g.Type() {
@@ -443,7 +443,7 @@ fn EffectRegistryAddToLayer(l KeyframeLayer, id String) PropGroup {
         }
     }
     if n > 1 {
-        g.base.SetName(g.base.Name() + " " + format.I32(n))
+        g.Base.SetName(g.Base.Name() + " " + format.I32(n))
     }
     discard fx.AddGroup(g)
     l.MarkChanged()

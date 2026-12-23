@@ -41,7 +41,7 @@ fn TextOffsetsApply(text PropGroup, doc TextDocument, t f64) TextDocument {
                 for c in sels.Children().Items() {
                     const sel = c.AsPropGroup()
                     if sel.IsNull() || !sel.Enabled() continue
-                    amt = TextRendererCombine(amt, TextRendererSelectorAmount(sel, g, tl, t, text.base.OwnerLayer()), sel.Attr("mode", "add"), first)
+                    amt = TextRendererCombine(amt, TextRendererSelectorAmount(sel, g, tl, t, text.Base.OwnerLayer()), sel.Attr("mode", "add"), first)
                     first = false
                 }
             }

@@ -47,6 +47,64 @@ else
   endif
 endif
 
+foundation_chromatic = get_option('foundation_chromatic')
+foundation_stream = get_option('foundation_stream')
+chromatic_dir = get_option('libdir') / 'singularity-keyframe' / 'plugins' / 'chromatic-aberration'
+
+if not get_option('legacy_vala')
+  if foundation_chromatic == ''
+    chromatic_bundle = custom_target('chromatic-bundle',
+      output: 'chromatic-bundle',
+      command: [find_program('foundationc'), 'build-library', meson.current_source_dir() / 'chromatic',
+                '--backend', 'llvm', '--kind', 'shared', '-o', '@OUTPUT@'],
+      build_always_stale: true
+    )
+    chromatic_copy = ['cp', '@INPUT@' / 'lib' / 'libkeyframe_chromatic_aberration.so', '@OUTPUT@']
+  else
+    chromatic_bundle = files(foundation_chromatic)
+    chromatic_copy = ['cp', '@INPUT@', '@OUTPUT@']
+  endif
+  custom_target('chromatic-module',
+    input: chromatic_bundle,
+    output: 'libkeyframe-chromatic-aberration.so',
+    command: chromatic_copy,
+    build_by_default: true,
+    install: true,
+    install_dir: chromatic_dir
+  )
+  install_data('chromatic/chromatic-aberration.plugin', install_dir: chromatic_dir)
+
+  if foundation_stream == ''
+    stream_bundle = custom_target('stream-bundle',
+      output: 'stream-bundle',
+      command: [find_program('foundationc'), 'build-library', meson.current_source_dir() / 'stream',
+                '--backend', 'llvm', '--kind', 'shared', '-o', '@OUTPUT@'],
+      build_always_stale: true
+    )
+    stream_copy = ['cp', '@INPUT@' / 'lib' / 'libkeyframe_stream.so', '@OUTPUT@']
+  else
+    stream_bundle = files(foundation_stream)
+    stream_copy = ['cp', '@INPUT@', '@OUTPUT@']
+  endif
+  stream_library = custom_target('stream-library',
+    input: stream_bundle,
+    output: 'libkeyframe_stream.so',
+    command: stream_copy,
+    build_by_default: true,
+    install: true,
+    install_dir: get_option('libdir') / 'singularity-keyframe'
+  )
+  shared_module('gstkeyframe',
+    files('gst/plugin.c', 'gst/stream.c'),
+    dependencies: [dependency('gstreamer-1.0'), dependency('gstreamer-base-1.0')],
+    link_with: stream_library,
+    name_prefix: 'lib',
+    install: true,
+    install_rpath: '$ORIGIN/../singularity-keyframe',
+    install_dir: get_option('libdir') / 'gstreamer-1.0'
+  )
+endif
+
 install_data('data/dev.sinty.keyframe.desktop',
   install_dir: get_option('datadir') / 'applications'
 )

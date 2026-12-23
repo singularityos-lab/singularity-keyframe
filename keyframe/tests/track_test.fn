@@ -57,13 +57,13 @@ fn Texture(p Project, name String, w i32, h i32, seed u32) Footage {
     const f = NewFootage(path, FootageKind.Image)
     f.SetWidth(w)
     f.SetHeight(h)
-    p.AddItem(f.base)
+    p.AddItem(f.Base)
     return f
 }
 
 fn SourcePrecomp(p Project, inner Composition, w i32, h i32, fps f64, dur f64) KeyframeLayer {
-    const outer = NewComposition("Outer " + inner.base.Name(), w, h, fps, dur)
-    p.AddItem(outer.base)
+    const outer = NewComposition("Outer " + inner.Base.Name(), w, h, fps, dur)
+    p.AddItem(outer.Base)
     const pre = PrecompLayer(outer, inner)
     pre.Transform().Prop("position").SetValue(samples.DoublesOf([f64.From(w) / 2.0, f64.From(h) / 2.0, 0.0]))
     outer.AddLayer(pre, 0)
@@ -113,7 +113,7 @@ fn TestPointTracker() void {
     const p = NewProject()
     const tex = Texture(p, "pt", 480, 360, 11)
     const inner = NewComposition("Move", 320, 240, 10.0, 1.1)
-    p.AddItem(inner.base)
+    p.AddItem(inner.Base)
     const l = FootageLayer(inner, tex)
     const pos = l.Transform().Prop("position")
     discard pos.SetKey(0.0, samples.DoublesOf([160.0, 120.0, 0.0]))
@@ -183,7 +183,7 @@ fn TestPlanar() void {
     const p = NewProject()
     const tex = Texture(p, "plane", 300, 220, 23)
     const inner = NewComposition("Plane", 320, 240, 10.0, 1.1)
-    p.AddItem(inner.base)
+    p.AddItem(inner.Base)
     const bgtex = Texture(p, "bg", 320, 240, 99)
     const bg = FootageLayer(inner, bgtex)
     inner.AddLayer(bg, 0)
@@ -269,7 +269,7 @@ fn TestStabilizer() void {
     const p = NewProject()
     const tex = Texture(p, "shake", 420, 320, 5)
     const inner = NewComposition("Shake", 320, 240, 10.0, 1.1)
-    p.AddItem(inner.base)
+    p.AddItem(inner.Base)
     const l = FootageLayer(inner, tex)
     const rng = platform.NewRandWithSeed(9)
     for k in range(0, 10 + 1, 1) {
@@ -410,7 +410,7 @@ fn TestCameraSolverRendered() void {
     const w = 320
     const h = 180
     const scene = NewComposition("Scene", w, h, 10.0, 1.1)
-    p.AddItem(scene.base)
+    p.AddItem(scene.Base)
     const zs = samples.DoublesOf([300.0, 0.0, -150.0])
     for i in range(0, 3, 1) {
         const tex = Texture(p, "cam" + format.I32(i), 360, 260, values.UintOfI32(40 + i))
@@ -472,7 +472,7 @@ fn TestCameraSolverRendered() void {
 fn TestRoto() void {
     const p = NewProject()
     const inner = NewComposition("Roto", 240, 180, 10.0, 1.1)
-    p.AddItem(inner.base)
+    p.AddItem(inner.Base)
     const bgtex = Texture(p, "rotobg", 240, 180, 77)
     inner.AddLayer(FootageLayer(inner, bgtex), 0)
     const blob = ShapeLayer(inner, "Blob")

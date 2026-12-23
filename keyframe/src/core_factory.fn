@@ -113,7 +113,7 @@ fn NullLayer(comp Composition) KeyframeLayer {
 
 fn ShapeLayer(comp Composition, name String) KeyframeLayer {
     const l = BaseLayer(comp, LayerKind.Shape, Tr("Shape Layer") if name == "" else strings.Copy(name), samples.DoublesOf([0.0, 0.0, 0.0]), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0]))
-    l.Root().Insert(1, NewPropGroup("contents", "contents", Tr("Contents")).base)
+    l.Root().Insert(1, NewPropGroup("contents", "contents", Tr("Contents")).Base)
     return l
 }
 
@@ -142,7 +142,7 @@ fn TextLayer(comp Composition, text String) KeyframeLayer {
     discard more.AddProp(Vec("grouping-alignment", Tr("Grouping Alignment"), samples.DoublesOf([0.0, 0.0])))
     discard tg.AddGroup(more)
     discard tg.AddGroup(NewPropGroup("text.animators", "animators", Tr("Animators")))
-    l.Root().Insert(1, tg.base)
+    l.Root().Insert(1, tg.Base)
     return l
 }
 
@@ -150,8 +150,8 @@ fn FootageLayer(comp Composition, f Footage) KeyframeLayer {
     const w = f.Width() if f.Width() > 0 else comp.Width()
     const h = f.Height() if f.Height() > 0 else comp.Height()
     const kind = LayerKind.Audio if f.Kind() == FootageKind.Audio else (LayerKind.Model if f.Kind() == FootageKind.Model else LayerKind.Footage)
-    const l = BaseLayer(comp, kind, f.base.Name(), samples.DoublesOf([f64.From(w) / 2.0, f64.From(h) / 2.0, 0.0]), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0]))
-    l.SetSourceId(f.base.IdValue())
+    const l = BaseLayer(comp, kind, f.Base.Name(), samples.DoublesOf([f64.From(w) / 2.0, f64.From(h) / 2.0, 0.0]), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0]))
+    l.SetSourceId(f.Base.IdValue())
     l.SetSolidWidth(w)
     l.SetSolidHeight(h)
     if f.Kind() == FootageKind.Video || f.Kind() == FootageKind.Audio || f.Kind() == FootageKind.Sequence {
@@ -165,15 +165,15 @@ fn FootageLayer(comp Composition, f Footage) KeyframeLayer {
         discard mg.AddProp(Vec("model-scale", Tr("Model Scale"), samples.DoublesOf([100.0])))
         discard mg.AddProp(Color("tint", Tr("Tint"), samples.DoublesOf([1.0, 1.0, 1.0, 1.0])))
         discard mg.AddProp(Choice("shading", Tr("Shading"), cells.TextsOf([Tr("Lit"), Tr("Flat")]), 0))
-        l.Root().Insert(1, mg.base)
+        l.Root().Insert(1, mg.Base)
         l.Transform().Prop("anchor").SetValue(samples.DoublesOf([0.0, 0.0, 0.0]))
     }
     return l
 }
 
 fn PrecompLayer(comp Composition, nested Composition) KeyframeLayer {
-    const l = BaseLayer(comp, LayerKind.Precomp, nested.base.Name(), samples.DoublesOf([f64.From(nested.Width()) / 2.0, f64.From(nested.Height()) / 2.0, 0.0]), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0]))
-    l.SetSourceId(nested.base.IdValue())
+    const l = BaseLayer(comp, LayerKind.Precomp, nested.Base.Name(), samples.DoublesOf([f64.From(nested.Width()) / 2.0, f64.From(nested.Height()) / 2.0, 0.0]), samples.DoublesOf([f64.From(comp.Width()) / 2.0, f64.From(comp.Height()) / 2.0, 0.0]))
+    l.SetSourceId(nested.Base.IdValue())
     l.SetSolidWidth(nested.Width())
     l.SetSolidHeight(nested.Height())
     l.SetOutPoint(numeric.Min(comp.Duration(), nested.Duration()))

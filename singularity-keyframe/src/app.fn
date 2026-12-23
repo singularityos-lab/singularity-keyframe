@@ -23,7 +23,7 @@ struct KeyframeApp {
 
     fn Clone(self) KeyframeApp { KeyframeApp { host = self.host settings = self.settings.Clone() } }
 
-    fn base(self) sinty.Application { self.host.Application }
+    fn Base(self) sinty.Application { self.host.Application }
 
     fn Host(self) sinty.AppHost { self.host }
 
@@ -65,7 +65,7 @@ struct KeyframeApp {
             var w = self.activeWindow()
             if w.IsNull() || w.Doc().Project().Items().Size() > 0 { w = NewKeyframeWindow(self) }
             w.OpenProject(file)
-            w.base().Present()
+            w.Base().Present()
         }
     }
 
@@ -74,7 +74,7 @@ struct KeyframeApp {
     /// The window in front, made when there is none, brought to the front.
     fn ShownWindow(self) KeyframeWindow {
         const w = self.Window()
-        w.base().Present()
+        w.Base().Present()
         w
     }
 
@@ -102,14 +102,14 @@ struct KeyframeApp {
         const accels = values.GridOf<String>(cells.TextsOf(["app.new", "<Control><Alt>n", "app.open", "<Control>o", "app.quit", "<Control>q", "win.save", "<Control>s", "win.save-as", "<Control><Shift>s", "win.close-project", "<Control>w", "win.undo", "<Control>z", "win.import", "<Control>i", "win.new-comp", "<Control>n", "win.comp-settings", "<Control>k", "win.new-solid", "<Control>y", "win.new-null", "<Control><Alt><Shift>y", "win.new-adjustment", "<Control><Alt>y", "win.new-text", "<Control><Alt><Shift>t", "win.new-camera", "<Control><Alt><Shift>c", "win.new-light", "<Control><Alt><Shift>l", "win.precompose", "<Control><Shift>c", "win.duplicate", "<Control>d", "win.split-layer", "<Control><Shift>d", "win.delete", "Delete", "win.select-all", "<Control>a", "win.play", "space", "win.next-frame", "Page_Down", "win.prev-frame", "Page_Up", "win.next-frame-10", "<Shift>Page_Down", "win.prev-frame-10", "<Shift>Page_Up", "win.go-start", "Home", "win.go-end", "End", "win.set-in", "bracketleft", "win.set-out", "bracketright", "win.work-start", "b", "win.work-end", "n", "win.easy-ease", "<Control>F9", "win.easy-ease-in", "<Shift>F9", "win.easy-ease-out", "<Control><Shift>F9", "win.key-hold", "<Control><Alt>h", "win.reveal-animated", "u", "win.graph-editor", "<Shift>F3", "win.toggle-sidebar", "F9", "win.add-marker", "asterisk", "win.print", "<Control>p", "win.export-frame", "<Control><Alt>s", "win.project-settings", "<Control><Alt><Shift>k"]), 2)
         for i in range(0, accels.Rows(), 1) {
             const keys = accels.At(i, 1)
-            self.base().SetAccels(accels.At(i, 0), [keys])
+            self.Base().SetAccels(accels.At(i, 0), [keys])
         }
-        self.base().SetAccels("win.redo", ["<Control><Shift>z", "<Control>y"])
-        self.base().SetAccels("win.tool::select", ["v"])
-        self.base().SetAccels("win.tool::hand", ["h"])
-        self.base().SetAccels("win.tool::rect", ["q"])
-        self.base().SetAccels("win.tool::pen", ["g"])
-        self.base().SetAccels("win.tool::text", ["<Control>t"])
+        self.Base().SetAccels("win.redo", ["<Control><Shift>z", "<Control>y"])
+        self.Base().SetAccels("win.tool::select", ["v"])
+        self.Base().SetAccels("win.tool::hand", ["h"])
+        self.Base().SetAccels("win.tool::rect", ["q"])
+        self.Base().SetAccels("win.tool::pen", ["g"])
+        self.Base().SetAccels("win.tool::text", ["<Control>t"])
     }
 
     fn buildMenu(self) void {
@@ -143,7 +143,7 @@ struct KeyframeApp {
         viewValue.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Project"), "win.toggle-sidebar", Tr("Region of Interest"), "win.toggle-roi"]), 2)))
         viewValue.AppendSection(.None, KeyframeAppSection(values.GridOf<String>(cells.TextsOf([Tr("Auto Resolution"), "win.resolution(0)", Tr("Full Resolution"), "win.resolution(1)", Tr("Half Resolution"), "win.resolution(2)", Tr("Third Resolution"), "win.resolution(3)", Tr("Quarter Resolution"), "win.resolution(4)"]), 2)))
         menu.AppendSubmenu(.Some(Tr("View")), viewValue)
-        self.base().SetMenubar(menu)
+        self.Base().SetMenubar(menu)
     }
 }
 
@@ -222,24 +222,21 @@ struct keyframeState implements sinty.AppState<keyframeState> {
 
     fn RebuildWindow(&self, kind String, data sinty.Variant) Option<sit.Window> {
         if kind != "editor" return .None
-        const empty = cells.NewCell<Option<KeyframeWindow>>(.None)
+        const empty = cells.NewCell<KeyframeWindow>(NoKeyframeWindow())
         sinty.ApplicationWindows(self.app.host.Application.Native).Each(fn(index i32, window sit.Window) void capture(empty) {
             discard index
             const found = KeyframeWindowOf(.Some(window))
             if found.IsNull() || found.Doc().Project().Items().Size() > 0 return
-            empty.Edit(fn(&held Option<KeyframeWindow>) void capture(found) { held = .Some(found.Clone()) })
+            empty.Edit(fn(&held KeyframeWindow) void capture(found) { held = found.Clone() })
         })
-        const kept = empty.Edit(fn(&held Option<KeyframeWindow>) Option<KeyframeWindow> { replace held with .None })
-        const editor = match kept {
-            Some(found): found
-            None: NewKeyframeWindow(self.app)
-        }
+        const kept = cells.Read(empty, fn(held KeyframeWindow) KeyframeWindow { held.Clone() })
+        const editor = if kept.IsNull() { NewKeyframeWindow(self.app) } else { kept.Clone() }
         const done = editor.RestoreMigration(appcore.VariantFromSinty(data)) else fault {
             values.Warn(fault.Message)
             return .None
         }
         discard done
-        .Some(editor.base().Window)
+        .Some(editor.Base().Window)
     }
 }
 

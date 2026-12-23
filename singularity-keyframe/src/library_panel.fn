@@ -1,5 +1,6 @@
 package main
 
+import sinty.i18n
 import sinty
 import sinty.assets
 import sinty.cells
@@ -27,7 +28,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn base(self) sit.Box { values.Must(self.native) }
+    fn Base(self) sit.Box { values.Must(self.native) }
 
     fn Win(self) KeyframeWindow { cells.Read(self.cell, fn(data libraryPanelData) KeyframeWindow { data.win.Clone() }) }
 
@@ -38,16 +39,15 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
     fn SetKind(self, value String) void { self.cell.Edit(fn(&data libraryPanelData) void capture(value) { data.kind = strings.Copy(value) }) }
 
     fn Fill(self) void {
-        var c Option<sit.WidgetRef> = .None
         while true {
-            c = self.base().GetFirstChild()
-            if !(!c.IsNone()) break
-            keyframe.Remove(c)
+            const c = self.Base().GetFirstChild() else { break }
+            self.Base().Remove(c)
+            sit.ReleaseWidget(c)
         }
         const kinds = values.GridOf<String>(cells.TextsOf(["color", Tr("Colors"), Tr("No Saved Colors"), Tr("Select a color property or a solid, then press Add."), "shape", Tr("Shapes"), Tr("No Saved Shapes"), Tr("Select a shape layer, then press Add."), "text", Tr("Texts"), Tr("No Saved Texts"), Tr("Select a text layer, then press Add."), "footage", Tr("Footage"), Tr("No Saved Footage"), Tr("Select footage in the project, then press Add.")]), 4)
         var k = 0
         while k < kinds.Rows() {
-            self.base().Append(self.KindGroup(kinds.At(k, 0), kinds.At(k, 1), kinds.At(k, 2), kinds.At(k, 3)).AsWidget())
+            self.Base().Append(self.KindGroup(kinds.At(k, 0), kinds.At(k, 1), kinds.At(k, 2), kinds.At(k, 3)).AsWidget())
             k += 1
         }
     }
@@ -81,7 +81,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
                 const hex = a.GetField("color", "")
                 const hex2 = strings.Copy(hex)
                 sw.SetDrawFunc(fn(d sit.DrawingArea, cr sit.Canvas, w i32, h i32) void capture($hex2) {
-                    const rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+                    var rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
                     const parsed = sit.ParseRgba(hex2)
                     match parsed {
                         Some(color): { rgba = color }
@@ -117,7 +117,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
     }
 
     fn RgbaOf(self, hex String) samples.Doubles {
-        const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        var c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
         const parsed = sit.ParseRgba(hex)
         match parsed {
             Some(color): { c = color }
@@ -140,8 +140,8 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
             if colValue.IsNull() return
             const p = doc.ActiveProperty()
             const l = doc.Primary()
-            if !p.IsNull() && p.Kind() == keyframe.PropKind.Color && !p.base.OwnerLayer().IsNull() {
-                const owner = p.base.OwnerLayer()
+            if !p.IsNull() && p.Kind() == keyframe.PropKind.Color && !p.Base.OwnerLayer().IsNull() {
+                const owner = p.Base.OwnerLayer()
                 const p2 = p.Clone()
                 const owner2 = owner.Clone()
                 const doc2 = doc.Clone()
@@ -221,7 +221,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
             const p = doc.ActiveProperty()
             if !p.IsNull() && p.Kind() == keyframe.PropKind.Color {
                 a.SetField("color", self.HexOf(p.ValueAt(lt)))
-                a.SetName(p.base.Name())
+                a.SetName(p.Base.Name())
             } else {
                 if !l.IsNull() && l.Kind() == keyframe.LayerKind.Solid {
                     a.SetField("color", self.HexOf(l.SolidColor()))
@@ -271,7 +271,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
                 self.Win().Toast(Tr("Select footage in the project first"))
                 return
             }
-            a.SetName(f.base.Name())
+            a.SetName(f.Base.Name())
             a.SetField("path", f.Path())
         }
         var failure Option<values.Fault> = .None
@@ -309,8 +309,8 @@ fn freshLibraryPanel() LibraryPanel {
 
 fn NewLibraryPanel(win KeyframeWindow) LibraryPanel {
     const made = freshLibraryPanel()
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(12)
+    made.Base().SetOrientation(sit.Orientation.Vertical)
+    made.Base().SetSpacing(12)
     made.SetWin(win.Clone())
     const owner = made.Clone()
     discard assets.AssetLibraryGetDefault().OnChanged(fn() void capture($owner) { discard owner.Fill() })

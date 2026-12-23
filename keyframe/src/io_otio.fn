@@ -96,7 +96,7 @@ fn Export(p Project, comp Composition, warnings cells.List<String>) String {
     b.SetMemberName("OTIO_SCHEMA")
     b.AddStringValue("Timeline.1")
     b.SetMemberName("name")
-    b.AddStringValue(comp.base.Name())
+    b.AddStringValue(comp.Base.Name())
     b.SetMemberName("global_start_time")
     Rational(b, comp.StartTimecode(), rate)
     b.SetMemberName("metadata")
@@ -142,7 +142,7 @@ fn Export(p Project, comp Composition, warnings cells.List<String>) String {
                     continue
                 }
                 url = .Some(FileUrl(p.Path()))
-                compName = .Some(nested.base.Name())
+                compName = .Some(nested.Base.Name())
                 available = nested.Duration()
             } else {
                 if !warnings.IsNull() {
@@ -187,7 +187,7 @@ fn CompositionReference(p Project, comp Composition) String {
     b.SetMemberName("OTIO_SCHEMA")
     b.AddStringValue("Timeline.1")
     b.SetMemberName("name")
-    b.AddStringValue(comp.base.Name())
+    b.AddStringValue(comp.Base.Name())
     b.SetMemberName("tracks")
     b.BeginObject()
     b.SetMemberName("OTIO_SCHEMA")
@@ -198,12 +198,12 @@ fn CompositionReference(p Project, comp Composition) String {
     b.SetMemberName("OTIO_SCHEMA")
     b.AddStringValue("Track.1")
     b.SetMemberName("name")
-    b.AddStringValue(comp.base.Name())
+    b.AddStringValue(comp.Base.Name())
     b.SetMemberName("kind")
     b.AddStringValue("Video")
     b.SetMemberName("children")
     b.BeginArray()
-    Clip(b, comp.base.Name(), FileUrl(p.Path()), .Some(comp.base.Name()), 0.0, comp.Duration(), rate, comp.Duration())
+    Clip(b, comp.Base.Name(), FileUrl(p.Path()), .Some(comp.Base.Name()), 0.0, comp.Duration(), rate, comp.Duration())
     b.EndArray()
     b.EndObject()
     b.EndArray()
@@ -257,7 +257,7 @@ fn ImportText(p Project, text String, warnings cells.List<String>) Result<Compos
             comp.SetHeight(values.IntOfF64(JsonUtilNum(k, "height", f64.From(comp.Height()))))
         }
     }
-    p.AddItem(comp.base)
+    p.AddItem(comp.Base)
     const tracks = root.GetObjectMember("tracks")
     const footageCache = cells.TextMap<KeyframeItem>(fn(value KeyframeItem) KeyframeItem { value.Clone() })
     for te in tracks.GetArrayMember("children").GetElements().Items() {
@@ -331,8 +331,8 @@ fn ImportText(p Project, text String, warnings cells.List<String>) Result<Compos
                         }
                         None: {}
                     }
-                    p.AddItem(f.base)
-                    footageCache.Set(cells.OrEmpty(path), f.base.Clone())
+                    p.AddItem(f.Base)
+                    footageCache.Set(cells.OrEmpty(path), f.Base.Clone())
                 }
                 layer = FootageLayer(comp, f)
             }

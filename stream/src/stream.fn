@@ -1,0 +1,110 @@
+package keyframestream
+
+import keyframe
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import texts
+
+/// What the player needs to know about a loaded composition.
+@layout(c)
+struct StreamFacts {
+    Width i32
+    Height i32
+    FpsN i32
+    FpsD i32
+    FrameCount i32
+    DurationNs i64
+}
+
+struct streamState {
+    comp keyframe.Composition
+    renderer keyframe.KeyframeRenderer
+    settings keyframe.RenderSettings
+    facts StreamFacts
+}
+
+/// The composition this thread plays. The player gives every stream a thread of its own.
+@threadlocal
+var playing Option<streamState> = .None
+
+@threadlocal
+var problem texts.CText = texts.NewCText("")
+
+fn fail(message String) i32 {
+    problem.Edit(fn(&kept texts.CText) void capture(message) { kept = texts.NewCText(message) })
+    0
+}
+
+fn textAt(address *const u8) String {
+    if address == null return ""
+    // SAFETY: the caller hands over a text that ends with a zero byte.
+    unsafe { return texts.TextFromPointer(address) }
+}
+
+/// Reads a project and gets its composition ready. Gives 0 when it cannot be played, with the reason in Problem.
+extern c fn Load(data *const u8, size u64, composition *const u8, overrides *const u8, baseDir *const u8, facts *StreamFacts) i32 as keyframe_stream_load {
+    cells.UseThreads()
+    playing.Edit(fn(&held Option<streamState>) void { held = .None })
+
+    const bytes = values.OctetsOfRaw(data, size)
+    const project = keyframe.LoadBytes(bytes, textAt(baseDir)) else fault { return fail(fault.Message) }
+    const wanted = textAt(composition)
+    var comp = keyframe.NoComposition()
+    if wanted != "" {
+        comp = project.CompByName(wanted)
+        if comp.IsNull() { comp = project.CompById(wanted) }
+    } else {
+        comp = keyframe.MainComposition(project)
+    }
+    if comp.IsNull() return fail(i18n.TrIn("singularity-keyframe", "The project has no composition to play"))
+    const changes = textAt(overrides)
+    if changes != "" {
+        const applied = keyframe.ApplyOverrides(comp, changes) else fault { return fail(fault.Message) }
+        discard applied
+    }
+    const settings = keyframe.NewRenderSettings()
+    settings.SetUseCache(false)
+    settings.SetMotionBlur(true)
+    var fpsN = 30
+    var fpsD = 1
+    keyframe.FpsFraction(comp.Fps(), &fpsN, &fpsD)
+    const count = numeric.MaxInt(1, values.IntOfF64(numeric.Round(comp.Duration() * f64.From(fpsN) / f64.From(fpsD))))
+    const known = StreamFacts {
+        Width = comp.Width() Height = comp.Height() FpsN = fpsN FpsD = fpsD FrameCount = count
+        DurationNs = i64.From(count) * 1000000000 * i64.From(fpsD) / i64.From(fpsN)
+    }
+    playing.Edit(fn(&held Option<streamState>) void capture(comp, project, settings, known) {
+        held = .Some(streamState { comp = comp.Clone() renderer = keyframe.NewKeyframeRenderer(project) settings = settings.Clone() facts = known })
+    })
+    // SAFETY: the caller hands over room for the facts.
+    unsafe { *facts = known }
+    1
+}
+
+/// Draws a frame as straight RGBA rows into a buffer of size bytes and gives the bytes written.
+extern c fn RenderFrame(index i32, target *u8, size u64) u64 as keyframe_stream_render_frame {
+    playing.With(fn(held Option<streamState>) u64 capture(index, target, size) {
+        match held {
+            Some(state): {
+                const time = f64.From(index * state.facts.FpsD) / f64.From(state.facts.FpsN)
+                const image = state.renderer.Render(state.comp, time, state.settings)
+                const rows = keyframe.Rgba8(image, true, state.facts.Width, state.facts.Height)
+                const length = values.UlongOfI32(rows.Size())
+                const written = if length < size { length } else { size }
+                const amount = usize.From(written) else { return 0 }
+                // SAFETY: target has size bytes and rows has length bytes.
+                unsafe { copyMemory(pointerCast<*void>(target), pointerCast<*const void>(rows.Data()), amount) }
+                written
+            }
+            None: 0
+        }
+    })
+}
+
+/// Why the last Load of this thread failed.
+extern c fn Problem() *const u8 as keyframe_stream_problem { problem.With(fn(kept texts.CText) *const u8 { kept.Pointer() }) }
+
+/// Lets the composition of this thread go.
+extern c fn Close() void as keyframe_stream_close { playing.Edit(fn(&held Option<streamState>) void { held = .None }) }

@@ -1,5 +1,6 @@
 package main
 
+import sinty.i18n
 import sinty
 import sinty.appcore
 import sinty.cells
@@ -166,7 +167,7 @@ struct Inspector implements cells.Handle<Inspector> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn base(self) sit.Box { values.Must(self.native) }
+    fn Base(self) sit.Box { values.Must(self.native) }
 
     fn Doc(self) KeyframeDocument { cells.Read(self.cell, fn(data inspectorData) KeyframeDocument { data.doc.Clone() }) }
 
@@ -338,7 +339,7 @@ struct Inspector implements cells.Handle<Inspector> {
 
     fn BuildCompInfo(self) void {
         const c = self.Doc().Comp()
-        const g = sinty.NewPreferencesGroup(c.base.Name())
+        const g = sinty.NewPreferencesGroup(c.Base.Name())
         g.AddRow(sinty.NewActionRow(Tr("Size"), format.I32(c.Width()) + " × " + format.I32(c.Height())).AsWidget())
         g.AddRow(sinty.NewActionRow(Tr("Frame Rate"), i18n.FormatGeneral(c.Fps(), 3) + " fps").AsWidget())
         g.AddRow(sinty.NewActionRow(Tr("Duration"), Format(c.Duration(), c.Fps())).AsWidget())
@@ -447,7 +448,7 @@ struct Inspector implements cells.Handle<Inspector> {
             for c in tr.Children().Items() {
                 const p = c.AsProperty()
                 if p.IsNull() continue
-                if !l.ThreeD() && (p.base.Key() == "orientation" || p.base.Key() == "rotation-x" || p.base.Key() == "rotation-y") continue
+                if !l.ThreeD() && (p.Base.Key() == "orientation" || p.Base.Key() == "rotation-x" || p.Base.Key() == "rotation-y") continue
                 tg.AddRow(self.Editor(l, p).AsWidget())
             }
             self.PropsBox().Append(tg.AsWidget())
@@ -457,7 +458,7 @@ struct Inspector implements cells.Handle<Inspector> {
             if g.IsNull() continue
             if gkey == "material" && !l.ThreeD() continue
             if gkey == "audio" && l.Kind() != keyframe.LayerKind.Audio && l.Kind() != keyframe.LayerKind.Footage continue
-            const pg = sinty.NewPreferencesGroup(g.base.Name())
+            const pg = sinty.NewPreferencesGroup(g.Base.Name())
             if gkey == "light" {
                 const types = NewChoiceRow(Tr("Light Type"), cells.TextsOf([Tr("Parallel"), Tr("Spot"), Tr("Point"), Tr("Ambient")]), .None)
                 types.SetSelected(values.UintOfI32(numeric.ParseInt(g.Attr("type", "2"))))
@@ -547,7 +548,7 @@ struct Inspector implements cells.Handle<Inspector> {
             const g2 = g3.Clone()
             owner.Doc().Edit(Tr("Toggle"), NewDocumentCallback(fn() void capture($g2, en) {
                 g2.SetEnabled(en.GetActive())
-                g2.base.Touch()
+                g2.Base.Touch()
             }))
         })
         box.Append(en)
@@ -562,11 +563,11 @@ struct Inspector implements cells.Handle<Inspector> {
             const g4 = g5.Clone()
             const owner2 = owner3.Clone()
             owner3.Doc().Edit(Tr("Reorder"), NewDocumentCallback(fn() void capture($parent2, $g4, $owner2) {
-                const i = parent2.Children().IndexOf(g4.base)
+                const i = parent2.Children().IndexOf(g4.Base)
                 if i > 0 {
-                    discard parent2.Children().Remove(g4.base)
-                    parent2.Children().Insert(i - 1, g4.base.Clone())
-                    g4.base.Touch()
+                    discard parent2.Children().Remove(g4.Base)
+                    parent2.Children().Insert(i - 1, g4.Base.Clone())
+                    g4.Base.Touch()
                 }
                 owner2.ScheduleRebuild()
             }))
@@ -583,8 +584,8 @@ struct Inspector implements cells.Handle<Inspector> {
             const parent4 = parent5.Clone()
             const owner4 = owner5.Clone()
             owner5.Doc().Edit(Tr("Remove"), NewDocumentCallback(fn() void capture($g6, $parent4, $owner4) {
-                const l = g6.base.OwnerLayer()
-                parent4.Remove(g6.base)
+                const l = g6.Base.OwnerLayer()
+                parent4.Remove(g6.Base)
                 if !l.IsNull() {
                     l.MarkChanged()
                 }
@@ -618,7 +619,7 @@ struct Inspector implements cells.Handle<Inspector> {
         for c in container.Children().Items() {
             const g = c.AsPropGroup()
             if g.IsNull() continue
-            const title = g.base.Name() if prefix == "" else prefix + " / " + g.base.Name()
+            const title = g.Base.Name() if prefix == "" else prefix + " / " + g.Base.Name()
             if g.Type() == "shape.group" {
                 const gg = sinty.NewPreferencesGroup(title)
                 self.GroupHeader(gg, g, container)
@@ -692,7 +693,7 @@ struct Inspector implements cells.Handle<Inspector> {
         for c in masks.Children().Items() {
             const g = c.AsPropGroup()
             if g.IsNull() continue
-            const pg = sinty.NewPreferencesGroup(g.base.Name())
+            const pg = sinty.NewPreferencesGroup(g.Base.Name())
             self.GroupHeader(pg, g, masks)
             self.AttrDropdown(pg, g, "mode", Tr("Mode"), cells.TextsOf(["add", "subtract", "intersect", "lighten", "darken", "difference", "none"]), cells.TextsOf([Tr("Add"), Tr("Subtract"), Tr("Intersect"), Tr("Lighten"), Tr("Darken"), Tr("Difference"), Tr("None")]))
             self.AttrDropdown(pg, g, "inverted", Tr("Inverted"), cells.TextsOf(["false", "true"]), cells.TextsOf([Tr("No"), Tr("Yes")]))
@@ -721,13 +722,13 @@ struct Inspector implements cells.Handle<Inspector> {
         for c in fx.Children().Items() {
             const g = c.AsPropGroup()
             if g.IsNull() continue
-            const pg = sinty.NewPreferencesGroup(g.base.Name())
+            const pg = sinty.NewPreferencesGroup(g.Base.Name())
             self.GroupHeader(pg, g, fx)
             const id = keyframe.EffectRegistryIdOf(g)
             if id == "curves" {
                 const ch = NewChoiceRow(Tr("Channel"), cells.TextsOf([Tr("RGB"), Tr("Red"), Tr("Green"), Tr("Blue")]), .None)
                 pg.AddRow(ch.AsWidget())
-                pg.AddRow(NewCurvesRow(self.Doc(), g, ch).base().AsWidget())
+                pg.AddRow(NewCurvesRow(self.Doc(), g, ch).Base().AsWidget())
             }
             if id == "color-lut" {
                 const row = sinty.NewActionRow(Tr("LUT File"), Tr("None") if g.Attr("file", "") == "" else values.BaseName(g.Attr("file", "")))
@@ -782,14 +783,14 @@ struct Inspector implements cells.Handle<Inspector> {
         filter.SetName(Tr("Cube LUT"))
         filter.AddPattern("*.cube")
         const filters = sinty.NewFileFilters()
-        filters.Append(filter)
-        dlg.SetFilters(filters)
+        filters.Add(filter)
+        filters.Apply(dlg)
         const owner = self.Clone()
         const g3 = g.Clone()
         fibers.Start(fn() void capture(dlg, $owner, $g3) {
             var failure Option<values.Fault> = .None
             while true {
-                const f = appcore.ChooseOpen(values.Must(owner.base().GetRoot()).AsWindow(), dlg) else fault {
+                const f = appcore.ChooseOpen(values.Must(owner.Base().GetRoot()).AsWindow(), dlg) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -840,7 +841,7 @@ struct Inspector implements cells.Handle<Inspector> {
         source.AddRow(trow.AsWidget())
         self.TextBox().Append(source.AsWidget())
         const fontBtn = sit.NewFontDialogButton()
-        fontBtn.SetFontDesc(keyframe.TextRendererFontDescription(d))
+        fontBtn.SetFontDesc(keyframe.TextRendererFontDescription(d).Description())
         fontBtn.SetLevel(sit.FontLevel.Family)
         fontBtn.SetValign(sit.Align.Center)
         const owner2 = self.Clone()
@@ -981,7 +982,7 @@ struct Inspector implements cells.Handle<Inspector> {
         const keys = keyframe.AnimatorPropertyKeys()
         for k in keys.Items() {
             const prop = keyframe.AnimatorProperty(k)
-            menu.Append(.Some(prop.base.Name()), .Some("win.add-text-animator::" + k))
+            menu.Append(.Some(prop.Base.Name()), .Some("win.add-text-animator::" + k))
         }
         add.SetMenuModel(menu)
         values.Must(add.GetPopover()).AddCssClass("singularity-app-menu")
@@ -991,7 +992,7 @@ struct Inspector implements cells.Handle<Inspector> {
         for ac in anims.Children().Items() {
             const an = ac.AsPropGroup()
             if an.IsNull() continue
-            const ag = sinty.NewPreferencesGroup(an.base.Name())
+            const ag = sinty.NewPreferencesGroup(an.Base.Name())
             self.GroupHeader(ag, an, anims)
             const sels = an.Group("selectors")
             const props = an.Group("properties")
@@ -1000,11 +1001,11 @@ struct Inspector implements cells.Handle<Inspector> {
             addSel.SetTooltipText(Tr("Add Selector"))
             addSel.AddCssClass("flat")
             const smenu = sit.NewMenu()
-            smenu.Append(.Some(Tr("Range Selector")), .Some("win.add-text-selector::range|" + an.base.Key()))
-            smenu.Append(.Some(Tr("Wiggly Selector")), .Some("win.add-text-selector::wiggly|" + an.base.Key()))
-            smenu.Append(.Some(Tr("Expression Selector")), .Some("win.add-text-selector::expression|" + an.base.Key()))
+            smenu.Append(.Some(Tr("Range Selector")), .Some("win.add-text-selector::range|" + an.Base.Key()))
+            smenu.Append(.Some(Tr("Wiggly Selector")), .Some("win.add-text-selector::wiggly|" + an.Base.Key()))
+            smenu.Append(.Some(Tr("Expression Selector")), .Some("win.add-text-selector::expression|" + an.Base.Key()))
             for k2 in keys.Items() {
-                smenu.Append(.Some(keyframe.AnimatorProperty(k2).base.Name()), .Some("win.add-animator-property::" + k2 + "|" + an.base.Key()))
+                smenu.Append(.Some(keyframe.AnimatorProperty(k2).Base.Name()), .Some("win.add-animator-property::" + k2 + "|" + an.Base.Key()))
             }
             addSel.SetMenuModel(smenu)
             values.Must(addSel.GetPopover()).AddCssClass("singularity-app-menu")
@@ -1021,7 +1022,7 @@ struct Inspector implements cells.Handle<Inspector> {
             for sc in sels.Children().Items() {
                 const sel = sc.AsPropGroup()
                 if sel.IsNull() continue
-                const sg = sinty.NewPreferencesGroup(an.base.Name() + " / " + sel.base.Name())
+                const sg = sinty.NewPreferencesGroup(an.Base.Name() + " / " + sel.Base.Name())
                 self.GroupHeader(sg, sel, sels)
                 if sel.Type() == "text.selector.range" {
                     self.AttrDropdown(sg, sel, "units", Tr("Units"), cells.TextsOf(["percent", "index"]), cells.TextsOf([Tr("Percentage"), Tr("Index")]))
@@ -1054,7 +1055,7 @@ struct Inspector implements cells.Handle<Inspector> {
                 discard sp2.SetTextKey(lt, nd2)
             } else {
                 sp2.SetText(nd2.Clone())
-                sp2.base.Touch()
+                sp2.Base.Touch()
             }
         }))
     }
@@ -1119,13 +1120,13 @@ struct Inspector implements cells.Handle<Inspector> {
         const c3 = c.Clone()
         discard add.OnClicked(fn() void capture($owner, $c3) {
             const p = owner.Doc().ActiveProperty()
-            const l = p.base.OwnerLayer() if !p.IsNull() else keyframe.NoKeyframeLayer()
+            const l = p.Base.OwnerLayer() if !p.IsNull() else keyframe.NoKeyframeLayer()
             if p.IsNull() || l.IsNull() return
             const c2 = c3.Clone()
             const l2 = l.Clone()
             const p2 = p.Clone()
             owner.Doc().Edit(Tr("Expose Property"), NewDocumentCallback(fn() void capture($c2, $l2, $p2) {
-                c2.Essential().Add(keyframe.NewEssentialProperty(l2.IdValue(), p2.base.PathString(), l2.Name() + " " + p2.base.Name()))
+                c2.Essential().Add(keyframe.NewEssentialProperty(l2.IdValue(), p2.Base.PathString(), l2.Name() + " " + p2.Base.Name()))
                 c2.LayerChanged(keyframe.NoKeyframeLayer())
             }))
             owner.ScheduleRebuild()
@@ -1230,13 +1231,13 @@ fn freshInspector() Inspector {
 
 fn NewInspector(doc KeyframeDocument) Inspector {
     const made = freshInspector()
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(6)
+    made.Base().SetOrientation(sit.Orientation.Vertical)
+    made.Base().SetSpacing(6)
     made.SetDoc(doc.Clone())
-    made.base().SetMarginTop(8)
-    made.base().SetMarginStart(10)
-    made.base().SetMarginEnd(10)
-    made.base().SetMarginBottom(8)
+    made.Base().SetMarginTop(8)
+    made.Base().SetMarginStart(10)
+    made.Base().SetMarginEnd(10)
+    made.Base().SetMarginBottom(8)
     made.SetStack(sit.NewStack())
     made.Stack().SetVexpand(true)
     made.SetSwitcher(sinty.NewSidebarTabs(.Some(made.Stack())))
@@ -1245,8 +1246,8 @@ fn NewInspector(doc KeyframeDocument) Inspector {
     made.SetEssentialBox(made.ScrollPage("essential", Tr("Essential")))
     made.SetTrackerBox(made.ScrollPage("tracker", Tr("Tracker")))
     made.Switcher().Switcher.SetActive("properties")
-    made.base().Append(made.Switcher())
-    made.base().Append(made.Stack())
+    made.Base().Append(made.Switcher().Switcher.Root)
+    made.Base().Append(made.Stack())
     const owner = made.Clone()
     discard doc.OnSelectionChanged(fn() void capture($owner) { discard owner.ScheduleRebuild() })
     const owner2 = made.Clone()
@@ -1300,7 +1301,7 @@ struct CurvesRow implements cells.Handle<CurvesRow> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn base(self) sinty.PreferencesRow { values.Must(self.native) }
+    fn Base(self) sinty.PreferencesRow { values.Must(self.native) }
 
     fn Doc(self) KeyframeDocument { cells.Read(self.cell, fn(data curvesRowData) KeyframeDocument { data.doc.Clone() }) }
 
@@ -1530,7 +1531,7 @@ fn NewCurvesRow(doc KeyframeDocument, fx keyframe.PropGroup, channel ChoiceRow) 
     })
     made.Area().AddController(drag)
     box.Append(made.Area())
-    made.base().Row.SetChild(box)
-    made.base().Row.SetActivatable(false)
+    made.Base().Row.SetChild(box)
+    made.Base().Row.SetActivatable(false)
     made
 }

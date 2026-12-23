@@ -1,8 +1,8 @@
 package main
 
+import sinty
 import sinty.cells
 import sinty.drawing
-import sinty.fibers
 import sinty.i18n
 import keyframe
 import sinty.numeric
@@ -252,7 +252,7 @@ struct Timeline implements cells.Handle<Timeline> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn base(self) sit.DrawingArea { values.Must(self.native) }
+    fn Base(self) sit.DrawingArea { values.Must(self.native) }
 
     fn LeftWidth(self) i32 { cells.Read(self.cell, fn(data timelineData) i32 { data.leftWidth }) }
 
@@ -458,7 +458,7 @@ struct Timeline implements cells.Handle<Timeline> {
 
     fn FitTime(self) void {
         if self.Doc().Comp().IsNull() return
-        const w = self.base().GetWidth() - self.LeftWidth() - 20
+        const w = self.Base().GetWidth() - self.LeftWidth() - 20
         if w > 50 {
             self.SetPxPerSec(numeric.Clamp(f64.From(w) / numeric.Max(0.1, self.Doc().Comp().Duration()), 5.0, 4000.0))
         }
@@ -526,7 +526,7 @@ struct Timeline implements cells.Handle<Timeline> {
     fn Rebuild(self) void {
         self.Rows().Clear()
         if self.Doc().Comp().IsNull() {
-            self.base().QueueDraw()
+            self.Base().QueueDraw()
             return
         }
         for l in self.Doc().Comp().Layers().Items() {
@@ -543,16 +543,16 @@ struct Timeline implements cells.Handle<Timeline> {
             r.SetY(y)
             y = y + f64.From(TimelineRowHeight())
         }
-        self.base().SetSizeRequest(-1, -1)
-        self.base().QueueDraw()
+        self.Base().SetSizeRequest(-1, -1)
+        self.Base().QueueDraw()
     }
 
     fn AddNode(self, l keyframe.KeyframeLayer, n keyframe.PropNode, depth i32) void {
         if self.OnlyAnimated() && !self.HasAnimation(n) return
         const p = n.AsProperty()
         if !p.IsNull() {
-            if p.base.Key() == "time-remap" && !l.TimeRemap() return
-            if !l.ThreeD() && (p.base.Key() == "orientation" || p.base.Key() == "rotation-x" || p.base.Key() == "rotation-y") return
+            if p.Base.Key() == "time-remap" && !l.TimeRemap() return
+            if !l.ThreeD() && (p.Base.Key() == "orientation" || p.Base.Key() == "rotation-x" || p.Base.Key() == "rotation-y") return
             const r = NewTimelineRow(RowKind.Property, l, depth)
             r.SetProp(p.Clone())
             self.Rows().Add(r.Clone())
@@ -566,7 +566,7 @@ struct Timeline implements cells.Handle<Timeline> {
         const r = NewTimelineRow(RowKind.Group, l, depth)
         r.SetGroup(g.Clone())
         self.Rows().Add(r.Clone())
-        if !self.IsExpanded(l, g.base) && !(self.OnlyAnimated() && self.HasAnimation(g.base)) return
+        if !self.IsExpanded(l, g.Base) && !(self.OnlyAnimated() && self.HasAnimation(g.Base)) return
         for c in g.Children().Items() {
             self.AddNode(l, c, depth + 1)
         }
@@ -591,7 +591,7 @@ struct Timeline implements cells.Handle<Timeline> {
     fn Color(self, cr sit.Canvas, name String, alpha f64, r f64, g f64, b f64) void {
         var cached = values.ValueOr<Option<sit.Rgba>>(self.ColorCache().Get(name), .None)
         if cached.IsNone() {
-            cached = self.base().AsWidget().LookupColor(name)
+            cached = self.Base().AsWidget().LookupColor(name)
             if cached.IsNone() {
                 cached = .Some(sit.Rgba { Red = values.Single(r) Green = values.Single(g) Blue = values.Single(b) Alpha = -1.0 })
             }
@@ -606,11 +606,11 @@ struct Timeline implements cells.Handle<Timeline> {
 
     fn Text(self, cr sit.Canvas, s String, x f64, y f64, maxW f64, dim bool, bold bool) void {
         if self.TextLayout().IsNull() {
-            self.SetTextLayout(self.base().CreatePangoLayout(""))
+            self.SetTextLayout(drawing.NewWidgetLayout(self.Base(), ""))
         }
         self.TextLayout().SetText(s)
         if self.FontNormal().IsNull() {
-            self.SetFontNormal(drawing.WidgetFont(self.base()))
+            self.SetFontNormal(drawing.WidgetFont(self.Base()))
             self.FontNormal().SetWeight(sit.FontWeight.Normal)
             self.SetFontBold(self.FontNormal().Copy())
             self.FontBold().SetWeight(sit.FontWeight.Bold)
@@ -691,7 +691,7 @@ struct Timeline implements cells.Handle<Timeline> {
         cr.SetSourceRgba(0.36, 0.6, 1.0, 0.35)
         cr.Rectangle(numeric.Max(f64.From(self.LeftWidth()), ws), 2.0, numeric.Max(0.0, we - numeric.Max(f64.From(self.LeftWidth()), ws)), 6.0)
         cr.Fill()
-        const cached = self.Doc().Service().Renderer().Cache().CachedFrames(comp.base.IdValue(), self.Doc().CurrentSettings().Key())
+        const cached = self.Doc().Service().Renderer().Cache().CachedFrames(comp.Base.IdValue(), self.Doc().CurrentSettings().Key())
         cr.SetSourceRgba(0.3, 0.8, 0.4, 0.9)
         for f in cached.Keys().Items() {
             const x = self.TimeToX(f64.From(f) / comp.Fps())
@@ -803,7 +803,7 @@ struct Timeline implements cells.Handle<Timeline> {
 
     fn GlyphText(self, cr sit.Canvas, x f64, cy f64, s String, on bool) void {
         if self.TextLayout().IsNull() {
-            self.SetTextLayout(self.base().CreatePangoLayout(""))
+            self.SetTextLayout(drawing.NewWidgetLayout(self.Base(), ""))
         }
         self.TextLayout().SetWidth(-1)
         self.TextLayout().SetText(s)
@@ -875,27 +875,25 @@ struct Timeline implements cells.Handle<Timeline> {
     }
 
     fn PeaksFor(self, f keyframe.Footage) AudioPeaks {
-        const existing = values.ValueOr<AudioPeaks>(self.Peaks().Get(f.base.IdValue()), NoAudioPeaks())
+        const existing = values.ValueOr<AudioPeaks>(self.Peaks().Get(f.Base.IdValue()), NoAudioPeaks())
         if !existing.IsNull() {
             return existing.Clone() if existing.Ready() else NoAudioPeaks()
         }
         const entry = NewAudioPeaks()
-        self.Peaks().Set(f.base.IdValue(), entry.Clone())
+        self.Peaks().Set(f.Base.IdValue(), entry.Clone())
         const path = f.EffectivePath()
         const path2 = strings.Copy(path)
         const entry2 = entry.Clone()
+        const entry3 = entry.Clone()
         const owner = self.Clone()
-        fibers.Start(fn() void capture($path2, $entry2, $owner) {
+        discard sinty.RunInThread(fn() void capture($path2, $entry2) {
             const clip = keyframe.MediaPoolDecodeAudio(path2, 8000)
-            if true {
-                if !clip.IsNull() {
-                    entry2.SetValues(clip.Peaks(4000))
-                    entry2.SetDuration(clip.Duration())
-                }
-                entry2.SetReady(true)
-                owner.base().QueueDraw()
-            }
-            return
+            if clip.IsNull() return
+            entry2.SetValues(clip.Peaks(4000))
+            entry2.SetDuration(clip.Duration())
+        }, fn() void capture($entry3, $owner) {
+            entry3.SetReady(true)
+            owner.Base().QueueDraw()
         })
         return NoAudioPeaks()
     }
@@ -952,8 +950,8 @@ struct Timeline implements cells.Handle<Timeline> {
     fn DrawPropRow(self, cr sit.Canvas, r TimelineRow, y f64, cy f64, w i32) void {
         const indent = f64.From(TimelineColTwirl() + (r.Depth() - 1) * 14)
         if r.Kind() == RowKind.Group {
-            self.GlyphTwirl(cr, indent, cy, self.IsExpanded(r.Layer(), r.Group().base))
-            self.Text(cr, r.Group().base.Name(), indent + 12.0, cy, f64.From(self.LeftWidth()) - indent - 20.0, !r.Group().Enabled(), false)
+            self.GlyphTwirl(cr, indent, cy, self.IsExpanded(r.Layer(), r.Group().Base))
+            self.Text(cr, r.Group().Base.Name(), indent + 12.0, cy, f64.From(self.LeftWidth()) - indent - 20.0, !r.Group().Enabled(), false)
             if r.Group().Type() == "mask" {
                 self.Text(cr, TimelineMaskModeLabel(r.Group().Attr("mode", "add")), f64.From(self.ColMode() - 14), cy, 70.0, true, false)
             }
@@ -972,11 +970,11 @@ struct Timeline implements cells.Handle<Timeline> {
             cr.LineTo(indent + 3.0, cy)
             cr.Stroke()
         }
-        self.Text(cr, p.base.Name(), indent + 12.0, cy, f64.From(self.ColMode()) - indent - 40.0, false, false)
+        self.Text(cr, p.Base.Name(), indent + 12.0, cy, f64.From(self.ColMode()) - indent - 40.0, false, false)
         const val = TimelineFormatValue(p, samples.DoublesOf([0.0]) if p.Kind() == keyframe.PropKind.Path || p.Kind() == keyframe.PropKind.Text else p.ValueAt(lt))
         self.Color(cr, "accent_color", 1.0, 0.4, 0.65, 1.0)
         if self.TextLayout().IsNull() {
-            self.SetTextLayout(self.base().CreatePangoLayout(""))
+            self.SetTextLayout(drawing.NewWidgetLayout(self.Base(), ""))
         }
         self.TextLayout().SetWidth((self.LeftWidth() - self.ColMode() + 30) * 1024)
         self.TextLayout().SetEllipsize(sit.EllipsizeMode.End)
@@ -1030,7 +1028,7 @@ struct Timeline implements cells.Handle<Timeline> {
     }
 
     fn OnPress(self, g sit.GestureClick, n i32, x f64, y f64) void {
-        discard self.base().GrabFocus()
+        discard self.Base().GrabFocus()
         self.SetPressX(x)
         self.SetPressY(y)
         self.SetDrag("")
@@ -1255,13 +1253,13 @@ struct Timeline implements cells.Handle<Timeline> {
         const indent = f64.From(TimelineColTwirl() + (r.Depth() - 1) * 14)
         if r.Kind() == RowKind.Group {
             if x < indent + 10.0 {
-                self.ToggleExpanded(l, r.Group().base)
+                self.ToggleExpanded(l, r.Group().Base)
             } else {
                 if r.Group().Type() == "mask" && x >= f64.From(self.ColMode() - 16) {
                     self.EmitRequestMaskMenu(r.Group(), x, y)
                 } else {
                     if n == 2 {
-                        self.ToggleExpanded(l, r.Group().base)
+                        self.ToggleExpanded(l, r.Group().Base)
                     }
                     self.Doc().SelectLayer(l, false)
                 }
@@ -1327,9 +1325,9 @@ struct Timeline implements cells.Handle<Timeline> {
         const fps = self.Doc().Comp().Fps()
         const subject = self.Drag()
         if subject == "divider" {
-            self.SetUserLeft(numeric.ClampInt(values.IntOfF64(f64.From(self.Left0()) + dx), TimelineLeftMin(), numeric.MaxInt(TimelineLeftMin(), numeric.MinInt(TimelineLeftMax(), self.base().GetWidth() - 200))))
+            self.SetUserLeft(numeric.ClampInt(values.IntOfF64(f64.From(self.Left0()) + dx), TimelineLeftMin(), numeric.MaxInt(TimelineLeftMin(), numeric.MinInt(TimelineLeftMax(), self.Base().GetWidth() - 200))))
             self.SetLeftWidth(self.UserLeft())
-            self.base().QueueDraw()
+            self.Base().QueueDraw()
             return
         }
         if subject == "cti" {
@@ -1338,19 +1336,19 @@ struct Timeline implements cells.Handle<Timeline> {
         }
         if subject == "work-start" {
             self.Doc().Comp().SetWorkStart(numeric.Clamp(numeric.Round(self.XToTime(x) * fps), 0.0, self.Doc().Comp().WorkAreaEnd() * fps - 1.0) / fps)
-            self.base().QueueDraw()
+            self.Base().QueueDraw()
             return
         }
         if subject == "work-end" {
             self.Doc().Comp().SetWorkEnd(numeric.Clamp(numeric.Round(self.XToTime(x) * fps), self.Doc().Comp().WorkStart() * fps + 1.0, self.Doc().Comp().Duration() * fps) / fps)
-            self.base().QueueDraw()
+            self.Base().QueueDraw()
             return
         }
         if subject == "box" {
             self.SetBoxX1(x)
             self.SetBoxY1(y)
             self.SelectBox()
-            self.base().QueueDraw()
+            self.Base().QueueDraw()
             return
         }
         if subject == "keys" {
@@ -1359,15 +1357,15 @@ struct Timeline implements cells.Handle<Timeline> {
             for key in table.Keys().Items() {
                 const entry = table.At(key)
                 const owner = values.ValueOr<keyframe.Property>(self.Doc().KeyOwner().Get(key), keyframe.NoProperty())
-                const l = owner.base.OwnerLayer() if !owner.IsNull() else keyframe.NoKeyframeLayer()
+                const l = owner.Base.OwnerLayer() if !owner.IsNull() else keyframe.NoKeyframeLayer()
                 const st = l.Stretch() if !l.IsNull() else 1.0
                 key.SetTime(entry + delta / st)
             }
             for p in self.Doc().KeyOwner().Values().Items() {
                 p.SortKeys()
-                p.base.Touch()
+                p.Base.Touch()
             }
-            self.base().QueueDraw()
+            self.Base().QueueDraw()
             return
         }
         if subject == "trim-in" || subject == "trim-out" || subject == "layer-move" {
@@ -1385,7 +1383,7 @@ struct Timeline implements cells.Handle<Timeline> {
                 }
             }
             l.MarkChanged()
-            self.base().QueueDraw()
+            self.Base().QueueDraw()
             return
         }
         if subject == "scrub" {
@@ -1402,7 +1400,7 @@ struct Timeline implements cells.Handle<Timeline> {
             }
             if p.Kind() == keyframe.PropKind.Color return
             p.SetValueAt(self.DragRow().Layer().LayerTime(self.Doc().Time()), nv)
-            self.base().QueueDraw()
+            self.Base().QueueDraw()
             return
         }
         if subject == "reorder" {
@@ -1454,7 +1452,7 @@ struct Timeline implements cells.Handle<Timeline> {
             self.Doc().EmitContentChanged()
         }
         self.SetDrag("")
-        self.base().QueueDraw()
+        self.Base().QueueDraw()
     }
 }
 
@@ -1513,17 +1511,17 @@ fn freshTimeline() Timeline {
 fn NewTimeline(doc KeyframeDocument) Timeline {
     const made = freshTimeline()
     made.SetDoc(doc.Clone())
-    made.base().SetHexpand(true)
-    made.base().SetVexpand(true)
-    made.base().SetFocusable(true)
+    made.Base().SetHexpand(true)
+    made.Base().SetVexpand(true)
+    made.Base().SetFocusable(true)
     const owner = made.Clone()
-    made.base().SetDrawFunc(fn(value1 sit.DrawingArea, value2 sit.Canvas, value3 i32, value4 i32) void capture($owner) { discard owner.Draw(value1, value2, value3, value4) })
+    made.Base().SetDrawFunc(fn(value1 sit.DrawingArea, value2 sit.Canvas, value3 i32, value4 i32) void capture($owner) { discard owner.Draw(value1, value2, value3, value4) })
     const sized = made.Clone()
-    made.base().OnResize(fn(width i32, height i32) void capture($sized) {
+    made.Base().OnResize(fn(width i32, height i32) void capture($sized) {
         discard height
         sized.SizeAllocate(width)
     })
-    made.base().AddCssClass("keyframe-timeline")
+    made.Base().AddCssClass("keyframe-timeline")
     const click = sit.NewGestureClick()
     click.SetButton(0)
     const sender = click
@@ -1531,13 +1529,13 @@ fn NewTimeline(doc KeyframeDocument) Timeline {
     discard click.OnPressed(fn(part0 i32, part1 f64, part2 f64) void capture($owner2, sender) {
         owner2.OnPress(sender, part0, part1, part2)
     })
-    made.base().AddController(click)
+    made.Base().AddController(click)
     const motion = sit.NewEventControllerMotion()
     const owner3 = made.Clone()
     discard motion.OnMotion(fn(mx f64, my f64) void capture($owner3) {
-        owner3.base().SetCursorFromName(cells.OrEmpty(.Some("col-resize") if numeric.Abs(mx - f64.From(owner3.LeftWidth())) <= 4.0 || owner3.Drag() == "divider" else .None))
+        owner3.Base().SetCursorFromName(cells.OrEmpty(.Some("col-resize") if numeric.Abs(mx - f64.From(owner3.LeftWidth())) <= 4.0 || owner3.Drag() == "divider" else .None))
     })
-    made.base().AddController(motion)
+    made.Base().AddController(motion)
     const dr = sit.NewGestureDrag()
     const owner4 = made.Clone()
     discard dr.OnDragUpdate(fn(value1 f64, value2 f64) void capture($owner4) { discard owner4.OnDrag(value1, value2) })
@@ -1545,7 +1543,7 @@ fn NewTimeline(doc KeyframeDocument) Timeline {
     discard dr.OnDragEnd(fn(x f64, y f64) void capture($owner5) {
         owner5.EndDrag()
     })
-    made.base().AddController(dr)
+    made.Base().AddController(dr)
     const scroll = sit.NewEventControllerScroll(sit.EventControllerScrollFlagsBothAxes())
     const owner6 = made.Clone()
     discard scroll.OnScroll(fn(dx f64, dy f64) bool capture(scroll, $owner6) {
@@ -1559,13 +1557,13 @@ fn NewTimeline(doc KeyframeDocument) Timeline {
                 owner6.SetScrollY(numeric.Max(0.0, owner6.ScrollY() + dy * f64.From(TimelineRowHeight())))
             }
         }
-        owner6.base().QueueDraw()
+        owner6.Base().QueueDraw()
         return true
     })
-    made.base().AddController(scroll)
+    made.Base().AddController(scroll)
     const owner7 = made.Clone()
     discard doc.OnTimeChanged(fn() void capture($owner7) {
-        owner7.base().QueueDraw()
+        owner7.Base().QueueDraw()
     })
     const owner8 = made.Clone()
     discard doc.OnContentChanged(fn() void capture($owner8) { discard owner8.Rebuild() })
@@ -1573,7 +1571,7 @@ fn NewTimeline(doc KeyframeDocument) Timeline {
     discard doc.OnStructureChanged(fn() void capture($owner9) { discard owner9.Rebuild() })
     const owner10 = made.Clone()
     discard doc.OnSelectionChanged(fn() void capture($owner10) {
-        owner10.base().QueueDraw()
+        owner10.Base().QueueDraw()
     })
     const owner11 = made.Clone()
     discard doc.OnCompSwitched(fn() void capture($owner11) {
@@ -1587,13 +1585,13 @@ fn NewTimeline(doc KeyframeDocument) Timeline {
     discard doc.OnServiceChanged(fn() void capture($doc2, $owner13) {
         const owner12 = owner13.Clone()
         discard doc2.Service().OnPrefetchProgress(fn(c String, f i32) void capture($owner12) {
-            owner12.base().QueueDraw()
+            owner12.Base().QueueDraw()
         })
         owner13.Rebuild()
     })
     const owner14 = made.Clone()
     discard doc.Service().OnPrefetchProgress(fn(c String, f i32) void capture($owner14) {
-        owner14.base().QueueDraw()
+        owner14.Base().QueueDraw()
     })
     made
 }

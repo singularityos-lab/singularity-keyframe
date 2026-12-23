@@ -3,12 +3,12 @@ package main
 import sinty.appcore
 import sinty
 import sinty.cells
-import sinty.fibers
 import keyframe
 import sinty.numeric
 import sinty.rasters
 import sinty.values
 import sit
+import sit.gio as gio
 import std.text as strings
 import texts
 
@@ -239,6 +239,7 @@ struct RenderService implements cells.Handle<RenderService> {
             if !found.running || !found.req.IsNull() { return found }
             bell.Wait()
         }
+        panic("not reached")
     }
 
     fn takeTurn(self) renderTurn {
@@ -268,7 +269,8 @@ struct RenderService implements cells.Handle<RenderService> {
     }
 
     fn deliver(self) void {
-        const waiting = self.cell.Edit(fn(&data renderServiceData) cells.List<arrival> { replace data.arrivals with cells.Handles<arrival>() })
+        var waiting = cells.Handles<arrival>()
+        self.cell.Edit(fn(&data renderServiceData) void capture(&waiting) { waiting = replace data.arrivals with cells.Handles<arrival>() })
         for one in waiting.Items() {
             const req = cells.Read(one.cell, fn(data arrivalData) RenderRequest { data.req.Clone() })
             if req.IsNull() {
@@ -304,15 +306,15 @@ struct RenderService implements cells.Handle<RenderService> {
             }
             const comp = local.CompById(req.CompId())
             if comp.IsNull() continue
-            const id = comp.base.IdValue()
+            const id = comp.Base.IdValue()
             const frame = values.IntOfF64(numeric.Round(req.Time() * comp.Fps()))
             if turn.ahead && renderer.Cache().Contains(id, frame, req.Settings().Key()) {
                 self.arrive(dispatcher, arrivalData { req = NoRenderRequest() img = rasters.NoFloatImage() compId = strings.Copy(id) frame = frame })
                 continue
             }
-            const began = values.MonotonicMicros()
+            const began = gio.GetMonotonicTime()
             const img = renderer.Render(comp, req.Time(), req.Settings())
-            const spent = f64.From(values.MonotonicMicros() - began) / 1000.0
+            const spent = values.RealOfI64(gio.GetMonotonicTime() - began) / 1000.0
             self.cell.Edit(fn(&data renderServiceData) void capture(spent) { data.lastMs = spent })
             if turn.revision != self.revision() { renderer.Cache().InvalidateRange(id, req.Time(), req.Time()) }
             if turn.ahead {
@@ -727,7 +729,7 @@ struct KeyframeDocument implements cells.Handle<KeyframeDocument> {
     }
 
     fn EditMerged(self, key String, label String, actionValue DocumentCallback) void {
-        const now = values.MonotonicMicros()
+        const now = gio.GetMonotonicTime()
         const merge = key == self.MergeKey() && now - self.MergeTime() < 1500000 && self.UndoStack().Size() > 0
         self.SetMergeKey(strings.Copy(key))
         self.SetMergeTime(now)
@@ -767,7 +769,7 @@ struct KeyframeDocument implements cells.Handle<KeyframeDocument> {
     }
 
     fn Restore(self, snap String) void {
-        const compId Option<String> = .Some(self.Comp().base.IdValue()) if !self.Comp().IsNull() else .None
+        const compId Option<String> = .Some(self.Comp().Base.IdValue()) if !self.Comp().IsNull() else .None
         const selIds = cells.Texts()
         for l in self.Selection().Items() {
             selIds.Add(l.IdValue())
@@ -817,7 +819,7 @@ struct KeyframeDocument implements cells.Handle<KeyframeDocument> {
         for l in self.Selection().Items() {
             ids.AddValue(appcore.VariantString(l.IdValue()))
         }
-        return appcore.VariantTuple(appcore.VariantsOf([appcore.VariantString(self.Comp().base.IdValue() if !self.Comp().IsNull() else ""), ids.End(), appcore.VariantDouble(self.Time()), appcore.VariantStrv(self.UndoStack().Copy()), appcore.VariantStrv(self.RedoStack().Copy())]))
+        return appcore.VariantTuple(appcore.VariantsOf([appcore.VariantString(self.Comp().Base.IdValue() if !self.Comp().IsNull() else ""), ids.End(), appcore.VariantDouble(self.Time()), appcore.VariantStrv(self.UndoStack().Copy()), appcore.VariantStrv(self.RedoStack().Copy())]))
     }
 
     fn RestoreState(self, stateValue appcore.Variant) void {
@@ -869,7 +871,7 @@ struct KeyframeDocument implements cells.Handle<KeyframeDocument> {
     fn Play(self) void {
         if self.Comp().IsNull() || self.Playing() return
         self.SetPlaying(true)
-        self.SetPlayStartUs(values.MonotonicMicros())
+        self.SetPlayStartUs(gio.GetMonotonicTime())
         self.SetPlayStartTime(self.Time())
         const times = cells.Reals()
         const end = self.Comp().WorkAreaEnd()
@@ -878,11 +880,11 @@ struct KeyframeDocument implements cells.Handle<KeyframeDocument> {
             times.Add(t)
             t += 1.0 / self.Comp().Fps()
         }
-        self.Service().StartPrefetch(self.Comp().base.IdValue(), times, self.CurrentSettings())
+        self.Service().StartPrefetch(self.Comp().Base.IdValue(), times, self.CurrentSettings())
         const owner = self.Clone()
         self.SetPlayTimer(sit.AddTimeout(0, values.UintOfF64(1000.0 / self.Comp().Fps()), fn() bool capture($owner) {
             if owner.Comp().IsNull() return false
-            const elapsed = values.RealOfI64(values.MonotonicMicros() - owner.PlayStartUs()) / 1000000.0
+            const elapsed = values.RealOfI64(gio.GetMonotonicTime() - owner.PlayStartUs()) / 1000000.0
             var t2 = owner.PlayStartTime() + elapsed
             const start = owner.Comp().WorkStart()
             const endT = owner.Comp().WorkAreaEnd()
@@ -891,13 +893,13 @@ struct KeyframeDocument implements cells.Handle<KeyframeDocument> {
                     owner.Stop()
                     return false
                 }
-                owner.SetPlayStartUs(values.MonotonicMicros())
+                owner.SetPlayStartUs(gio.GetMonotonicTime())
                 owner.SetPlayStartTime(start)
                 t2 = start
             }
             const f = values.IntOfF64(numeric.Round(t2 * owner.Comp().Fps()))
-            if !owner.Service().Renderer().Cache().Contains(owner.Comp().base.IdValue(), f, owner.CurrentSettings().Key()) {
-                owner.SetPlayStartUs(values.MonotonicMicros())
+            if !owner.Service().Renderer().Cache().Contains(owner.Comp().Base.IdValue(), f, owner.CurrentSettings().Key()) {
+                owner.SetPlayStartUs(gio.GetMonotonicTime())
                 owner.SetPlayStartTime(owner.Time())
                 return true
             }

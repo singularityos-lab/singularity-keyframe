@@ -190,11 +190,11 @@ fn HashString(s String) u32 {
 fn ContextFor(prop Property, layerTime f64) ExprContext {
     const c = NewExprContext()
     c.SetProp(prop.Clone())
-    c.SetLayer(prop.base.OwnerLayer())
+    c.SetLayer(prop.Base.OwnerLayer())
     c.SetComp(c.Layer().Comp() if !c.Layer().IsNull() else NoComposition())
     c.SetProject(c.Comp().Project() if !c.Comp().IsNull() else NoProject())
     c.SetCompTime(c.Layer().CompTime(layerTime) if !c.Layer().IsNull() else layerTime)
-    c.SetSeed(HashString((c.Layer().IdValue() if !c.Layer().IsNull() else "") + "/" + prop.base.PathString()))
+    c.SetSeed(HashString((c.Layer().IdValue() if !c.Layer().IsNull() else "") + "/" + prop.Base.PathString()))
     return c
 }
 
@@ -335,12 +335,12 @@ fn EvaluateText(prop Property, time f64) Option<String> {
 }
 
 fn ReferenceFor(from KeyframeLayer, target Property) String {
-    const tl = target.base.OwnerLayer()
+    const tl = target.Base.OwnerLayer()
     const parts = cells.Texts()
-    var n = target.base.Clone()
+    var n = target.Base.Clone()
     while !n.IsNull() && !n.Parent().IsNull() {
         parts.Insert(0, SegmentFor(n))
-        n = n.Parent().base.Clone()
+        n = n.Parent().Base.Clone()
     }
     var chain = cells.Join("", parts.Copy())
     if strings.StartsWith(chain, ".") {
@@ -348,7 +348,7 @@ fn ReferenceFor(from KeyframeLayer, target Property) String {
     }
     if tl.IsNull() || tl.Same(from) return chain
     const layerRef = "layer(\"" + Escape(tl.Name()) + "\")"
-    const compRef = "comp(\"" + Escape(tl.Comp().base.Name()) + "\")." if !tl.Comp().IsNull() && !tl.Comp().Same(from.Comp()) else "thisComp."
+    const compRef = "comp(\"" + Escape(tl.Comp().Base.Name()) + "\")." if !tl.Comp().IsNull() && !tl.Comp().Same(from.Comp()) else "thisComp."
     return compRef + layerRef + "." + chain
 }
 
@@ -374,12 +374,12 @@ fn SegmentFor(n PropNode) String {
     if subject == "camera" return ".cameraOption"
     if subject == "light" return ".lightOption"
     if subject == "audio" return ".audio"
-    if strings.StartsWith(g.Type(), "effect.") return ".effect(\"" + Escape(g.base.Name()) + "\")"
-    if g.Type() == "mask" return ".mask(\"" + Escape(g.base.Name()) + "\")"
-    if g.Type() == "text.animator" return ".animator(\"" + Escape(g.base.Name()) + "\")"
-    if ptype == "text.selectors" return ".selector(\"" + Escape(g.base.Name()) + "\")"
-    if strings.StartsWith(g.Type(), "shape.") || ptype == "contents" return ".content(\"" + Escape(g.base.Name()) + "\")"
-    return "." + AeName(g.base.Key())
+    if strings.StartsWith(g.Type(), "effect.") return ".effect(\"" + Escape(g.Base.Name()) + "\")"
+    if g.Type() == "mask" return ".mask(\"" + Escape(g.Base.Name()) + "\")"
+    if g.Type() == "text.animator" return ".animator(\"" + Escape(g.Base.Name()) + "\")"
+    if ptype == "text.selectors" return ".selector(\"" + Escape(g.Base.Name()) + "\")"
+    if strings.StartsWith(g.Type(), "shape.") || ptype == "contents" return ".content(\"" + Escape(g.Base.Name()) + "\")"
+    return "." + AeName(g.Base.Key())
 }
 
 fn VecOf(it Interpreter, v JsValue) Result<samples.Doubles, values.Fault> {
@@ -682,9 +682,9 @@ fn DefineGlobals(it Interpreter) void {
         const name = it2.ToString(args.At(0))
         for item in c.Project().Items().Items() {
             const f = item.AsFootage()
-            if !f.IsNull() && strings.Equal(f.base.Name(), name) {
+            if !f.IsNull() && strings.Equal(f.Base.Name(), name) {
                 const o = NewJsObject()
-                o.Put("name", JsValueStringValue(f.base.Name()))
+                o.Put("name", JsValueStringValue(f.Base.Name()))
                 o.Put("width", JsValueNumber(f64.From(f.Width())))
                 o.Put("height", JsValueNumber(f64.From(f.Height())))
                 o.Put("duration", JsValueNumber(f.Duration()))
@@ -1009,12 +1009,12 @@ fn ChildByArg(it Interpreter, g PropGroup, arg JsValue) Result<PropNode, values.
 }
 
 fn LayerTime(p Property, compT f64) f64 {
-    const l = p.base.OwnerLayer()
+    const l = p.Base.OwnerLayer()
     return l.LayerTime(compT) if !l.IsNull() else compT
 }
 
 fn CompTimeOf(p Property, lt f64) f64 {
-    const l = p.base.OwnerLayer()
+    const l = p.Base.OwnerLayer()
     return l.CompTime(lt) if !l.IsNull() else lt
 }
 
@@ -1141,7 +1141,7 @@ fn PropValueAt(p Property, compT f64) JsValue {
 
 fn PropVelocity(p Property, compT f64) JsValue {
     const lt = LayerTime(p, compT)
-    const l = p.base.OwnerLayer()
+    const l = p.Base.OwnerLayer()
     const stretch = l.Stretch() if !l.IsNull() && numeric.Abs(l.Stretch()) > 1e-9 else 1.0
     const v = p.VelocityAt(lt, 1e-3)
     for i in range(0, v.Size(), 1) {
@@ -1151,7 +1151,7 @@ fn PropVelocity(p Property, compT f64) JsValue {
 }
 
 fn PropSpeed(p Property, compT f64) f64 {
-    const l = p.base.OwnerLayer()
+    const l = p.Base.OwnerLayer()
     const stretch = l.Stretch() if !l.IsNull() && numeric.Abs(l.Stretch()) > 1e-9 else 1.0
     return p.SpeedAt(LayerTime(p, compT)) / numeric.Abs(stretch)
 }
@@ -1333,7 +1333,7 @@ fn ExprHostWiggle(it Interpreter, p Property, c ExprContext, args cells.List<JsV
     }
     const amp = chosen6.Clone()
     var seed u32 = 0
-    const path = (p.base.OwnerLayer().IdValue() if !p.base.OwnerLayer().IsNull() else "") + "/" + p.base.PathString()
+    const path = (p.Base.OwnerLayer().IdValue() if !p.Base.OwnerLayer().IsNull() else "") + "/" + p.Base.PathString()
     for i in range(0, cells.Length(path), 1) {
         seed = values.AddU32(values.MulU32(seed, 31), values.UintOfI8(values.SmallOfU8(cells.ByteAt(path, i))))
     }
@@ -1379,13 +1379,13 @@ fn PropObject(p Property, ctx ExprContext) JsValue {
             const got = o2.ValueOf().Call() else fault { return .Err(fault) }
             return .Ok(got.Clone())
         }
-        if name == "name" return .Ok(JsValueStringValue(p4.base.Name()))
-        if name == "matchName" return .Ok(JsValueStringValue(p4.base.Key()))
+        if name == "name" return .Ok(JsValueStringValue(p4.Base.Name()))
+        if name == "matchName" return .Ok(JsValueStringValue(p4.Base.Key()))
         if name == "numKeys" return .Ok(JsValueNumber(f64.From(p4.Keys().Size())))
         if name == "velocity" return .Ok(PropVelocity(p4, ct))
         if name == "speed" return .Ok(JsValueNumber(PropSpeed(p4, ct)))
         if name == "propertyIndex" {
-            return .Ok(JsValueNumber(f64.From(p4.base.Parent().Children().IndexOf(p4.base) + 1) if !p4.base.Parent().IsNull() else 1.0))
+            return .Ok(JsValueNumber(f64.From(p4.Base.Parent().Children().IndexOf(p4.Base) + 1) if !p4.Base.Parent().IsNull() else 1.0))
         }
         if name == "expression" return .Ok(JsValueStringValue(p4.Expression()))
         if name == "expressionEnabled" return .Ok(JsValueBoolean(p4.ExpressionEnabled()))
@@ -1652,19 +1652,19 @@ fn GroupObject(g PropGroup, ctx ExprContext) JsValue {
         const got = ChildByArg(it, g2, args.At(0)) else fault { return .Err(fault) }
         const ch = got.Clone()
         if ch.IsNull() {
-            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Property " + it.ToString(args.At(0)) + " does not exist in " + g2.base.Name()))
+            return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "Property " + it.ToString(args.At(0)) + " does not exist in " + g2.Base.Name()))
         }
         return .Ok(NodeObject(ch, ctx2))
     }))
     const g4 = g.Clone()
     const ctx4 = ctx.Clone()
     o.SetGetter(NewJsGetter(fn(name String) Result<JsValue, values.Fault> capture($g4, $ctx4) {
-        if name == "name" return .Ok(JsValueStringValue(g4.base.Name()))
+        if name == "name" return .Ok(JsValueStringValue(g4.Base.Name()))
         if name == "matchName" return .Ok(JsValueStringValue(g4.Type()))
         if name == "numProperties" return .Ok(JsValueNumber(f64.From(g4.Children().Size())))
         if name == "enabled" || name == "active" return .Ok(JsValueBoolean(g4.Enabled()))
         if name == "propertyIndex" {
-            return .Ok(JsValueNumber(f64.From(g4.base.Parent().Children().IndexOf(g4.base) + 1) if !g4.base.Parent().IsNull() else 1.0))
+            return .Ok(JsValueNumber(f64.From(g4.Base.Parent().Children().IndexOf(g4.Base) + 1) if !g4.Base.Parent().IsNull() else 1.0))
         }
         if name == "property" {
             const g3 = g4.Clone()
@@ -1963,11 +1963,11 @@ fn LayerObject(l KeyframeLayer, ctx ExprContext) JsValue {
 fn CompObject(comp Composition, ctx ExprContext) JsValue {
     const o = NewJsObject()
     o.SetClassName("Comp")
-    o.SetHost(NewHostRefOfItem(comp.base))
+    o.SetHost(NewHostRefOfItem(comp.Base))
     const comp3 = comp.Clone()
     const ctx3 = ctx.Clone()
     o.SetGetter(NewJsGetter(fn(name String) Result<JsValue, values.Fault> capture($comp3, $ctx3) {
-        if name == "name" return .Ok(JsValueStringValue(comp3.base.Name()))
+        if name == "name" return .Ok(JsValueStringValue(comp3.Base.Name()))
         if name == "width" return .Ok(JsValueNumber(f64.From(comp3.Width())))
         if name == "height" return .Ok(JsValueNumber(f64.From(comp3.Height())))
         if name == "duration" return .Ok(JsValueNumber(comp3.Duration()))

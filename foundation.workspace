@@ -3,3 +3,4 @@ member singularity-keyframe singularity-keyframe
 member singularity-keyframe-render singularity-keyframe-render
 member keyframe keyframe library
 member chromatic chromatic library
+member keyframe-stream stream library

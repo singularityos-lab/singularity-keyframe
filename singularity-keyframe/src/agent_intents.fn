@@ -63,9 +63,7 @@ fn KeyframeIntentsNum(args jsondoc.Object, key String, fallback f64) f64 {
 }
 
 fn KeyframeIntentsObj(o jsondoc.Object) jsondoc.Node {
-    const node = jsondoc.NewNode(jsondoc.NodeType.Object)
-    node.SetObject(o)
-    return node
+    jsondoc.ObjectNode(o)
 }
 
 fn KeyframeIntentsList(valuesValue cells.List<String>) String {
@@ -175,7 +173,7 @@ fn KeyframeIntentsOutline(w KeyframeWindow) jsondoc.Node {
     const comps = jsondoc.NewArray()
     for c in p.Compositions().Items() {
         const co = jsondoc.NewObject()
-        co.SetStringMember("name", c.base.Name())
+        co.SetStringMember("name", c.Base.Name())
         co.SetIntMember("width", i64.From(c.Width()))
         co.SetIntMember("height", i64.From(c.Height()))
         co.SetDoubleMember("fps", c.Fps())
@@ -195,7 +193,7 @@ fn KeyframeIntentsOutline(w KeyframeWindow) jsondoc.Node {
     const c2 = w.Doc().Comp()
     if !c2.IsNull() {
         const co = jsondoc.NewObject()
-        co.SetStringMember("name", c2.base.Name())
+        co.SetStringMember("name", c2.Base.Name())
         co.SetDoubleMember("time", KeyframeIntentsRound(w.Doc().Time()))
         const layers = jsondoc.NewArray()
         for l in c2.Layers().Items() {
@@ -220,7 +218,7 @@ fn KeyframeIntentsOutline(w KeyframeWindow) jsondoc.Node {
     for item in p.RenderQueue().Items() {
         const qo = jsondoc.NewObject()
         const qc = p.CompById(item.CompId())
-        qo.SetStringMember("composition", qc.base.Name() if !qc.IsNull() else "")
+        qo.SetStringMember("composition", qc.Base.Name() if !qc.IsNull() else "")
         qo.SetStringMember("status", item.Status().ToId())
         if item.Outputs().Size() > 0 {
             qo.SetStringMember("format", item.Outputs().At(0).Format())
@@ -237,7 +235,7 @@ fn KeyframeIntentsOutline(w KeyframeWindow) jsondoc.Node {
 
 fn KeyframeIntentsPropertyInfo(l keyframe.KeyframeLayer, p keyframe.Property, compT f64) jsondoc.Node {
     const o = jsondoc.NewObject()
-    o.SetStringMember("path", p.base.PathString())
+    o.SetStringMember("path", p.Base.PathString())
     o.SetStringMember("kind", p.Kind().ToId())
     const lt = l.LayerTime(compT)
     if p.Kind() == keyframe.PropKind.Text {
@@ -267,7 +265,7 @@ fn KeyframeIntentsCollectPaths(g keyframe.PropGroup, into jsondoc.Array) void {
     for c in g.Children().Items() {
         const p = c.AsProperty()
         if !p.IsNull() {
-            into.AddStringElement(p.base.PathString())
+            into.AddStringElement(p.Base.PathString())
         }
         const sub = c.AsPropGroup()
         if !sub.IsNull() {
@@ -306,7 +304,7 @@ fn KeyframeIntentsNewThing(w KeyframeWindow, args jsondoc.Object) Result<jsondoc
         c.SetFps(fps)
         c.SetDuration(duration)
         if args.HasMember("name") {
-            c.base.SetName(KeyframeIntentsText(args, "name"))
+            c.Base.SetName(KeyframeIntentsText(args, "name"))
         }
         w.Doc().Project().SetModified(false)
         w.Doc().OpenComp(c)
@@ -320,7 +318,7 @@ fn KeyframeIntentsNewThing(w KeyframeWindow, args jsondoc.Object) Result<jsondoc
             const w2 = w.Clone()
             const c2 = c.Clone()
             w.Doc().Edit("New Composition", NewDocumentCallback(fn() void capture($w2, $c2) {
-                w2.Doc().Project().AddItem(c2.base)
+                w2.Doc().Project().AddItem(c2.Base)
             }))
             w.Doc().OpenComp(c)
         } else {
@@ -379,7 +377,7 @@ fn KeyframeIntentsLayer(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.No
                 const w2 = w.Clone()
                 const nf2 = nf.Clone()
                 w.Doc().Edit("Import", NewDocumentCallback(fn() void capture($w2, $nf2) {
-                    w2.Doc().Project().AddItem(nf2.base)
+                    w2.Doc().Project().AddItem(nf2.Base)
                 }))
             }
             const before = comp.Layers().Size()
@@ -557,7 +555,7 @@ fn KeyframeIntentsProperty(w KeyframeWindow, args jsondoc.Object) Result<jsondoc
         const ex2 = strings.Copy(ex)
         w.Doc().Edit("Expression", NewDocumentCallback(fn() void capture($p2, $ex2) {
             p2.SetExpression(strings.Copy(ex2))
-            p2.base.Touch()
+            p2.Base.Touch()
         }))
     }
     if args.HasMember("text") {
@@ -574,7 +572,7 @@ fn KeyframeIntentsProperty(w KeyframeWindow, args jsondoc.Object) Result<jsondoc
                 discard p2.SetTextKey(lt, d)
             } else {
                 p2.SetText(d.Clone())
-                p2.base.Touch()
+                p2.Base.Touch()
             }
         }))
     } else {
@@ -639,7 +637,7 @@ fn KeyframeIntentsEffect(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.N
         const hit2 = hit.Clone()
         const l2 = l.Clone()
         w.Doc().Edit("Remove Effect", NewDocumentCallback(fn() void capture($fx2, $hit2, $l2) {
-            discard fx2.Children().Remove(hit2.Get().base)
+            discard fx2.Children().Remove(hit2.Get().Base)
             l2.MarkChanged()
         }))
         const got2 = KeyframeIntentsNeedComp(w) else fault { return .Err(fault) }
@@ -797,7 +795,7 @@ fn KeyframeIntentsRender(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.N
     if start < 0.0 || end > comp.Duration() + 1e-6 || end <= start {
         return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "start and end must lie within the composition, start before end"))
     }
-    const item = keyframe.NewRenderItem(comp.base.IdValue())
+    const item = keyframe.NewRenderItem(comp.Base.IdValue())
     item.SetStart(start)
     item.SetEnd(end)
     const om = keyframe.NewOutputModule()

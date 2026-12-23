@@ -212,7 +212,7 @@ methods keyframeItemSort {
 
     fn asFolder(self, node KeyframeItem) Folder {
         match self {
-            Folder(held): Folder { base = node.Clone() cell = held.Clone() }
+            Folder(held): Folder { Base = node.Clone() cell = held.Clone() }
             _: NoFolder()
         }
     }
@@ -226,7 +226,7 @@ methods keyframeItemSort {
 
     fn asFootage(self, node KeyframeItem) Footage {
         match self {
-            Footage(held): Footage { base = node.Clone() cell = held.Clone() }
+            Footage(held): Footage { Base = node.Clone() cell = held.Clone() }
             _: NoFootage()
         }
     }
@@ -240,7 +240,7 @@ methods keyframeItemSort {
 
     fn asComposition(self, node KeyframeItem) Composition {
         match self {
-            Composition(held): Composition { base = node.Clone() cell = held.Clone() }
+            Composition(held): Composition { Base = node.Clone() cell = held.Clone() }
             _: NoComposition()
         }
     }
@@ -325,10 +325,10 @@ struct folderData {
 }
 
 struct Folder implements cells.Handle<Folder> {
-    base KeyframeItem
+    Base KeyframeItem
     cell cells.Cell<folderData>
 
-    fn Clone(self) Folder { Folder { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) Folder { Folder { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other Folder) bool { self.cell.Same(other.cell) }
 
@@ -345,7 +345,7 @@ struct Folder implements cells.Handle<Folder> {
     }
 }
 
-fn NoFolder() Folder { Folder { base = NoKeyframeItem() cell = cells.NullCell<folderData>() } }
+fn NoFolder() Folder { Folder { Base = NoKeyframeItem() cell = cells.NullCell<folderData>() } }
 
 fn folderFields() folderData {
 
@@ -356,12 +356,12 @@ fn folderFields() folderData {
 
 fn freshFolder() Folder {
     const cell0 = cells.NewCell(folderFields())
-    Folder { base = KeyframeItem { cell = cells.NewCell(keyframeItemFields()) sort = .Folder(cell0.Clone()) } cell = cell0 }
+    Folder { Base = KeyframeItem { cell = cells.NewCell(keyframeItemFields()) sort = .Folder(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewFolder(name String) Folder {
     const made = freshFolder()
-    made.base.SetName(strings.Copy(name))
+    made.Base.SetName(strings.Copy(name))
     made
 }
 
@@ -389,10 +389,10 @@ struct footageData {
 }
 
 struct Footage implements cells.Handle<Footage> {
-    base KeyframeItem
+    Base KeyframeItem
     cell cells.Cell<footageData>
 
-    fn Clone(self) Footage { Footage { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) Footage { Footage { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other Footage) bool { self.cell.Same(other.cell) }
 
@@ -502,7 +502,7 @@ struct Footage implements cells.Handle<Footage> {
     }
 }
 
-fn NoFootage() Footage { Footage { base = NoKeyframeItem() cell = cells.NullCell<footageData>() } }
+fn NoFootage() Footage { Footage { Base = NoKeyframeItem() cell = cells.NullCell<footageData>() } }
 
 fn footageFields() footageData {
 
@@ -532,14 +532,14 @@ fn footageFields() footageData {
 
 fn freshFootage() Footage {
     const cell0 = cells.NewCell(footageFields())
-    Footage { base = KeyframeItem { cell = cells.NewCell(keyframeItemFields()) sort = .Footage(cell0.Clone()) } cell = cell0 }
+    Footage { Base = KeyframeItem { cell = cells.NewCell(keyframeItemFields()) sort = .Footage(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewFootage(path String, kind FootageKind) Footage {
     const made = freshFootage()
     made.SetPath(strings.Copy(path))
     made.SetKind(kind)
-    made.base.SetName(values.BaseName(path))
+    made.Base.SetName(values.BaseName(path))
     made
 }
 
@@ -652,12 +652,12 @@ fn NewEssentialProperty(layerId String, path String, label String) EssentialProp
 }
 
 struct weakComposition {
-    base weakKeyframeItem
+    Base weakKeyframeItem
     cell cells.Weak<compositionData>
 
-    fn Clone(self) weakComposition { weakComposition { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) weakComposition { weakComposition { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
-    fn Get(self) Composition { Composition { base = self.base.Get() cell = self.cell.Get() } }
+    fn Get(self) Composition { Composition { Base = self.Base.Get() cell = self.cell.Get() } }
 }
 
 struct compositionData {
@@ -685,10 +685,10 @@ struct compositionData {
 }
 
 struct Composition implements cells.Handle<Composition> {
-    base KeyframeItem
+    Base KeyframeItem
     cell cells.Cell<compositionData>
 
-    fn Clone(self) Composition { Composition { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) Composition { Composition { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other Composition) bool { self.cell.Same(other.cell) }
 
@@ -696,7 +696,7 @@ struct Composition implements cells.Handle<Composition> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Weak(self) weakComposition { weakComposition { base = self.base.Weak() cell = self.cell.Weak() } }
+    fn Weak(self) weakComposition { weakComposition { Base = self.Base.Weak() cell = self.cell.Weak() } }
 
     fn Width(self) i32 { cells.Read(self.cell, fn(data compositionData) i32 { data.width }) }
 
@@ -918,7 +918,7 @@ struct Composition implements cells.Handle<Composition> {
     }
 }
 
-fn NoComposition() Composition { Composition { base = NoKeyframeItem() cell = cells.NullCell<compositionData>() } }
+fn NoComposition() Composition { Composition { Base = NoKeyframeItem() cell = cells.NullCell<compositionData>() } }
 
 fn compositionFields() compositionData {
 
@@ -949,12 +949,12 @@ fn compositionFields() compositionData {
 
 fn freshComposition() Composition {
     const cell0 = cells.NewCell(compositionFields())
-    Composition { base = KeyframeItem { cell = cells.NewCell(keyframeItemFields()) sort = .Composition(cell0.Clone()) } cell = cell0 }
+    Composition { Base = KeyframeItem { cell = cells.NewCell(keyframeItemFields()) sort = .Composition(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewComposition(name String, width i32, height i32, fps f64, duration f64) Composition {
     const made = freshComposition()
-    made.base.SetName(strings.Copy(name))
+    made.Base.SetName(strings.Copy(name))
     made.SetWidth(width)
     made.SetHeight(height)
     made.SetFps(fps)

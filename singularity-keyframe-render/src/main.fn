@@ -1,0 +1,206 @@
+package main
+
+import sinty.cells
+import sinty.i18n
+import keyframe
+import sinty.numeric
+import sinty.streams
+import sinty.values
+import std.format
+import std.text
+
+extern c fn armStop() void as keyframe_render_arm_stop
+extern c fn stopRequested() i32 as keyframe_render_stop_requested
+extern c fn plainNumbers() void as keyframe_render_plain_numbers
+
+fn tr(message String) String { i18n.TrIn("singularity-keyframe", message) }
+
+fn main(args [String]) i32 {
+    discard i18n.SetLocaleCategory(.All, "")
+    // SAFETY: called before any other thread starts.
+    unsafe { plainNumbers() }
+    var words = cells.TextsOf(["singularity-keyframe-render"])
+    for word in args { words.Add(text.Copy(word)) }
+    CliRun(words)
+}
+
+fn Say(line String) void {
+    values.Print(line + "\n")
+}
+
+fn stopAsked() bool {
+    // SAFETY: reads the flag the handlers set.
+    unsafe { return stopRequested() != 0 }
+}
+
+fn Usage() void {
+    values.PrintError(tr("Usage: singularity-keyframe-render --project FILE (--item ID | --comp NAME --output PATH --format ID) [--start S] [--end S] [--resolution N] [--alpha] [--quality Q] [--bit-depth N] [--no-motion-blur] | --list-formats") + "\n")
+}
+
+fn CliRun(args cells.List<String>) i32 {
+    var projectPath Option<String> = .None
+    var itemId Option<String> = .None
+    var compName Option<String> = .None
+    var output Option<String> = .None
+    var formatValue Option<String> = .None
+    var start = -1.0
+    var end = -1.0
+    var resolution = 1
+    var quality = 85
+    var bitDepth = 8
+    var alpha = false
+    var motionBlur = true
+    var list = false
+    var i = 1
+    while i < args.Size() {
+        const a = args.At(i)
+        const next Option<String> = .Some(args.At(i + 1)) if i + 1 < args.Size() else .None
+        if a == "--project" {
+            projectPath = cells.CopyOption(next)
+            i += 1
+        }
+        if a == "--item" {
+            itemId = cells.CopyOption(next)
+            i += 1
+        }
+        if a == "--comp" {
+            compName = cells.CopyOption(next)
+            i += 1
+        }
+        if a == "--output" {
+            output = cells.CopyOption(next)
+            i += 1
+        }
+        if a == "--format" {
+            formatValue = cells.CopyOption(next)
+            i += 1
+        }
+        if a == "--start" {
+            start = values.ParseReal(cells.Or(next, "0"))
+            i += 1
+        }
+        if a == "--end" {
+            end = values.ParseReal(cells.Or(next, "0"))
+            i += 1
+        }
+        if a == "--resolution" {
+            resolution = numeric.ParseInt(cells.Or(next, "1"))
+            i += 1
+        }
+        if a == "--quality" {
+            quality = numeric.ParseInt(cells.Or(next, "85"))
+            i += 1
+        }
+        if a == "--bit-depth" {
+            bitDepth = numeric.ParseInt(cells.Or(next, "8"))
+            i += 1
+        }
+        if a == "--alpha" {
+            alpha = true
+        }
+        if a == "--no-motion-blur" {
+            motionBlur = false
+        }
+        if a == "--list-formats" {
+            list = true
+        }
+        if a != "--project" && a != "--item" && a != "--comp" && a != "--output" && a != "--format" && a != "--start" && a != "--end" && a != "--resolution" && a != "--quality" && a != "--bit-depth" && a != "--alpha" && a != "--no-motion-blur" && a != "--list-formats" {
+            Usage()
+            return 1
+        }
+        i += 1
+    }
+    if list {
+        for f in keyframe.Formats().Items() {
+            Say("format " + f.IdValue() + "|" + f.Label() + "|" + ("available" if f.Available() else "unavailable") + "|" + f.Reason())
+        }
+        return 0
+    }
+    if projectPath.IsNone() || itemId.IsNone() && (compName.IsNone() || output.IsNone() || formatValue.IsNone()) {
+        Usage()
+        return 1
+    }
+    var project = keyframe.NoProject()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = keyframe.NativeFormatLoad(cells.OrEmpty(projectPath)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        project = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            Say("error " + e.Message)
+            return 2
+        }
+        None: {}
+    }
+    var item = keyframe.NoRenderItem()
+    if !itemId.IsNone() {
+        for r in project.RenderQueue().Items() {
+            if cells.IsText(itemId, r.IdValue()) {
+                item = r.Clone()
+            }
+        }
+        if item.IsNull() {
+            Say("error " + tr("Render item not found"))
+            return 2
+        }
+    } else {
+        const found = project.CompByName(cells.OrEmpty(compName))
+        const comp = found.Clone() if !found.IsNull() else project.CompById(cells.OrEmpty(compName))
+        if comp.IsNull() {
+            Say("error " + tr("Composition not found"))
+            return 2
+        }
+        item = keyframe.NewRenderItem(comp.Base.IdValue())
+        item.SetStart(start)
+        item.SetEnd(end)
+        item.SetResolution(resolution)
+        item.SetMotionBlur(motionBlur)
+        const om = keyframe.NewOutputModule()
+        om.SetFormat(cells.OrEmpty(formatValue))
+        om.SetPath(cells.OrEmpty(output))
+        om.SetAlpha(alpha)
+        om.SetQuality(quality)
+        om.SetBitDepth(bitDepth)
+        item.Outputs().Add(om.Clone())
+    }
+    const cancel = streams.NewCancellable()
+    // SAFETY: installs handlers that only set a flag.
+    unsafe { armStop() }
+    const last = values.NewIntVar(-1)
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const cancel2 = cancel.Clone()
+        const last2 = last.Clone()
+        const got = keyframe.RenderJobsRun(project, item, cancel, keyframe.NewRenderProgress(fn(f f64, n i32) void capture($cancel2, $last2) {
+            if stopAsked() {
+                cancel2.Cancel()
+            }
+            if n != last2.Get() {
+                last2.Set(n)
+                Say("frame " + format.I32(n))
+            }
+            Say("progress " + values.Fixed(f, 4))
+        })) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const outs = got.Clone()
+        for o in outs.Items() {
+            Say("done " + o)
+        }
+        return 0
+    }
+    match failure2 {
+        Some(e): {
+            Say("error " + e.Message)
+            return 4 if e.Matches("Singularity.Apps.Keyframe.EncodeError.CANCELLED") else 3
+        }
+        None: {}
+    }
+    panic("not reached")
+}

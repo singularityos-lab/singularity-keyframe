@@ -89,7 +89,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
         b.SetMemberName("h")
         b.AddIntValue(i64.From(comp.Height()))
         b.SetMemberName("nm")
-        b.AddStringValue(comp.base.Name())
+        b.AddStringValue(comp.Base.Name())
         b.SetMemberName("ddd")
         b.AddIntValue(0)
         b.SetMemberName("layers")
@@ -299,27 +299,27 @@ struct LottieExport implements cells.Handle<LottieExport> {
             if g.IsNull() || !g.Enabled() continue
             const def = EffectRegistryGet(EffectRegistryIdOf(g))
             if !def.IsNull() && def.Control() continue
-            self.Warn(i18n.Fill2(Tr("Effect “%s” on “%s” is not supported by Lottie and was skipped"), g.base.Name(), l.Name()))
+            self.Warn(i18n.Fill2(Tr("Effect “%s” on “%s” is not supported by Lottie and was skipped"), g.Base.Name(), l.Name()))
         }
     }
 
     fn PrecompAsset(self, nested Composition, depth i32) String {
-        if self.AssetIds().Has(nested.base.IdValue()) return cells.OrEmpty(self.AssetIds().Get(nested.base.IdValue()))
+        if self.AssetIds().Has(nested.Base.IdValue()) return cells.OrEmpty(self.AssetIds().Get(nested.Base.IdValue()))
         const before = self.AssetCount()
         self.SetAssetCount(self.AssetCount() + 1)
         const id = "comp_" + format.I32(before)
-        self.AssetIds().Set(nested.base.IdValue(), strings.Copy(id))
+        self.AssetIds().Set(nested.Base.IdValue(), strings.Copy(id))
         if depth > 12 return id
         self.Assets().BeginObject()
         self.Assets().SetMemberName("id")
         self.Assets().AddStringValue(id)
         self.Assets().SetMemberName("nm")
-        self.Assets().AddStringValue(nested.base.Name())
+        self.Assets().AddStringValue(nested.Base.Name())
         self.Assets().SetMemberName("fr")
         self.Assets().AddDoubleValue(nested.Fps())
         self.Assets().SetMemberName("layers")
         if numeric.Abs(nested.Fps() - self.Fps()) > 1e-6 {
-            self.Warn(i18n.Fill1(Tr("Precomposition “%s” has a different frame rate; Lottie uses the main rate"), nested.base.Name()))
+            self.Warn(i18n.Fill1(Tr("Precomposition “%s” has a different frame rate; Lottie uses the main rate"), nested.Base.Name()))
         }
         self.Layers(self.Assets(), nested, depth + 1)
         self.Assets().EndObject()
@@ -329,11 +329,11 @@ struct LottieExport implements cells.Handle<LottieExport> {
     fn ImageAsset(self, l KeyframeLayer) String {
         const f = self.Project().FootageById(l.SourceId())
         if f.IsNull() return ""
-        if self.AssetIds().Has(f.base.IdValue()) return cells.OrEmpty(self.AssetIds().Get(f.base.IdValue()))
+        if self.AssetIds().Has(f.Base.IdValue()) return cells.OrEmpty(self.AssetIds().Get(f.Base.IdValue()))
         const before = self.AssetCount()
         self.SetAssetCount(self.AssetCount() + 1)
         const id = "image_" + format.I32(before)
-        self.AssetIds().Set(f.base.IdValue(), strings.Copy(id))
+        self.AssetIds().Set(f.Base.IdValue(), strings.Copy(id))
         var data = ""
         var failure Option<values.Fault> = .None
         while true {
@@ -354,7 +354,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
         }
         match failure {
             Some(e): {
-                self.Warn(i18n.Fill1(Tr("Image “%s” could not be embedded"), f.base.Name()))
+                self.Warn(i18n.Fill1(Tr("Image “%s” could not be embedded"), f.Base.Name()))
             }
             None: {}
         }
@@ -635,7 +635,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
             b.SetMemberName("mode")
             b.AddStringValue(cells.OrEmpty(mode))
             b.SetMemberName("nm")
-            b.AddStringValue(g.base.Name())
+            b.AddStringValue(g.Base.Name())
             b.SetMemberName("pt")
             self.PathProp(b, g.Prop("path"), l)
             b.SetMemberName("o")
@@ -812,14 +812,14 @@ struct LottieExport implements cells.Handle<LottieExport> {
             ty = .Some("zz")
         }
         if subject != "shape.group" && subject != "shape.rect" && subject != "shape.ellipse" && subject != "shape.star" && subject != "shape.path" && subject != "shape.fill" && subject != "shape.stroke" && subject != "shape.gradient-fill" && subject != "shape.gradient-stroke" && subject != "shape.trim" && subject != "shape.repeater" && subject != "shape.round" && subject != "shape.merge" && subject != "shape.offset" && subject != "shape.pucker" && subject != "shape.twist" && subject != "shape.zigzag" {
-            self.Warn(i18n.Fill1(Tr("Shape operator “%s” is not supported by Lottie and was skipped"), g.base.Name()))
+            self.Warn(i18n.Fill1(Tr("Shape operator “%s” is not supported by Lottie and was skipped"), g.Base.Name()))
             return
         }
         b.BeginObject()
         b.SetMemberName("ty")
         b.AddStringValue(cells.OrEmpty(ty))
         b.SetMemberName("nm")
-        b.AddStringValue(g.base.Name())
+        b.AddStringValue(g.Base.Name())
         if !g.Enabled() {
             b.SetMemberName("hd")
             b.AddBooleanValue(true)
@@ -1142,7 +1142,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
     fn Animator(self, b jsondoc.Builder, an PropGroup, l KeyframeLayer) void {
         b.BeginObject()
         b.SetMemberName("nm")
-        b.AddStringValue(an.base.Name())
+        b.AddStringValue(an.Base.Name())
         const sels = an.Group("selectors")
         var sel = NoPropGroup()
         if !sels.IsNull() {
@@ -1196,7 +1196,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
             for c in props.Children().Items() {
                 const p = c.AsProperty()
                 if p.IsNull() continue
-                const subject = p.base.Key()
+                const subject = p.Base.Key()
                 if subject == "position" {
                     b.SetMemberName("p")
                     self.Prop(b, p, l, 1.0, 2, false)
@@ -1238,7 +1238,7 @@ struct LottieExport implements cells.Handle<LottieExport> {
                     self.Prop(b, p, l, 1.0, 0, false)
                 }
                 if subject != "position" && subject != "anchor" && subject != "scale" && subject != "rotation" && subject != "skew" && subject != "opacity" && subject != "fill-color" && subject != "stroke-color" && subject != "stroke-width" && subject != "tracking" {
-                    self.Warn(i18n.Fill1(Tr("Text animator property “%s” is not supported by Lottie"), p.base.Name()))
+                    self.Warn(i18n.Fill1(Tr("Text animator property “%s” is not supported by Lottie"), p.Base.Name()))
                 }
             }
         }
@@ -1443,7 +1443,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
             }
         }
         const comp = NewComposition(JsonUtilStr(root, "nm", Tr("Lottie Animation")), values.IntOfF64(JsonUtilNum(root, "w", 512.0)), values.IntOfF64(JsonUtilNum(root, "h", 512.0)), self.Fps(), (JsonUtilNum(root, "op", 60.0) - JsonUtilNum(root, "ip", 0.0)) / self.Fps())
-        self.Project().AddItem(comp.base)
+        self.Project().AddItem(comp.Base)
         self.BuildLayers(comp, root.GetArrayMember("layers"), 0)
         if root.HasMember("markers") {
             for e in root.GetArrayMember("markers").GetElements().Items() {
@@ -1551,7 +1551,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
             return NoKeyframeLayer()
         }
         l.SetName(strings.Copy(name))
-        l.Root().base.SetName(strings.Copy(name))
+        l.Root().Base.SetName(strings.Copy(name))
         l.SetStretch(JsonUtilNum(o, "sr", 1.0))
         l.SetStartTime(JsonUtilNum(o, "st", 0.0) / self.Fps())
         l.SetInPoint(JsonUtilNum(o, "ip", 0.0) / self.Fps())
@@ -1588,8 +1588,8 @@ struct LottieImport implements cells.Handle<LottieImport> {
             maxop = numeric.Max(maxop, JsonUtilNum(e.GetObject(), "op", 0.0))
         }
         c.SetDuration(numeric.Max(1.0 / self.Fps(), maxop / self.Fps()))
-        self.Project().AddItem(c.base)
-        self.Made().Set(strings.Copy(id), c.base.Clone())
+        self.Project().AddItem(c.Base)
+        self.Made().Set(strings.Copy(id), c.Base.Clone())
         self.BuildLayers(c, a.GetArrayMember("layers"), depth + 1)
         return c
     }
@@ -1627,9 +1627,9 @@ struct LottieImport implements cells.Handle<LottieImport> {
         const f = NewFootage(cells.OrEmpty(path), FootageKind.Image)
         f.SetWidth(values.IntOfF64(JsonUtilNum(a, "w", 0.0)))
         f.SetHeight(values.IntOfF64(JsonUtilNum(a, "h", 0.0)))
-        f.base.SetName(JsonUtilStr(a, "nm", id))
-        self.Project().AddItem(f.base)
-        self.Made().Set(strings.Copy(id), f.base.Clone())
+        f.Base.SetName(JsonUtilStr(a, "nm", id))
+        self.Project().AddItem(f.Base)
+        self.Made().Set(strings.Copy(id), f.Base.Clone())
         return f
     }
 
@@ -1940,8 +1940,8 @@ struct LottieImport implements cells.Handle<LottieImport> {
                 mode = .Some("add")
             }
             const g = Mask(NewBezPath(), cells.OrEmpty(mode))
-            g.base.SetName(JsonUtilStr(o, "nm", g.base.Name()))
-            g.base.SetKey(l.Masks().UniqueKey("mask"))
+            g.Base.SetName(JsonUtilStr(o, "nm", g.Base.Name()))
+            g.Base.SetKey(l.Masks().UniqueKey("mask"))
             g.Attrs().Set("inverted", "true" if BoolOf(o, "inv", false) else "false")
             if o.HasMember("pt") {
                 self.ReadPathProp(g.Prop("path"), o.GetObjectMember("pt"), l)
@@ -1964,7 +1964,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
             const o = e.GetObject()
             const g = self.Shape(o, l)
             if g.IsNull() continue
-            g.base.SetKey(into.UniqueKey(g.base.Key()))
+            g.Base.SetKey(into.UniqueKey(g.Base.Key()))
             discard into.AddGroup(g)
         }
     }
@@ -2031,7 +2031,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
                     }
                     const child = self.Shape(io, l)
                     if child.IsNull() continue
-                    child.base.SetKey(contents.UniqueKey(child.base.Key()))
+                    child.Base.SetKey(contents.UniqueKey(child.Base.Key()))
                     discard contents.AddGroup(child)
                 }
             }
@@ -2167,7 +2167,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
             self.Warn(i18n.Fill1(Tr("Lottie shape item “%s” is not supported"), ty))
             return NoPropGroup()
         }
-        g.base.SetName(JsonUtilStr(o, "nm", g.base.Name()))
+        g.Base.SetName(JsonUtilStr(o, "nm", g.Base.Name()))
         g.SetEnabled(!BoolOf(o, "hd", false))
         if o.HasMember("d") && ty != "st" && ty != "gs" {
             g.Attrs().Set("direction", format.I32(values.IntOfF64(JsonUtilNum(o, "d", 1.0))))
@@ -2248,7 +2248,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
             for e in t.GetArrayMember("a").GetElements().Items() {
                 const ao = e.GetObject()
                 const an = TextAnimator(JsonUtilStr(ao, "nm", Tr("Animator")))
-                an.base.SetKey(animators.UniqueKey("animator"))
+                an.Base.SetKey(animators.UniqueKey("animator"))
                 if ao.HasMember("s") {
                     const so = ao.GetObjectMember("s")
                     const sel = RangeSelector()

@@ -18,9 +18,9 @@ fn WriteNode(b jsondoc.Builder, node PropNode) void {
     const p = node.AsProperty()
     if !p.IsNull() {
         b.SetMemberName("prop")
-        b.AddStringValue(p.base.Key())
+        b.AddStringValue(p.Base.Key())
         b.SetMemberName("name")
-        b.AddStringValue(p.base.Name())
+        b.AddStringValue(p.Base.Name())
         b.SetMemberName("kind")
         b.AddStringValue(p.Kind().ToId())
         if p.Kind() == PropKind.Path {
@@ -88,9 +88,9 @@ fn WriteNode(b jsondoc.Builder, node PropNode) void {
         b.SetMemberName("group")
         b.AddStringValue(g.Type())
         b.SetMemberName("key")
-        b.AddStringValue(g.base.Key())
+        b.AddStringValue(g.Base.Key())
         b.SetMemberName("name")
-        b.AddStringValue(g.base.Name())
+        b.AddStringValue(g.Base.Name())
         if !g.Enabled() {
             b.SetMemberName("enabled")
             b.AddBooleanValue(false)
@@ -207,7 +207,7 @@ fn ReadNode(o jsondoc.Object) PropNode {
             }
             p.SortKeys()
         }
-        return p.base.Clone()
+        return p.Base.Clone()
     }
     const g = NewPropGroup(JsonUtilStr(o, "group", "group"), JsonUtilStr(o, "key", ""), JsonUtilStr(o, "name", ""))
     g.SetEnabled(BoolOf(o, "enabled", true))
@@ -222,7 +222,7 @@ fn ReadNode(o jsondoc.Object) PropNode {
             discard g.AddNode(ReadNode(e.GetObject()))
         }
     }
-    return g.base.Clone()
+    return g.Base.Clone()
 }
 
 fn ReadKey(p Property, o jsondoc.Object) Keyframe {
@@ -322,7 +322,7 @@ fn WriteLayer(b jsondoc.Builder, l KeyframeLayer) void {
         b.AddStringValue(l.Comment())
     }
     b.SetMemberName("props")
-    WriteNode(b, l.Root().base)
+    WriteNode(b, l.Root().Base)
     b.EndObject()
 }
 
@@ -525,9 +525,9 @@ fn ProjectToJson(p Project) jsondoc.Node {
     for c in p.Compositions().Items() {
         b.BeginObject()
         b.SetMemberName("id")
-        b.AddStringValue(c.base.IdValue())
+        b.AddStringValue(c.Base.IdValue())
         b.SetMemberName("name")
-        b.AddStringValue(c.base.Name())
+        b.AddStringValue(c.Base.Name())
         b.SetMemberName("width")
         b.AddIntValue(i64.From(c.Width()))
         b.SetMemberName("height")
@@ -727,16 +727,16 @@ fn ProjectFromJson(root jsondoc.Node, baseDir String) Result<Project, values.Fau
             if subject == "folder" {
                 const d = NewFolder(JsonUtilStr(io, "name", ""))
                 d.SetExpanded(BoolOf(io, "expanded", true))
-                item = d.base.Clone()
+                item = d.Base.Clone()
             }
             if subject == "footage" {
-                item = ReadFootage(p, io).base.Clone()
+                item = ReadFootage(p, io).Base.Clone()
             }
             if subject != "folder" && subject != "footage" {
                 const c = NewComposition(JsonUtilStr(io, "name", ""), 1920, 1080, 30.0, 10.0)
                 c.SetProject(p.Clone())
                 ReadComp(c, io)
-                item = c.base.Clone()
+                item = c.Base.Clone()
             }
             item.SetIdValue(JsonUtilStr(io, "id", item.IdValue()))
             item.SetName(JsonUtilStr(io, "name", item.Name()))

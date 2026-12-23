@@ -297,7 +297,7 @@ fn ShowWarnings(w KeyframeWindow, done String, warnings cells.List<String>) void
         w.Toast(done)
         return
     }
-    const d = sinty.NewMessageDialog(w.base().Window, done, "", cells.Join("\n", warnings), "")
+    const d = sinty.NewMessageDialog(w.Base().Window, done, "", cells.Join("\n", warnings), "")
     d.Present()
 }
 
@@ -376,7 +376,7 @@ fn ExportText(w KeyframeWindow, title String, name String, f ExportFunc) void {
     fibers.Start(fn() void capture(dlg, $w2, $f2) {
         var failure Option<values.Fault> = .None
         while true {
-            const file = appcore.ChooseSave(.Some(w2.base().Window), dlg) else fault {
+            const file = appcore.ChooseSave(.Some(w2.Base().Window), dlg) else fault {
                 failure = .Some(fault)
                 break
             }
@@ -404,7 +404,7 @@ fn AddComp(w KeyframeWindow, c keyframe.Composition) void {
     const c2 = c.Clone()
     const w2 = w.Clone()
     w.Doc().Edit(Tr("Add to Render Queue"), NewDocumentCallback(fn() void capture($c2, $w2) {
-        const ri = keyframe.NewRenderItem(c2.base.IdValue())
+        const ri = keyframe.NewRenderItem(c2.Base.IdValue())
         ri.SetStart(c2.WorkStart())
         ri.SetEnd(c2.WorkAreaEnd())
         const om = keyframe.NewOutputModule()
@@ -421,7 +421,7 @@ fn AddComp(w KeyframeWindow, c keyframe.Composition) void {
         ri.Outputs().Add(om.Clone())
         w2.Doc().Project().RenderQueue().Add(ri.Clone())
     }))
-    NewRenderQueueDialog(w).base().Present()
+    NewRenderQueueDialog(w).Base().Present()
 }
 
 fn Install(w KeyframeWindow) void {
@@ -435,7 +435,7 @@ fn Install(w KeyframeWindow) void {
     }))
     const w4 = w.Clone()
     w.Action("render-queue", NewAct(fn() void capture($w4) {
-        NewRenderQueueDialog(w4).base().Present()
+        NewRenderQueueDialog(w4).Base().Present()
     }))
     const w5 = w.Clone()
     w.Action("add-render-queue", NewAct(fn() void capture($w5) {
@@ -447,7 +447,7 @@ fn Install(w KeyframeWindow) void {
     w.Action("export-lottie", NewAct(fn() void capture($w7) {
         if w7.Doc().Comp().IsNull() return
         const w6 = w7.Clone()
-        ExportText(w7, Tr("Export Lottie"), w7.Doc().Comp().base.Name() + ".json", NewExportFunc(fn(path String) Result<bool, values.Fault> capture($w6) {
+        ExportText(w7, Tr("Export Lottie"), w7.Doc().Comp().Base.Name() + ".json", NewExportFunc(fn(path String) Result<bool, values.Fault> capture($w6) {
             const ex = keyframe.NewLottieExport(w6.Doc().Project())
             const done = values.WriteFile(path, values.OctetsOfText(ex.Export(w6.Doc().Comp()))) else fault { return .Err(fault) }
             discard done
@@ -459,7 +459,7 @@ fn Install(w KeyframeWindow) void {
     w.Action("export-otio", NewAct(fn() void capture($w9) {
         if w9.Doc().Comp().IsNull() return
         const w8 = w9.Clone()
-        ExportText(w9, Tr("Export OpenTimelineIO"), w9.Doc().Comp().base.Name() + ".otio", NewExportFunc(fn(path String) Result<bool, values.Fault> capture($w8) {
+        ExportText(w9, Tr("Export OpenTimelineIO"), w9.Doc().Comp().Base.Name() + ".otio", NewExportFunc(fn(path String) Result<bool, values.Fault> capture($w8) {
             const warnings = cells.Texts()
             const done = values.WriteFile(path, values.OctetsOfText(keyframe.Export(w8.Doc().Project(), w8.Doc().Comp(), warnings))) else fault { return .Err(fault) }
             discard done
@@ -475,7 +475,7 @@ fn Install(w KeyframeWindow) void {
             return
         }
         const w10 = w11.Clone()
-        ExportText(w11, Tr("Save as Motion Template"), w11.Doc().Comp().base.Name() + ".keyframe", NewExportFunc(fn(path String) Result<bool, values.Fault> capture($w10) {
+        ExportText(w11, Tr("Save as Motion Template"), w11.Doc().Comp().Base.Name() + ".keyframe", NewExportFunc(fn(path String) Result<bool, values.Fault> capture($w10) {
             const done = keyframe.SaveTemplate(w10.Doc().Project(), w10.Doc().Comp(), strings.Copy(path) if strings.EndsWith(path, ".keyframe") else path + ".keyframe") else fault { return .Err(fault) }
             discard done
             w10.Toast(Tr("Motion template saved"))
@@ -485,7 +485,7 @@ fn Install(w KeyframeWindow) void {
 }
 
 fn RunScript(w KeyframeWindow) void {
-    const d = sinty.NewConfirmDialog(w.base().Window, Tr("Run Script"), "", Tr("Scripts create and change compositions, layers, keyframes and render queue items."), Tr("Run"), sinty.ConfirmActionStyle.Suggested)
+    const d = sinty.NewConfirmDialog(w.Base().Window, Tr("Run Script"), "", Tr("Scripts create and change compositions, layers, keyframes and render queue items."), Tr("Run"), sinty.ConfirmActionStyle.Suggested)
     d.Dialog.Window.SetModal(true)
     d.Dialog.Window.SetDefaultSize(560, 0)
     const viewValue = sit.NewTextView()
@@ -508,7 +508,7 @@ fn RunScript(w KeyframeWindow) void {
         fibers.Start(fn() void capture(fd, $w2, viewValue) {
             var failure Option<values.Fault> = .None
             while true {
-                const f = appcore.ChooseOpen(.Some(w2.base().Window), fd) else fault {
+                const f = appcore.ChooseOpen(.Some(w2.Base().Window), fd) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -566,7 +566,7 @@ fn ExportTokens(w KeyframeWindow) void {
     fibers.Start(fn() void capture(fd, $w2, $list2) {
         var failure Option<values.Fault> = .None
         while true {
-            const f = appcore.ChooseSave(.Some(w2.base().Window), fd) else fault {
+            const f = appcore.ChooseSave(.Some(w2.Base().Window), fd) else fault {
                 failure = .Some(fault)
                 break
             }
@@ -591,8 +591,8 @@ fn ExportTokens(w KeyframeWindow) void {
 }
 
 fn TokenName(p keyframe.Property) String {
-    const l = p.base.OwnerLayer()
-    const raw = (l.Name() + "-" if !l.IsNull() else "") + p.base.Key()
+    const l = p.Base.OwnerLayer()
+    const raw = (l.Name() + "-" if !l.IsNull() else "") + p.Base.Key()
     const sb = cells.NewWriter()
     for c in values.OctetsOfText(values.Down(raw)).Items() {
         sb.Append(values.ByteText(c if cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(c))) else 45))

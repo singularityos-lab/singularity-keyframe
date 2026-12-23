@@ -11,10 +11,10 @@ struct gifSinkData {
 }
 
 struct GifSink implements cells.Handle<GifSink> {
-    base FrameSink
+    Base FrameSink
     cell cells.Cell<gifSinkData>
 
-    fn Clone(self) GifSink { GifSink { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) GifSink { GifSink { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other GifSink) bool { self.cell.Same(other.cell) }
 
@@ -27,27 +27,27 @@ struct GifSink implements cells.Handle<GifSink> {
     fn SetFrames(self, value cells.List<values.Octets>) void { self.cell.Edit(fn(&data gifSinkData) void capture(value) { data.frames = value.Clone() }) }
 
     fn Begin(self, width i32, height i32, fps f64) Result<bool, values.Fault> {
-        self.base.SetWidth(width)
-        self.base.SetHeight(height)
-        self.base.SetFps(fps)
-        discard values.MakeDirectories(values.DirectoryName(self.base.Path()))
+        self.Base.SetWidth(width)
+        self.Base.SetHeight(height)
+        self.Base.SetFps(fps)
+        discard values.MakeDirectories(values.DirectoryName(self.Base.Path()))
         .Ok(true)
     }
 
     fn Write(self, premul rasters.FloatImage, index i32) Result<bool, values.Fault> {
-        self.Frames().Add(Rgba8(premul, self.base.Module().Alpha(), 0, 0))
+        self.Frames().Add(Rgba8(premul, self.Base.Module().Alpha(), 0, 0))
         .Ok(true)
     }
 
     fn Finish(self) Result<bool, values.Fault> {
-        const done = values.WriteFile(self.base.Path(), GifEncode(self.Frames(), self.base.Width(), self.base.Height(), self.base.Fps(), self.base.Module().Quality() >= 50, true)) else fault { return .Err(fault) }
+        const done = values.WriteFile(self.Base.Path(), GifEncode(self.Frames(), self.Base.Width(), self.Base.Height(), self.Base.Fps(), self.Base.Module().Quality() >= 50, true)) else fault { return .Err(fault) }
         discard done
-        self.base.Written().Add(self.base.Path())
+        self.Base.Written().Add(self.Base.Path())
         .Ok(true)
     }
 }
 
-fn NoGifSink() GifSink { GifSink { base = NoFrameSink() cell = cells.NullCell<gifSinkData>() } }
+fn NoGifSink() GifSink { GifSink { Base = NoFrameSink() cell = cells.NullCell<gifSinkData>() } }
 
 fn gifSinkFields() gifSinkData {
 
@@ -58,7 +58,7 @@ fn gifSinkFields() gifSinkData {
 
 fn freshGifSink() GifSink {
     const cell0 = cells.NewCell(gifSinkFields())
-    GifSink { base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .GifSink(cell0.Clone()) } cell = cell0 }
+    GifSink { Base = FrameSink { cell = cells.NewCell(frameSinkFields()) sort = .GifSink(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewGifSink() GifSink {

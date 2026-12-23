@@ -9,7 +9,6 @@ import sinty.samples
 import sinty.values
 import sit
 import std.format
-import std.text as strings
 
 struct propActionsData {
     doc KeyframeDocument
@@ -88,7 +87,7 @@ struct PropActions implements cells.Handle<PropActions> {
         const lt = self.Layer().LayerTime(self.Doc().Time())
         const owner = self.Clone()
         const v2 = v.Clone()
-        self.Doc().EditMerged("value:" + self.Layer().IdValue() + ":" + self.Prop().base.PathString(), Tr("Change Value"), NewDocumentCallback(fn() void capture($owner, lt, $v2) {
+        self.Doc().EditMerged("value:" + self.Layer().IdValue() + ":" + self.Prop().Base.PathString(), Tr("Change Value"), NewDocumentCallback(fn() void capture($owner, lt, $v2) {
             owner.Prop().SetValueAt(lt, v2)
         }))
     }
@@ -209,10 +208,10 @@ struct choicePropEditorData {
 }
 
 struct ChoicePropEditor implements cells.Handle<ChoicePropEditor> {
-    base ChoiceRow
+    Base ChoiceRow
     cell cells.Cell<choicePropEditorData>
 
-    fn Clone(self) ChoicePropEditor { ChoicePropEditor { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) ChoicePropEditor { ChoicePropEditor { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other ChoicePropEditor) bool { self.cell.Same(other.cell) }
 
@@ -244,16 +243,16 @@ struct ChoicePropEditor implements cells.Handle<ChoicePropEditor> {
         self.SetUpdating(true)
         const lt = self.Layer().LayerTime(self.Doc().Time())
         if self.Prop().Kind() == keyframe.PropKind.Choice {
-            self.base.SetSelected(values.UintOfI32(numeric.ClampInt(values.IntOfF64(numeric.Round(self.Prop().ScalarAt(lt))), 0, self.Prop().Choices().Size() - 1)))
+            self.Base.SetSelected(values.UintOfI32(numeric.ClampInt(values.IntOfF64(numeric.Round(self.Prop().ScalarAt(lt))), 0, self.Prop().Choices().Size() - 1)))
         } else {
-            self.base.SetSelected(values.UintOfI32(numeric.ClampInt(values.IntOfF64(numeric.Round(self.Prop().ScalarAt(lt))) + 1, 0, 1000)))
+            self.Base.SetSelected(values.UintOfI32(numeric.ClampInt(values.IntOfF64(numeric.Round(self.Prop().ScalarAt(lt))) + 1, 0, 1000)))
         }
         self.Actions().Refresh()
         self.SetUpdating(false)
     }
 }
 
-fn NoChoicePropEditor() ChoicePropEditor { ChoicePropEditor { base = NoChoiceRow() cell = cells.NullCell<choicePropEditorData>() } }
+fn NoChoicePropEditor() ChoicePropEditor { ChoicePropEditor { Base = NoChoiceRow() cell = cells.NullCell<choicePropEditorData>() } }
 
 fn choicePropEditorFields() choicePropEditorData {
 
@@ -268,7 +267,7 @@ fn choicePropEditorFields() choicePropEditorData {
 
 fn NewChoicePropEditor(doc KeyframeDocument, layer keyframe.KeyframeLayer, prop keyframe.Property) ChoicePropEditor {
     const made = ChoicePropEditor {
-        base = NewChoiceRow(prop.base.Name(), ChoicePropEditorLabelsFor(layer, prop), .None)
+        Base = NewChoiceRow(prop.Base.Name(), ChoicePropEditorLabelsFor(layer, prop), .None)
         cell = cells.NewCell(choicePropEditorFields())
     }
     made.SetDoc(doc.Clone())
@@ -276,14 +275,14 @@ fn NewChoicePropEditor(doc KeyframeDocument, layer keyframe.KeyframeLayer, prop 
     made.SetProp(prop.Clone())
     const box = sit.NewBox(sit.Orientation.Horizontal, 4)
     box.SetValign(sit.Align.Center)
-    made.SetActions(NewPropActions(doc, layer, prop, made.base.Action(), box, .None))
-    made.base.Action().AddSuffix(box)
+    made.SetActions(NewPropActions(doc, layer, prop, made.Base.Action(), box, .None))
+    made.Base.Action().AddSuffix(box)
     const owner2 = made.Clone()
     const prop2 = prop.Clone()
-    discard made.base.OnSelected(fn(choice u32) void capture($owner2, $prop2) {
+    discard made.Base.OnSelected(fn(choice u32) void capture($owner2, $prop2) {
         discard choice
         if owner2.Updating() return
-        owner2.Actions().SetValue(samples.DoublesOf([f64.From(owner2.base.Selected()) - 1.0 if prop2.Kind() == keyframe.PropKind.Layer else f64.From(owner2.base.Selected())]))
+        owner2.Actions().SetValue(samples.DoublesOf([f64.From(owner2.Base.Selected()) - 1.0 if prop2.Kind() == keyframe.PropKind.Layer else f64.From(owner2.Base.Selected())]))
     })
     made.Refresh()
     made
@@ -325,7 +324,7 @@ struct PropEditor implements cells.Handle<PropEditor> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn base(self) sinty.ActionRow { values.Must(self.native) }
+    fn Base(self) sinty.ActionRow { values.Must(self.native) }
 
     fn Prop(self) keyframe.Property { cells.Read(self.cell, fn(data propEditorData) keyframe.Property { data.prop.Clone() }) }
 
@@ -413,7 +412,7 @@ struct PropEditor implements cells.Handle<PropEditor> {
                             discard owner.Prop().SetTextKey(lt, d2)
                         } else {
                             owner.Prop().SetText(d2.Clone())
-                            owner.Prop().base.Touch()
+                            owner.Prop().Base.Touch()
                         }
                     }))
                 })
@@ -426,7 +425,7 @@ struct PropEditor implements cells.Handle<PropEditor> {
             }
             _: {
                 var n = self.Prop().Dims()
-                if self.Prop().base.Key() == "position" || self.Prop().base.Key() == "anchor" || self.Prop().base.Key() == "scale" || self.Prop().base.Key() == "orientation" {
+                if self.Prop().Base.Key() == "position" || self.Prop().Base.Key() == "anchor" || self.Prop().Base.Key() == "scale" || self.Prop().Base.Key() == "orientation" {
                     if !self.Layer().ThreeD() && n > 2 {
                         n = 2
                     }
@@ -463,12 +462,11 @@ struct PropEditor implements cells.Handle<PropEditor> {
         match subject {
             Color: {
                 const v = self.Prop().ValueAt(lt)
-                const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-                c.Red = values.Single(numeric.Clamp(v.At(0), 0.0, 1.0))
-                c.Green = values.Single(numeric.Clamp(v.At(1), 0.0, 1.0))
-                c.Blue = values.Single(numeric.Clamp(v.At(2), 0.0, 1.0))
-                c.Alpha = values.Single(v.At(3) if v.Size() > 3 else 1.0)
-                values.Must(self.ColorBtn()).SetColor(c)
+                const alpha = v.At(3) if v.Size() > 3 else 1.0
+                values.Must(self.ColorBtn()).SetColor(sinty.Color {
+                    Red = values.Single(numeric.Clamp(v.At(0), 0.0, 1.0)) Green = values.Single(numeric.Clamp(v.At(1), 0.0, 1.0))
+                    Blue = values.Single(numeric.Clamp(v.At(2), 0.0, 1.0)) Alpha = values.Single(alpha)
+                })
             }
             Toggle: {
                 values.Must(self.ToggleSwitch()).SetActive(self.Prop().ScalarAt(lt) > 0.5)
@@ -517,7 +515,7 @@ fn propEditorFields() propEditorData {
 }
 
 fn NewPropEditor(doc KeyframeDocument, layer keyframe.KeyframeLayer, prop keyframe.Property) PropEditor {
-    const made = PropEditor { native = .Some(sinty.NewActionRow(prop.base.Name(), "")) cell = cells.NewCell(propEditorFields()) }
+    const made = PropEditor { native = .Some(sinty.NewActionRow(prop.Base.Name(), "")) cell = cells.NewCell(propEditorFields()) }
     made.SetDoc(doc.Clone())
     made.SetLayer(layer.Clone())
     made.SetProp(prop.Clone())
@@ -525,14 +523,14 @@ fn NewPropEditor(doc KeyframeDocument, layer keyframe.KeyframeLayer, prop keyfra
     box.SetValign(sit.Align.Center)
     made.BuildEditor(box)
     const head = sit.NewBox(sit.Orientation.Horizontal, 6)
-    made.SetActions(NewPropActions(doc, layer, prop, made.base(), box, .Some(head)))
-    const titleLabel = sit.NewLabel(prop.base.Name())
+    made.SetActions(NewPropActions(doc, layer, prop, made.Base(), box, .Some(head)))
+    const titleLabel = sit.NewLabel(prop.Base.Name())
     titleLabel.AddCssClass("title")
     titleLabel.SetXalign(0)
     titleLabel.SetHexpand(true)
     titleLabel.SetValign(sit.Align.Center)
     titleLabel.SetEllipsize(sit.EllipsizeMode.End)
-    titleLabel.SetTooltipText(prop.base.Name())
+    titleLabel.SetTooltipText(prop.Base.Name())
     head.Append(titleLabel)
     made.SetErrorLabel(sit.NewLabel(""))
     made.ErrorLabel().AddCssClass("subtitle")
@@ -559,7 +557,7 @@ fn NewPropEditor(doc KeyframeDocument, layer keyframe.KeyframeLayer, prop keyfra
         head.Append(box)
     }
     layout.Append(made.ErrorLabel())
-    made.base().Row.SetChild(layout)
+    made.Base().Row.SetChild(layout)
     made.Refresh()
     made
 }
@@ -650,7 +648,7 @@ fn NewChoiceRow(title String, labels cells.List<String>, subtitle Option<String>
     const owner = made.Clone()
     row.OnSelected(fn(item String) void capture($owner) { owner.choose(item) })
     const kept = made.Clone()
-    choiceRows.Edit(fn(&all collections.Vec<ChoiceRow>) void capture($kept) { all.Push($kept) })
+    choiceRows.Edit(fn(&all collections.Vec<ChoiceRow>) void capture(kept) { all.Push(kept.Clone()) })
     const id = row.AsWidget()
     discard id.OnDestroy(fn() void capture(id) {
         choiceRows.Edit(fn(&all collections.Vec<ChoiceRow>) void capture(id) {
@@ -693,39 +691,48 @@ enum propRowKind {
     Value(PropEditor)
 }
 
+fn copyRowKind(kind propRowKind) propRowKind {
+    match kind {
+        Choice(row): .Choice(row.Clone())
+        Value(row): .Value(row.Clone())
+    }
+}
+
+fn rowKindWidget(kind propRowKind) sit.WidgetRef {
+    match kind {
+        Choice(row): row.Base.AsWidget()
+        Value(row): row.Base().AsWidget()
+    }
+}
+
+fn refreshRowKind(kind propRowKind) void {
+    match kind {
+        Choice(row): row.Refresh()
+        Value(row): row.Refresh()
+    }
+}
+
+fn rowKindActions(kind propRowKind) PropActions {
+    match kind {
+        Choice(row): row.Actions()
+        Value(row): row.Actions()
+    }
+}
+
 /// The row of one property, a list of choices or the editor its kind needs.
 struct PropRow implements cells.Handle<PropRow> {
     kind propRowKind
 
-    fn Clone(self) PropRow {
-        PropRow { kind = match self.kind {
-            Choice(row): .Choice(row.Clone())
-            Value(row): .Value(row.Clone())
-        } }
-    }
+    fn Clone(self) PropRow { PropRow { kind = copyRowKind(self.kind) } }
 
     fn Same(self, other PropRow) bool { sameRow(self.AsWidget(), other.AsWidget()) }
 
-    fn AsWidget(self) sit.WidgetRef {
-        match self.kind {
-            Choice(row): row.base.AsWidget()
-            Value(row): row.base().AsWidget()
-        }
-    }
+    fn AsWidget(self) sit.WidgetRef { rowKindWidget(self.kind) }
 
-    fn Refresh(self) void {
-        match self.kind {
-            Choice(row): row.Refresh()
-            Value(row): row.Refresh()
-        }
-    }
+    fn Refresh(self) void { refreshRowKind(self.kind) }
 
     fn OnRequestExpression(self, $handler fn(keyframe.Property) void) u64 {
-        const actions = match self.kind {
-            Choice(row): row.Actions()
-            Value(row): row.Actions()
-        }
-        actions.OnRequestExpression($handler)
+        rowKindActions(self.kind).OnRequestExpression($handler)
     }
 }
 

@@ -35,7 +35,7 @@ fn EasingPresetsLabel(name String) String {
 fn Points(name String, &x1 f64, &y1 f64, &x2 f64, &y2 f64) bool {
     for c in motionCurves() {
         if sinty.CurveCssName(c) == name {
-            const found = sinty.CurvePoints()
+            const found = sinty.CurvePoints(c)
             x1 = found.X1
             y1 = found.Y1
             x2 = found.X2
@@ -142,9 +142,9 @@ fn NewTextResult($run fn(String) void) TextResult { TextResult { cell = cells.Ne
 fn runTextResult(call fn(String) void, text String) void { call(text) }
 
 fn Make(w KeyframeWindow, title String, primary String, style sinty.ConfirmActionStyle) sinty.ConfirmDialog {
-    const d = sinty.NewConfirmDialog(w.base().Window, title, "", "", primary, style)
+    const d = sinty.NewConfirmDialog(w.Base().Window, title, "", "", primary, style)
     d.Dialog.Window.SetDefaultSize(460, 0)
-    d.Dialog.Window.SetTransientFor(w.base().Window)
+    d.Dialog.Window.SetTransientFor(w.Base().Window)
     d.Dialog.Window.SetModal(true)
     return d
 }
@@ -177,7 +177,7 @@ fn RenameLayer(w KeyframeWindow, l keyframe.KeyframeLayer) void {
         const t2 = strings.Copy(t)
         w2.Doc().Edit(Tr("Rename Layer"), NewDocumentCallback(fn() void capture($l2, $t2) {
             l2.SetName(strings.Copy(t2))
-            l2.Root().base.SetName(strings.Copy(t2))
+            l2.Root().Base.SetName(strings.Copy(t2))
             l2.MarkChanged()
         }))
     }), .Some(Tr("Name")))
@@ -220,7 +220,7 @@ fn CompSettings(w KeyframeWindow, c keyframe.Composition, isNew bool) void {
     const d = Make(w, Tr("New Composition") if isNew else Tr("Composition Settings"), Tr("Create") if isNew else Tr("Apply"), sinty.ConfirmActionStyle.Suggested)
     const basic = sinty.NewPreferencesGroup(Tr("Composition"))
     const name = sinty.NewEntryRow(Tr("Name"), "")
-    name.Entry.SetText(c.base.Name())
+    name.Entry.SetText(c.Base.Name())
     basic.AddRow(name.AsWidget())
     const presets = NewChoiceRow(Tr("Preset"), cells.TextsOf([Tr("Custom"), "HD 1920 x 1080", "4K UHD 3840 x 2160", "HD 1280 x 720", Tr("Square 1080"), Tr("Vertical 1080 x 1920"), Tr("Icon 512")]), .None)
     presets.AsWidget().SetValign(sit.Align.Center)
@@ -271,7 +271,7 @@ fn CompSettings(w KeyframeWindow, c keyframe.Composition, isNew bool) void {
         const c2 = c3.Clone()
         const w2 = w3.Clone()
         w3.Doc().Edit(Tr("New Composition") if isNew else Tr("Composition Settings"), NewDocumentCallback(fn() void capture($c2, name, width, height, fps, duration, bg, angle, phase, samplesValue, isNew, $w2) {
-            c2.base.SetName(name.Entry.GetText() if cells.Strip(name.Entry.GetText()) != "" else c2.base.Name())
+            c2.Base.SetName(name.Entry.GetText() if cells.Strip(name.Entry.GetText()) != "" else c2.Base.Name())
             c2.SetWidth(values.IntOfF64(width.Spin.GetValue()))
             c2.SetHeight(values.IntOfF64(height.Spin.GetValue()))
             c2.SetFps(fps.Spin.GetValue())
@@ -288,7 +288,7 @@ fn CompSettings(w KeyframeWindow, c keyframe.Composition, isNew bool) void {
             c2.SetShutterPhase(phase.Spin.GetValue())
             c2.SetMotionBlurSamples(values.IntOfF64(samplesValue.Spin.GetValue()))
             if isNew {
-                w2.Doc().Project().AddItem(c2.base)
+                w2.Doc().Project().AddItem(c2.Base)
             } else {
                 c2.LayerChanged(keyframe.NoKeyframeLayer())
             }
@@ -402,7 +402,7 @@ fn ProjectSettings(w KeyframeWindow) void {
         fibers.Start(fn() void capture(fd, $w2, $chosen2, ocio) {
             var failure Option<values.Fault> = .None
             while true {
-                const f = appcore.ChooseOpen(.Some(w2.base().Window), fd) else fault {
+                const f = appcore.ChooseOpen(.Some(w2.Base().Window), fd) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -448,7 +448,7 @@ fn ProjectSettings(w KeyframeWindow) void {
                         failure = .Some(fault)
                         break
                     }
-                    SetKeyframe.ActiveConfig(got.Clone())
+                    keyframe.SetActiveConfig(got.Clone())
                     break
                 }
                 match failure {
@@ -466,7 +466,7 @@ fn ProjectSettings(w KeyframeWindow) void {
 
 fn InterpretFootage(w KeyframeWindow, f keyframe.Footage) void {
     const d = Make(w, Tr("Interpret Footage"), Tr("Apply"), sinty.ConfirmActionStyle.Suggested)
-    const g = sinty.NewPreferencesGroup(f.base.Name())
+    const g = sinty.NewPreferencesGroup(f.Base.Name())
     const fps = sinty.NewSpinRow(Tr("Assume Frame Rate"), Tr("0 uses the file's rate"), 0.0, 240.0, 0.001, f.FpsOverride())
     fps.Spin.SetDigits(3)
     g.AddRow(fps.AsWidget())
@@ -503,7 +503,7 @@ fn InterpretFootage(w KeyframeWindow, f keyframe.Footage) void {
         fibers.Start(fn() void capture(fd, $w2, $proxyPath2, proxy) {
             var failure Option<values.Fault> = .None
             while true {
-                const file = appcore.ChooseOpen(.Some(w2.base().Window), fd) else fault {
+                const file = appcore.ChooseOpen(.Some(w2.Base().Window), fd) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -539,7 +539,7 @@ fn InterpretFootage(w KeyframeWindow, f keyframe.Footage) void {
             f2.SetProxyPath(cells.OrEmpty(proxyPath4.Get()))
             f2.SetUseProxy(useProxy.GetActive() && !cells.IsText(proxyPath4.Get(), ""))
             w4.Doc().Service().Renderer().Media().Forget(f2.Path())
-            for c in w4.Doc().Project().CompsUsing(f2.base.IdValue()).Items() {
+            for c in w4.Doc().Project().CompsUsing(f2.Base.IdValue()).Items() {
                 c.LayerChanged(keyframe.NoKeyframeLayer())
             }
             w4.Doc().Project().EmitStructureChanged()
@@ -558,7 +558,7 @@ fn Precompose(w KeyframeWindow) void {
         doc3.Edit(Tr("Pre-compose"), NewDocumentCallback(fn() void capture($doc2, $name2) {
             const parent = doc2.Comp()
             const nested = keyframe.NewComposition(name2, parent.Width(), parent.Height(), parent.Fps(), parent.Duration())
-            doc2.Project().AddItem(nested.base)
+            doc2.Project().AddItem(nested.Base)
             var index = parent.Layers().Size()
             const moved = cells.Handles<keyframe.KeyframeLayer>()
             for l in parent.Layers().Items() {
@@ -595,7 +595,7 @@ fn Precompose(w KeyframeWindow) void {
 }
 
 fn Expression(w KeyframeWindow, p keyframe.Property) void {
-    const d = Make(w, i18n.Fill1(Tr("Expression: %s"), p.base.Name()), Tr("Apply"), sinty.ConfirmActionStyle.Suggested)
+    const d = Make(w, i18n.Fill1(Tr("Expression: %s"), p.Base.Name()), Tr("Apply"), sinty.ConfirmActionStyle.Suggested)
     d.Dialog.Window.SetDefaultSize(560, 0)
     const viewValue = sit.NewTextView()
     viewValue.SetMonospace(true)
@@ -628,7 +628,7 @@ fn Expression(w KeyframeWindow, p keyframe.Property) void {
         const refs = LinkTargets(w2, p2)
         if links2.Selected() == 0 || links2.Selected() > values.UintOfI32(refs.Size()) return
         const target = refs.At(values.IntOfU32(links2.Selected()) - 1)
-        const from = p2.base.OwnerLayer()
+        const from = p2.Base.OwnerLayer()
         if !from.IsNull() {
             viewValue.GetBuffer().SetText(keyframe.ReferenceFor(from, target), -1)
         }
@@ -651,7 +651,7 @@ fn Expression(w KeyframeWindow, p keyframe.Property) void {
             p3.SetExpression(sit.TextBufferText(viewValue.GetBuffer()))
             p3.SetExpressionEnabled(enabled.GetActive())
             p3.SetExpressionError("")
-            p3.base.Touch()
+            p3.Base.Touch()
         }))
         w3.Timeline().Rebuild()
     })
@@ -664,7 +664,7 @@ fn LinkTargets(w KeyframeWindow, selfValue keyframe.Property) cells.List<keyfram
     for l in w.Doc().Comp().Layers().Items() {
         for p in l.AllProps().Items() {
             if p.Same(selfValue) || p.Kind() == keyframe.PropKind.Text continue
-            if strings.StartsWith(p.base.PathString(), "material") || strings.StartsWith(p.base.PathString(), "audio") continue
+            if strings.StartsWith(p.Base.PathString(), "material") || strings.StartsWith(p.Base.PathString(), "audio") continue
             r.Add(p.Clone())
         }
     }
@@ -674,8 +674,8 @@ fn LinkTargets(w KeyframeWindow, selfValue keyframe.Property) cells.List<keyfram
 fn LinkLabels(w KeyframeWindow, selfValue keyframe.Property) cells.List<String> {
     var r = cells.TextsOf([Tr("Choose")])
     for p in LinkTargets(w, selfValue).Items() {
-        const l = p.base.OwnerLayer()
-        r.Add((l.Name() if !l.IsNull() else "") + ": " + p.base.Name())
+        const l = p.Base.OwnerLayer()
+        r.Add((l.Name() if !l.IsNull() else "") + ": " + p.Base.Name())
     }
     return r.Copy()
 }
@@ -746,14 +746,14 @@ fn KeyframeVelocity(w KeyframeWindow, p keyframe.Property, k keyframe.Keyframe) 
                 k2.SetEaseOutY(outs.Spin.GetValue() * x * dt / dv if numeric.Abs(dv) > 1e-12 else 0.0)
                 k2.SetAutoBezier(false)
             }
-            p2.base.Touch()
+            p2.Base.Touch()
         }))
     })
     d.Present()
 }
 
 fn ValuePopover(w KeyframeWindow, anchor sit.WidgetRef, p keyframe.Property, x f64, y f64) void {
-    const l = p.base.OwnerLayer()
+    const l = p.Base.OwnerLayer()
     if l.IsNull() return
     const pop = sit.NewPopover()
     pop.SetParent(anchor)

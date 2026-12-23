@@ -9,9 +9,9 @@ Keyframe for the [Singularity Desktop Environment](https://github.com/singularit
 ## Requirements
 
 - [Meson](https://mesonbuild.com/) ≥ 1.0
-- [Vala](https://vala.dev/) compiler
-- libgee-0.8, json-glib-1.0, zlib, cairo, pangocairo, gdk-pixbuf-2.0, GTK4, gstreamer-1.0, gstreamer-app-1.0, gstreamer-base-1.0, gstreamer-video-1.0, gstreamer-pbutils-1.0, libpeas-2
-- [libsingularity](https://github.com/singularityos-lab/libsingularity)
+- The Foundation compiler
+- gstreamer-1.0 and gstreamer-base-1.0, for the element that plays compositions as live video
+- GStreamer 1.x with the base and good plugins, and optionally ffmpeg, at run time
 
 ## Build & Install
 

@@ -241,11 +241,11 @@ struct FrameCache implements cells.Handle<FrameCache> {
     }
 
     fn InvalidateCompRange(self, project Project, comp Composition, t0 f64, t1 f64, depth i32) void {
-        self.InvalidateRange(comp.base.IdValue(), t0, t1)
+        self.InvalidateRange(comp.Base.IdValue(), t0, t1)
         if depth > 12 return
         for parent in project.Compositions().Items() {
             for l in parent.Layers().Items() {
-                if l.Kind() != LayerKind.Precomp || l.SourceId() != comp.base.IdValue() continue
+                if l.Kind() != LayerKind.Precomp || l.SourceId() != comp.Base.IdValue() continue
                 var a = l.CompTime(t0)
                 var b = l.CompTime(t1)
                 if l.TimeRemap() {

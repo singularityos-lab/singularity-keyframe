@@ -13,7 +13,6 @@ import sinty.platform
 import sinty.rasters
 import sinty.samples
 import sinty.values
-import sinty.vector as vectors
 import sit
 import std.format
 import std.text as strings
@@ -104,7 +103,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn base(self) sinty.AppWindow { values.Must(self.native) }
+    fn Base(self) sinty.AppWindow { values.Must(self.native) }
 
     fn App(self) KeyframeApp { cells.Read(self.cell, fn(data keyframeWindowData) KeyframeApp { appOf(data.app) }) }
 
@@ -160,6 +159,8 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
 
     fn TimeLabel(self) sit.Label { cells.Read(self.cell, fn(data keyframeWindowData) sit.Label { values.Must(data.timeLabel) }) }
 
+    fn hasTimeLabel(self) bool { cells.Read(self.cell, fn(data keyframeWindowData) bool { data.timeLabel.IsSome() }) }
+
     fn SetTimeLabel(self, value sit.Label) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.timeLabel = .Some(value) }) }
 
     fn Resolution(self) sinty.ChoiceButton { cells.Read(self.cell, fn(data keyframeWindowData) sinty.ChoiceButton { values.Must(data.resolution) }) }
@@ -184,6 +185,8 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
 
     fn UndoBubble(self) sit.Button { cells.Read(self.cell, fn(data keyframeWindowData) sit.Button { values.Must(data.undoBubble) }) }
 
+    fn hasUndoBubble(self) bool { cells.Read(self.cell, fn(data keyframeWindowData) bool { data.undoBubble.IsSome() }) }
+
     fn SetUndoBubble(self, value sit.Button) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.undoBubble = .Some(value) }) }
 
     fn RedoBubble(self) sit.Button { cells.Read(self.cell, fn(data keyframeWindowData) sit.Button { values.Must(data.redoBubble) }) }
@@ -200,53 +203,53 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
 
     fn BuildWelcome(self) sit.WidgetRef {
         const welcome = sinty.NewWelcomePage("", "", "")
-        welcome.SetAppIconName("dev.sinty.keyframe")
+        welcome.SetIconName("dev.sinty.keyframe")
         welcome.SetTitle(Tr("Keyframe"))
         welcome.SetSubtitle(Tr("Animate titles, graphics and effects, and composite video"))
         const owner = self.Clone()
         welcome.AddAction("document-new", Tr("New Project"), Tr("Start with an empty composition"), fn() void capture($owner) { discard owner.NewProject() })
         const owner2 = self.Clone()
         welcome.AddAction("folder-open", Tr("Open"), Tr("Open a Keyframe project or a Lottie animation"), fn() void capture($owner2) { discard owner2.ChooseOpen() })
-        return welcome.AsWidget()
+        return welcome.Root.AsWidget()
     }
 
     fn BuildBubbles(self) void {
         const owner2 = self.Clone()
-        self.Track(self.base().AddBubbleIcon("go-previous-symbolic", Tr("Close Project (Ctrl+W)"), fn() void capture($owner2) {
+        self.Track(self.Base().AddBubbleIcon("go-previous-symbolic", Tr("Close Project (Ctrl+W)"), fn() void capture($owner2) {
             const owner = owner2.Clone()
             fibers.Start(fn() void capture($owner) {
                 owner.CloseProject()
             })
         }).AsWidget())
         const owner3 = self.Clone()
-        self.Track(self.base().AddBubbleIcon("sidebar-show-symbolic", Tr("Project (F9)"), fn() void capture($owner3) {
-            owner3.base().SetSidebarVisible(!owner3.base().SidebarVisible())
+        self.Track(self.Base().AddBubbleIcon("sidebar-show-symbolic", Tr("Project (F9)"), fn() void capture($owner3) {
+            owner3.Base().SetSidebarVisible(!owner3.Base().SidebarVisible())
         }).AsWidget())
         const owner5 = self.Clone()
-        self.Track(self.base().AddBubbleIcon("document-save-symbolic", Tr("Save (Ctrl+S)"), fn() void capture($owner5) {
+        self.Track(self.Base().AddBubbleIcon("document-save-symbolic", Tr("Save (Ctrl+S)"), fn() void capture($owner5) {
             const owner4 = owner5.Clone()
             fibers.Start(fn() void capture($owner4) {
                 discard owner4.Save(false)
             })
         }).AsWidget())
         const owner6 = self.Clone()
-        self.SetUndoBubble(self.base().AddBubbleIcon("edit-undo-symbolic", Tr("Undo (Ctrl+Z)"), fn() void capture($owner6) {
+        self.SetUndoBubble(self.Base().AddBubbleIcon("edit-undo-symbolic", Tr("Undo (Ctrl+Z)"), fn() void capture($owner6) {
             owner6.Doc().Undo()
         }))
         self.Track(self.UndoBubble().AsWidget())
         const owner7 = self.Clone()
-        self.SetRedoBubble(self.base().AddBubbleIcon("edit-redo-symbolic", Tr("Redo (Ctrl+Shift+Z)"), fn() void capture($owner7) {
+        self.SetRedoBubble(self.Base().AddBubbleIcon("edit-redo-symbolic", Tr("Redo (Ctrl+Shift+Z)"), fn() void capture($owner7) {
             owner7.Doc().Redo()
         }))
         self.Track(self.RedoBubble().AsWidget())
         const owner8 = self.Clone()
-        self.SetPlayBubble(self.base().AddBubbleIcon("media-playback-start-symbolic", Tr("Preview (Space)"), fn() void capture($owner8) {
+        self.SetPlayBubble(self.Base().AddBubbleIcon("media-playback-start-symbolic", Tr("Preview (Space)"), fn() void capture($owner8) {
             owner8.Doc().TogglePlay()
         }))
         self.Track(self.PlayBubble().AsWidget())
         const owner9 = self.Clone()
-        self.Track(self.base().AddBubbleIcon("keyframe-render-symbolic", Tr("Render Queue (Ctrl+Alt+M)"), fn() void capture($owner9) {
-            values.Must(owner9.base().Window.AsApplicationWindow()).ActivateAction("render-queue", .None)
+        self.Track(self.Base().AddBubbleIcon("keyframe-render-symbolic", Tr("Render Queue (Ctrl+Alt+M)"), fn() void capture($owner9) {
+            values.Must(owner9.Base().Window.AsApplicationWindow()).ActivateAction("render-queue", .None)
         }).AsWidget())
     }
 
@@ -259,8 +262,8 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         for w in self.DocBubbles().Items() {
             w.SetVisible(false)
         }
-        self.base().SetSidebarVisible(false)
-        self.base().SetTitle(Tr("Keyframe"))
+        self.Base().SetSidebarVisible(false)
+        self.Base().SetTitle(Tr("Keyframe"))
     }
 
     fn NewProject(self) void {
@@ -269,7 +272,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         const h = self.App().SettingsInt("default-height", 1080)
         const fps = self.App().SettingsDouble("default-fps", 30.0)
         const comp = keyframe.NewComposition(Tr("Composition 1"), w, h, fps, f64.From(self.App().SettingsInt("default-duration", 10)))
-        p.AddItem(comp.base)
+        p.AddItem(comp.Base)
         p.SetBitDepth(self.App().SettingsInt("bit-depth", 32))
         p.SetModified(false)
         self.LoadIntoWorkspace(p)
@@ -288,7 +291,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         for w in self.DocBubbles().Items() {
             w.SetVisible(true)
         }
-        self.base().SetSidebarVisible(true)
+        self.Base().SetSidebarVisible(true)
         self.UpdateTitle()
         self.UpdateHistory()
         self.Doc().Service().Renderer().Cache().SetBudgetMb(self.App().SettingsInt("preview-cache-mb", 1024))
@@ -305,19 +308,19 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         self.SetTimeline(NewTimeline(self.Doc()))
         self.SetGraph(NewGraphEditor(self.Doc()))
         self.SetInspector(NewInspector(self.Doc()))
-        self.Inspector().SetHost(.Some(self.base().Window))
-        self.Inspector().AddPage("library", Tr("Library"), NewLibraryPanel(self).base().AsWidget())
+        self.Inspector().SetHost(.Some(self.Base().Window))
+        self.Inspector().AddPage("library", Tr("Library"), NewLibraryPanel(self).Base().AsWidget())
         self.SetProjectPanel(NewProjectPanel(self.Doc()))
-        self.base().SetSidebar(self.ProjectPanel().base().Root)
+        self.Base().SetSidebar(self.ProjectPanel().Base().Root)
         const owner = self.Clone()
         discard self.ProjectPanel().OnItemActivated(fn(value1 keyframe.KeyframeItem) void capture($owner) { discard owner.ActivateItem(value1) })
         const owner2 = self.Clone()
         discard self.ProjectPanel().OnRequestImport(fn() void capture($owner2) {
-            values.Must(owner2.base().Window.AsApplicationWindow()).ActivateAction("import", .None)
+            values.Must(owner2.Base().Window.AsApplicationWindow()).ActivateAction("import", .None)
         })
         const owner3 = self.Clone()
         discard self.ProjectPanel().OnRequestNewComp(fn() void capture($owner3) {
-            values.Must(owner3.base().Window.AsApplicationWindow()).ActivateAction("new-comp", .None)
+            values.Must(owner3.Base().Window.AsApplicationWindow()).ActivateAction("new-comp", .None)
         })
         const owner4 = self.Clone()
         discard self.ProjectPanel().OnRequestItemMenu(fn(value1 keyframe.KeyframeItem, value2 sit.WidgetRef, value3 f64, value4 f64) void capture($owner4) { discard owner4.ItemMenu(value1, value2, value3, value4) })
@@ -341,7 +344,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         discard self.Timeline().OnRequestKeyMenu(fn(value1 f64, value2 f64) void capture($owner10) { discard owner10.KeyMenu(value1, value2) })
         const owner11 = self.Clone()
         discard self.Timeline().OnRequestValueEdit(fn(p keyframe.Property, x f64, y f64) void capture($owner11) {
-            ValuePopover(owner11, owner11.Timeline().base().AsWidget(), p, x, y)
+            ValuePopover(owner11, owner11.Timeline().Base().AsWidget(), p, x, y)
         })
         const owner12 = self.Clone()
         discard self.Timeline().OnRequestParentMenu(fn(value1 keyframe.KeyframeLayer, value2 f64, value3 f64) void capture($owner12) { discard owner12.ParentMenu(value1, value2, value3) })
@@ -375,7 +378,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         upper.SetVexpand(true)
         const viewCol = sit.NewBox(sit.Orientation.Vertical, 0)
         const overlay = sit.NewOverlay()
-        overlay.SetChild(self.Viewer().base())
+        overlay.SetChild(self.Viewer().Base())
         overlay.AddOverlay(self.BuildTools())
         overlay.SetVexpand(true)
         viewCol.Append(overlay)
@@ -386,8 +389,8 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         const inspFrame = sit.NewBox(sit.Orientation.Vertical, 0)
         inspFrame.AddCssClass("window-sidebar")
         inspFrame.AddCssClass("sx-inspector")
-        inspFrame.Append(self.Inspector().base())
-        sinty.ApplyBubbleInset(self.Inspector().base(), 56, 0)
+        inspFrame.Append(self.Inspector().Base())
+        sinty.ApplyBubbleInset(self.Inspector().Base(), 56, 0)
         upper.SetEndChild(NewFixedWidth(inspFrame.AsWidget(), 420).Root)
         upper.SetResizeEndChild(false)
         upper.SetShrinkEndChild(false)
@@ -395,7 +398,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         lower.Append(self.BuildLowerBar())
         self.SetLowerStack(sit.NewStack())
         const timelineOverlay = sit.NewOverlay()
-        timelineOverlay.SetChild(self.Timeline().base())
+        timelineOverlay.SetChild(self.Timeline().Base())
         const timelineEmpty = sinty.NewWelcomePage("", "", "")
         timelineEmpty.SetSection(true)
         timelineEmpty.SetCompact(true)
@@ -404,11 +407,11 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         timelineEmpty.SetSubtitle(Tr("Draw with the tools on the viewer, or start with a title or your footage."))
         const owner21 = self.Clone()
         timelineEmpty.AddAction("font-x-generic", Tr("New Text Layer"), Tr("Type a title in the middle of the composition"), fn() void capture($owner21) {
-            values.Must(owner21.base().Window.AsApplicationWindow()).ActivateAction("new-text", .None)
+            values.Must(owner21.Base().Window.AsApplicationWindow()).ActivateAction("new-text", .None)
         })
         const owner22 = self.Clone()
         timelineEmpty.AddAction("video-x-generic", Tr("Import Footage"), Tr("Video, audio, pictures and SVG files"), fn() void capture($owner22) {
-            values.Must(owner22.base().Window.AsApplicationWindow()).ActivateAction("import", .None)
+            values.Must(owner22.Base().Window.AsApplicationWindow()).ActivateAction("import", .None)
         })
         timelineEmpty.Root.SetSizeRequest(440, timelineEmpty.Root.GetSizeRequest()[1])
         timelineEmpty.Root.SetHalign(sit.Align.Center)
@@ -437,7 +440,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         })
         discard self.LowerStack().AddNamed(timelineOverlay, "timeline")
         const graphOverlay = sit.NewOverlay()
-        graphOverlay.SetChild(self.Graph().base())
+        graphOverlay.SetChild(self.Graph().Base())
         const graphEmpty = sinty.NewStatusPage("", "", "")
         graphEmpty.SetIconName("dev.sinty.keyframe")
         graphEmpty.SetTitle(Tr("No Curve Selected"))
@@ -506,7 +509,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             Some(button): { button.SetActive(true) }
             None: {}
         }
-        return tools.AsWidget()
+        return tools.Box.AsWidget()
     }
 
     fn AddTool(self, tools sinty.ToolPalette, tool ViewerTool, icon String, tip String) void {
@@ -547,7 +550,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         discard self.Resolution().Button.OnNotify("selected", fn() void capture($owner) {
             owner.Doc().SetPreviewDownsample(values.IntOfU32(owner.Resolution().Selected()))
             owner.Viewer().Refresh()
-            owner.Timeline().base().QueueDraw()
+            owner.Timeline().Base().QueueDraw()
         })
         bar.Box.Append(self.Resolution().AsWidget())
         self.SetRoiToggle(bar.AddIconToggle("keyframe-roi-symbolic", Tr("Render Only the Region of Interest"), .None))
@@ -564,14 +567,14 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         const owner3 = self.Clone()
         discard checker.OnToggled(fn() void capture($owner3, checker) {
             owner3.Viewer().SetChecker(checker.GetActive())
-            owner3.Viewer().base().QueueDraw()
+            owner3.Viewer().Base().QueueDraw()
         })
         const safe = bar.AddTextToggle(Tr("Guides"), "")
         const owner4 = self.Clone()
         discard safe.OnToggled(fn() void capture($owner4, safe) {
             owner4.Viewer().SetShowSafe(safe.GetActive())
             owner4.Viewer().SetShowGrid(safe.GetActive())
-            owner4.Viewer().base().QueueDraw()
+            owner4.Viewer().Base().QueueDraw()
         })
         const fit = bar.AddTextButton(Tr("Fit"), "")
         const owner5 = self.Clone()
@@ -591,7 +594,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         self.Status().SetEllipsize(sit.EllipsizeMode.Start)
         sinty.MarkMigrationLive(self.Status())
         bar.Box.Append(self.Status())
-        return bar.AsWidget()
+        return bar.Box.AsWidget()
     }
 
     fn BuildLowerBar(self) sit.WidgetRef {
@@ -658,15 +661,15 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         const owner6 = self.Clone()
         discard zout.OnClicked(fn() void capture($owner6) {
             owner6.Timeline().SetPxPerSec(numeric.Max(5.0, owner6.Timeline().PxPerSec() / 1.4))
-            owner6.Timeline().base().QueueDraw()
+            owner6.Timeline().Base().QueueDraw()
         })
         const zin = bar.AddIconButton("zoom-in-symbolic", Tr("Zoom In Time"), .None)
         const owner7 = self.Clone()
         discard zin.OnClicked(fn() void capture($owner7) {
             owner7.Timeline().SetPxPerSec(numeric.Min(4000.0, owner7.Timeline().PxPerSec() * 1.4))
-            owner7.Timeline().base().QueueDraw()
+            owner7.Timeline().Base().QueueDraw()
         })
-        return bar.AsWidget()
+        return bar.Box.AsWidget()
     }
 
     fn InterpolationMenu(self, anchor sit.WidgetRef) void {
@@ -677,7 +680,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             const owner = self.Clone()
             const name2 = strings.Copy(name)
             menu.AddItem(parts.At(1), "", fn() void capture($owner, $name2) {
-                values.Must(owner.base().Window.AsApplicationWindow()).ActivateAction(name2, .None)
+                values.Must(owner.Base().Window.AsApplicationWindow()).ActivateAction(name2, .None)
             })
         }
         const presets = menu.AddSubmenu(Tr("Presets"), "")
@@ -686,7 +689,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             const owner = self.Clone()
             const id2 = strings.Copy(id)
             presets.AddItem(EasingPresetsLabel(id), "", fn() void capture($owner, $id2) {
-                values.Must(owner.base().Window.AsApplicationWindow()).ActivateAction("ease-preset", appcore.PlainVariant(appcore.VariantString(id2)))
+                values.Must(owner.Base().Window.AsApplicationWindow()).ActivateAction("ease-preset", appcore.PlainVariant(appcore.VariantString(id2)))
             })
         }
         for n in ExtraNames().Items() {
@@ -694,22 +697,22 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             const owner = self.Clone()
             const id2 = strings.Copy(id)
             presets.AddItem(EasingPresetsLabel(id), "", fn() void capture($owner, $id2) {
-                values.Must(owner.base().Window.AsApplicationWindow()).ActivateAction("ease-preset", appcore.PlainVariant(appcore.VariantString(id2)))
+                values.Must(owner.Base().Window.AsApplicationWindow()).ActivateAction("ease-preset", appcore.PlainVariant(appcore.VariantString(id2)))
             })
         }
         menu.Popup()
     }
 
     fn UpdateStatus(self) void {
-        if self.Doc().Comp().IsNull() || self.TimeLabel().IsNull() return
+        if self.Doc().Comp().IsNull() || !self.hasTimeLabel() return
         self.TimeLabel().SetLabel(Format(self.Doc().Time(), self.Doc().Comp().Fps()) + "  /  " + Format(self.Doc().Comp().Duration(), self.Doc().Comp().Fps()))
         const l = self.Doc().Primary()
-        const sel = l.Name() if !l.IsNull() else self.Doc().Comp().base.Name()
+        const sel = l.Name() if !l.IsNull() else self.Doc().Comp().Base.Name()
         self.Status().SetLabel(sel + "  " + self.Viewer().Status() + "  " + i18n.FormatFixed(self.Doc().Service().LastMs(), 0) + " ms")
     }
 
     fn UpdateHistory(self) void {
-        if self.UndoBubble().IsNull() return
+        if !self.hasUndoBubble() return
         self.UndoBubble().SetSensitive(self.Doc().CanUndo())
         self.RedoBubble().SetSensitive(self.Doc().CanRedo())
         self.UpdateTitle()
@@ -721,9 +724,9 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             name = name + " *"
         }
         if !self.Doc().Comp().IsNull() {
-            name = name + ", " + self.Doc().Comp().base.Name()
+            name = name + ", " + self.Doc().Comp().Base.Name()
         }
-        self.base().SetTitle(name)
+        self.Base().SetTitle(name)
     }
 
     fn ActivateItem(self, it keyframe.KeyframeItem) void {
@@ -774,12 +777,12 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             }
             const f = got.Clone()
             if !self.ProjectPanel().IsNull() && self.ProjectPanel().SelectedItem().IsFolder() {
-                f.base.SetFolderId(self.ProjectPanel().SelectedItem().IdValue())
+                f.Base.SetFolderId(self.ProjectPanel().SelectedItem().IdValue())
             }
             const owner = self.Clone()
             const f2 = f.Clone()
             self.Doc().Edit(Tr("Import"), NewDocumentCallback(fn() void capture($owner, $f2) {
-                owner.Doc().Project().AddItem(f2.base)
+                owner.Doc().Project().AddItem(f2.Base)
             }))
             if !self.Doc().Comp().IsNull() && self.Doc().Project().Items().Size() <= 2 && self.Doc().Comp().Layers().Size() == 0 {
                 self.AddFootageLayer(f)
@@ -795,7 +798,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
     }
 
     fn Toast(self, text String) void {
-        self.base().AddLiveToast(sinty.NewLiveToast(text))
+        self.Base().AddLiveToast(sinty.NewLiveToast(text))
     }
 
     fn ChooseOpen(self) void {
@@ -808,13 +811,13 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         f.AddPattern("*.json")
         f.AddPattern("*.otio")
         f.AddMimeType("application/x-keyframe")
-        filters.Append(f)
-        dlg.SetFilters(filters)
+        filters.Add(f)
+        filters.Apply(dlg)
         const owner = self.Clone()
         fibers.Start(fn() void capture(dlg, $owner) {
             var failure Option<values.Fault> = .None
             while true {
-                const file = appcore.ChooseOpen(.Some(owner.base().Window), dlg) else fault {
+                const file = appcore.ChooseOpen(.Some(owner.Base().Window), dlg) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -881,7 +884,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         d.InsertValue("document", self.Doc().SaveState())
         d.InsertValue("resolution", appcore.VariantUint32(self.Resolution().Selected()))
         d.InsertValue("viewer", appcore.VariantTuple(appcore.VariantsOf([appcore.VariantBoolean(self.Viewer().FitMode()), appcore.VariantDouble(self.Viewer().Zoom()), appcore.VariantDouble(self.Viewer().OffsetX()), appcore.VariantDouble(self.Viewer().OffsetY()), appcore.VariantInt32(self.Viewer().Tool().Value())])))
-        d.InsertValue("sidebar", appcore.VariantBoolean(self.base().SidebarVisible()))
+        d.InsertValue("sidebar", appcore.VariantBoolean(self.Base().SidebarVisible()))
         return d.End()
     }
 
@@ -962,12 +965,12 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         if !held5.IsNull() {
             self.Resolution().SetSelected(chosen3)
         }
-        const view = d.LookupValue("viewer", "(bdddi)")
-        if !view.IsNull() {
-            if !view.Child(0).GetBoolean() {
-                self.Viewer().ShowArea(view.Child(1).GetDouble(), view.Child(2).GetDouble(), view.Child(3).GetDouble())
+        const seen = d.LookupValue("viewer", "(bdddi)")
+        if !seen.IsNull() {
+            if !seen.GetChildValue(0).GetBoolean() {
+                self.Viewer().ShowArea(seen.GetChildValue(1).GetDouble(), seen.GetChildValue(2).GetDouble(), seen.GetChildValue(3).GetDouble())
             }
-            self.SetTool(ViewerToolOf(view.Child(4).GetInt32()))
+            self.SetTool(ViewerToolOf(seen.GetChildValue(4).GetInt32()))
         }
         var sidebar = false
         const held6 = d.LookupValue("sidebar", "b")
@@ -975,7 +978,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             sidebar = held6.GetBoolean()
         }
         if !held6.IsNull() {
-            self.base().SetSidebarVisible(sidebar)
+            self.Base().SetSidebarVisible(sidebar)
         }
         self.UpdateTitle()
         self.UpdateHistory()
@@ -987,10 +990,10 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         if saveAs || cells.IsText(path, "") {
             const dlg = sit.NewFileDialog()
             dlg.SetTitle(Tr("Save Project"))
-            dlg.SetInitialName((self.Doc().Comp().base.Name() if !self.Doc().Comp().IsNull() else Tr("Project")) + ".keyframe")
+            dlg.SetInitialName((self.Doc().Comp().Base.Name() if !self.Doc().Comp().IsNull() else Tr("Project")) + ".keyframe")
             var failure Option<values.Fault> = .None
             while true {
-                const f = appcore.ChooseSave(.Some(self.base().Window), dlg) else fault {
+                const f = appcore.ChooseSave(.Some(self.Base().Window), dlg) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -1052,7 +1055,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
 
     fn ConfirmDiscard(self) bool {
         if !self.Doc().Project().Modified() return true
-        const dialog = sinty.NewConfirmDialog(self.base().Window, Tr("Save Changes?"), "dev.sinty.keyframe", Tr("The project has unsaved changes."), Tr("Save"), .Suggested)
+        const dialog = sinty.NewConfirmDialog(self.Base().Window, Tr("Save Changes?"), "dev.sinty.keyframe", Tr("The project has unsaved changes."), Tr("Save"), .Suggested)
         dialog.SetSecondary(Tr("Discard"), .Destructive)
         dialog.Dialog.Window.SetModal(true)
         const answer = fibers.Await<sinty.ConfirmResponse>(fn(asked fibers.Answer<sinty.ConfirmResponse>) void capture(dialog) {
@@ -1090,7 +1093,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             const outcome = owner.ConfirmDiscard()
             if outcome {
                 owner.SetCloseConfirmed(true)
-                owner.base().Window.Close()
+                owner.Base().Window.Close()
             }
         })
         return true
@@ -1177,10 +1180,10 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
                             failure = .Some(fault)
                             break
                         }
-                        const copy = got.CompById(c4.base.IdValue())
-                        copy.base.SetIdValue(keyframe.KeyframeLayerNewId())
-                        copy.base.SetName(c4.base.Name() + " " + Tr("Copy"))
-                        owner4.Doc().Project().AddItem(copy.base)
+                        const copy = got.CompById(c4.Base.IdValue())
+                        copy.Base.SetIdValue(keyframe.KeyframeLayerNewId())
+                        copy.Base.SetName(c4.Base.Name() + " " + Tr("Copy"))
+                        owner4.Doc().Project().AddItem(copy.Base)
                         break
                     }
                 }))
@@ -1218,8 +1221,8 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
                 const f3 = f4.Clone()
                 const owner3 = owner4.Clone()
                 owner4.Doc().Edit(Tr("New Composition"), NewDocumentCallback(fn() void capture($f3, $owner3) {
-                    const nc = keyframe.NewComposition(f3.base.Name(), f3.Width() if f3.Width() > 0 else 1920, f3.Height() if f3.Height() > 0 else 1080, f3.Fps() if f3.Fps() > 0.0 else 30.0, f3.Duration() if f3.Duration() > 0.0 else 10.0)
-                    owner3.Doc().Project().AddItem(nc.base)
+                    const nc = keyframe.NewComposition(f3.Base.Name(), f3.Width() if f3.Width() > 0 else 1920, f3.Height() if f3.Height() > 0 else 1080, f3.Fps() if f3.Fps() > 0.0 else 30.0, f3.Duration() if f3.Duration() > 0.0 else 10.0)
+                    owner3.Doc().Project().AddItem(nc.Base)
                     nc.AddLayer(keyframe.FootageLayer(nc, f3), 0)
                     owner3.Doc().OpenComp(nc)
                 }))
@@ -1244,7 +1247,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
                     }
                 }
                 owner2.Doc().Project().RemoveItem(it3)
-                if owner2.Doc().Comp().base.Same(it3) {
+                if owner2.Doc().Comp().Base.Same(it3) {
                     owner2.Doc().OpenComp(owner2.Doc().Project().Compositions().At(0) if owner2.Doc().Project().Compositions().Size() > 0 else keyframe.NoComposition())
                 }
             }))
@@ -1253,7 +1256,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
     }
 
     fn LayerMenu(self, l keyframe.KeyframeLayer, x f64, y f64) void {
-        const menu = sinty.NewContextMenu(self.Timeline().base())
+        const menu = sinty.NewContextMenu(self.Timeline().Base())
         menu.Popover.SetPointingTo(.Some(sit.Rectangle { X = values.IntOfF64(x) Y = values.IntOfF64(y) Width = 1 Height = 1 }))
         const owner = self.Clone()
         const l2 = l.Clone()
@@ -1262,20 +1265,20 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         })
         const owner2 = self.Clone()
         menu.AddItem(Tr("Duplicate"), "", fn() void capture($owner2) {
-            values.Must(owner2.base().Window.AsApplicationWindow()).ActivateAction("duplicate", .None)
+            values.Must(owner2.Base().Window.AsApplicationWindow()).ActivateAction("duplicate", .None)
         })
         const owner3 = self.Clone()
         menu.AddItem(Tr("Split Layer"), "", fn() void capture($owner3) {
-            values.Must(owner3.base().Window.AsApplicationWindow()).ActivateAction("split-layer", .None)
+            values.Must(owner3.Base().Window.AsApplicationWindow()).ActivateAction("split-layer", .None)
         })
         const owner4 = self.Clone()
         menu.AddItem(Tr("Pre-compose"), "", fn() void capture($owner4) {
-            values.Must(owner4.base().Window.AsApplicationWindow()).ActivateAction("precompose", .None)
+            values.Must(owner4.Base().Window.AsApplicationWindow()).ActivateAction("precompose", .None)
         })
         const owner5 = self.Clone()
         const l3 = l.Clone()
         menu.AddItem(Tr("Add Effect"), "", fn() void capture($owner5, $l3) {
-            owner5.AddEffectMenu(l3, owner5.Timeline().base().AsWidget())
+            owner5.AddEffectMenu(l3, owner5.Timeline().Base().AsWidget())
         })
         if l.Kind() == keyframe.LayerKind.Solid {
             const owner6 = self.Clone()
@@ -1303,41 +1306,41 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         menu.AddSeparator()
         const owner7 = self.Clone()
         menu.AddItem(Tr("Delete"), "", fn() void capture($owner7) {
-            values.Must(owner7.base().Window.AsApplicationWindow()).ActivateAction("delete", .None)
+            values.Must(owner7.Base().Window.AsApplicationWindow()).ActivateAction("delete", .None)
         })
         menu.Popup()
     }
 
     fn KeyMenu(self, x f64, y f64) void {
-        const menu = sinty.NewContextMenu(self.Timeline().base())
+        const menu = sinty.NewContextMenu(self.Timeline().Base())
         menu.Popover.SetPointingTo(.Some(sit.Rectangle { X = values.IntOfF64(x) Y = values.IntOfF64(y) Width = 1 Height = 1 }))
         const owner = self.Clone()
         menu.AddItem(Tr("Easy Ease"), "", fn() void capture($owner) {
-            values.Must(owner.base().Window.AsApplicationWindow()).ActivateAction("easy-ease", .None)
+            values.Must(owner.Base().Window.AsApplicationWindow()).ActivateAction("easy-ease", .None)
         })
         const owner2 = self.Clone()
         menu.AddItem(Tr("Easy Ease In"), "", fn() void capture($owner2) {
-            values.Must(owner2.base().Window.AsApplicationWindow()).ActivateAction("easy-ease-in", .None)
+            values.Must(owner2.Base().Window.AsApplicationWindow()).ActivateAction("easy-ease-in", .None)
         })
         const owner3 = self.Clone()
         menu.AddItem(Tr("Easy Ease Out"), "", fn() void capture($owner3) {
-            values.Must(owner3.base().Window.AsApplicationWindow()).ActivateAction("easy-ease-out", .None)
+            values.Must(owner3.Base().Window.AsApplicationWindow()).ActivateAction("easy-ease-out", .None)
         })
         const owner4 = self.Clone()
         menu.AddItem(Tr("Linear"), "", fn() void capture($owner4) {
-            values.Must(owner4.base().Window.AsApplicationWindow()).ActivateAction("key-linear", .None)
+            values.Must(owner4.Base().Window.AsApplicationWindow()).ActivateAction("key-linear", .None)
         })
         const owner5 = self.Clone()
         menu.AddItem(Tr("Auto Bezier"), "", fn() void capture($owner5) {
-            values.Must(owner5.base().Window.AsApplicationWindow()).ActivateAction("key-auto", .None)
+            values.Must(owner5.Base().Window.AsApplicationWindow()).ActivateAction("key-auto", .None)
         })
         const owner6 = self.Clone()
         menu.AddItem(Tr("Hold"), "", fn() void capture($owner6) {
-            values.Must(owner6.base().Window.AsApplicationWindow()).ActivateAction("key-hold", .None)
+            values.Must(owner6.Base().Window.AsApplicationWindow()).ActivateAction("key-hold", .None)
         })
         const owner7 = self.Clone()
         menu.AddItem(Tr("Rove Across Time"), "", fn() void capture($owner7) {
-            values.Must(owner7.base().Window.AsApplicationWindow()).ActivateAction("key-rove", .None)
+            values.Must(owner7.Base().Window.AsApplicationWindow()).ActivateAction("key-rove", .None)
         })
         const owner8 = self.Clone()
         menu.AddItem(Tr("Keyframe Velocity"), "", fn() void capture($owner8) {
@@ -1348,13 +1351,13 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         menu.AddSeparator()
         const owner9 = self.Clone()
         menu.AddItem(Tr("Delete"), "", fn() void capture($owner9) {
-            values.Must(owner9.base().Window.AsApplicationWindow()).ActivateAction("delete-keys", .None)
+            values.Must(owner9.Base().Window.AsApplicationWindow()).ActivateAction("delete-keys", .None)
         })
         menu.Popup()
     }
 
     fn ParentMenu(self, l keyframe.KeyframeLayer, x f64, y f64) void {
-        const menu = sinty.NewContextMenu(self.Timeline().base())
+        const menu = sinty.NewContextMenu(self.Timeline().Base())
         menu.Popover.SetPointingTo(.Some(sit.Rectangle { X = values.IntOfF64(x) Y = values.IntOfF64(y) Width = 1 Height = 1 }))
         const parent = menu.AddSubmenu(Tr("Parent"), "")
         const owner2 = self.Clone()
@@ -1454,7 +1457,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
     }
 
     fn BlendMenu(self, l keyframe.KeyframeLayer, x f64, y f64) void {
-        const menu = sinty.NewContextMenu(self.Timeline().base())
+        const menu = sinty.NewContextMenu(self.Timeline().Base())
         menu.Popover.SetPointingTo(.Some(sit.Rectangle { X = values.IntOfF64(x) Y = values.IntOfF64(y) Width = 1 Height = 1 }))
         for i in range(0, rasters.BlendModeCount(), 1) {
             const mode = rasters.BlendModeOf(i)
@@ -1472,7 +1475,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
     }
 
     fn MaskMenu(self, mask keyframe.PropGroup, x f64, y f64) void {
-        const menu = sinty.NewContextMenu(self.Timeline().base())
+        const menu = sinty.NewContextMenu(self.Timeline().Base())
         menu.Popover.SetPointingTo(.Some(sit.Rectangle { X = values.IntOfF64(x) Y = values.IntOfF64(y) Width = 1 Height = 1 }))
         for m in cells.TextsOf(["add", "subtract", "intersect", "lighten", "darken", "difference", "none"]).Items() {
             const mode = strings.Copy(m)
@@ -1507,12 +1510,12 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
                 const p = values.ValueOr<keyframe.Property>(owner.Doc().KeyOwner().Get(k), keyframe.NoProperty())
                 f2.Call(p, k)
                 if !p.IsNull() {
-                    p.base.Touch()
+                    p.Base.Touch()
                 }
             }
         }))
-        self.Timeline().base().QueueDraw()
-        self.Graph().base().QueueDraw()
+        self.Timeline().Base().QueueDraw()
+        self.Graph().Base().QueueDraw()
     }
 
     fn InstallActions(self) void {
@@ -1547,7 +1550,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         }))
         const owner9 = self.Clone()
         self.Action("toggle-sidebar", NewAct(fn() void capture($owner9) {
-            owner9.base().SetSidebarVisible(!owner9.base().SidebarVisible())
+            owner9.Base().SetSidebarVisible(!owner9.Base().SidebarVisible())
         }))
         const owner11 = self.Clone()
         self.Action("import", NewAct(fn() void capture($owner11) {
@@ -1555,7 +1558,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             dlg.SetTitle(Tr("Import"))
             const owner10 = owner11.Clone()
             fibers.Start(fn() void capture(dlg, $owner10) {
-                const files = appcore.ChooseSeveral(.Some(owner10.base().Window), dlg) else { return }
+                const files = appcore.ChooseSeveral(.Some(owner10.Base().Window), dlg) else { return }
                 for file in files.Items() { owner10.ImportPath(file.GetPath()) }
             })
         }))
@@ -1619,7 +1622,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         const owner23 = self.Clone()
         self.Action("delete", NewAct(fn() void capture($owner23) {
             if owner23.Doc().SelectedKeys().Size() > 0 {
-                values.Must(owner23.base().Window.AsApplicationWindow()).ActivateAction("delete-keys", .None)
+                values.Must(owner23.Base().Window.AsApplicationWindow()).ActivateAction("delete-keys", .None)
                 return
             }
             if owner23.Doc().Comp().IsNull() || owner23.Doc().Selection().Size() == 0 return
@@ -1827,8 +1830,8 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
                 EasingPresetsApply(name2, p, k)
             }))
         }
-        discard preset.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-        values.Must(self.base().Window.AsApplicationWindow()).AddAction(preset)
+        discard preset.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(givenVariant(value)) })
+        values.Must(self.Base().Window.AsApplicationWindow()).AddAction(preset)
         const owner57 = self.Clone()
         self.Action("reveal-animated", NewAct(fn() void capture($owner57) {
             const l = owner57.Doc().Primary()
@@ -1876,15 +1879,15 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
                 owner60.SetTool(ViewerTool.Puppet)
             }
         }
-        discard tool.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen2) { chosen2(appcore.VariantFrom(value)) })
-        values.Must(self.base().Window.AsApplicationWindow()).AddAction(tool)
+        discard tool.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen2) { chosen2(givenVariant(value)) })
+        values.Must(self.Base().Window.AsApplicationWindow()).AddAction(tool)
         const res = sit.NewSimpleAction("resolution", .Some("i"))
         const owner61 = self.Clone()
         const chosen3 = fn(v appcore.Variant) void capture($owner61) {
             owner61.Resolution().SetSelected(values.UintOfI32(numeric.ClampInt(v.GetInt32(), 0, 4)))
         }
-        discard res.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen3) { chosen3(appcore.VariantFrom(value)) })
-        values.Must(self.base().Window.AsApplicationWindow()).AddAction(res)
+        discard res.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen3) { chosen3(givenVariant(value)) })
+        values.Must(self.Base().Window.AsApplicationWindow()).AddAction(res)
         const shapeItem = sit.NewSimpleAction("add-shape-item", .Some("s"))
         const owner62 = self.Clone()
         const chosen4 = fn(v appcore.Variant) void capture($owner62) {
@@ -1896,19 +1899,19 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             owner62.Doc().Edit(Tr("Add Shape Item"), NewDocumentCallback(fn() void capture($typeValue2, $l2) {
                 const g = keyframe.ShapeItem(typeValue2)
                 if g.IsNull() return
-                g.base.SetKey(l2.Contents().UniqueKey(g.base.Key()))
+                g.Base.SetKey(l2.Contents().UniqueKey(g.Base.Key()))
                 if typeValue2 == "shape.fill" || typeValue2 == "shape.stroke" || typeValue2 == "shape.gradient-fill" || typeValue2 == "shape.gradient-stroke" || typeValue2 == "shape.repeater" || typeValue2 == "shape.merge" || typeValue2 == "shape.trim" || typeValue2 == "shape.round" || typeValue2 == "shape.wiggle" || typeValue2 == "shape.zigzag" || typeValue2 == "shape.offset" || typeValue2 == "shape.pucker" || typeValue2 == "shape.twist" {
                     discard l2.Contents().AddGroup(g)
                 } else {
-                    l2.Contents().Insert(0, g.base)
+                    l2.Contents().Insert(0, g.Base)
                 }
                 l2.MarkChanged()
             }))
             owner62.Inspector().Rebuild()
             owner62.Timeline().Rebuild()
         }
-        discard shapeItem.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen4) { chosen4(appcore.VariantFrom(value)) })
-        values.Must(self.base().Window.AsApplicationWindow()).AddAction(shapeItem)
+        discard shapeItem.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen4) { chosen4(givenVariant(value)) })
+        values.Must(self.Base().Window.AsApplicationWindow()).AddAction(shapeItem)
         const animator = sit.NewSimpleAction("add-text-animator", .Some("s"))
         const owner63 = self.Clone()
         const chosen5 = fn(v appcore.Variant) void capture($owner63) {
@@ -1920,7 +1923,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             owner63.Doc().Edit(Tr("Add Text Animator"), NewDocumentCallback(fn() void capture($l2, $key2) {
                 const anims = l2.TextGroup().Group("animators")
                 const an = keyframe.TextAnimator(i18n.Fill1(Tr("Animator %d"), format.I32(anims.Children().Size() + 1)))
-                an.base.SetKey(anims.UniqueKey("animator"))
+                an.Base.SetKey(anims.UniqueKey("animator"))
                 discard an.Group("selectors").AddGroup(keyframe.RangeSelector())
                 const p = keyframe.AnimatorProperty(key2)
                 if !p.IsNull() {
@@ -1932,8 +1935,8 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             owner63.Inspector().Rebuild()
             owner63.Timeline().Rebuild()
         }
-        discard animator.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen5) { chosen5(appcore.VariantFrom(value)) })
-        values.Must(self.base().Window.AsApplicationWindow()).AddAction(animator)
+        discard animator.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen5) { chosen5(givenVariant(value)) })
+        values.Must(self.Base().Window.AsApplicationWindow()).AddAction(animator)
         const selector = sit.NewSimpleAction("add-text-selector", .Some("s"))
         const owner64 = self.Clone()
         const chosen6 = fn(v appcore.Variant) void capture($owner64) {
@@ -1947,14 +1950,14 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             const l2 = l.Clone()
             owner64.Doc().Edit(Tr("Add Selector"), NewDocumentCallback(fn() void capture($parts2, $an2, $l2) {
                 const sel = keyframe.WigglySelector() if parts2.At(0) == "wiggly" else (keyframe.ExpressionSelector() if parts2.At(0) == "expression" else keyframe.RangeSelector())
-                sel.base.SetKey(an2.Group("selectors").UniqueKey(sel.base.Key()))
+                sel.Base.SetKey(an2.Group("selectors").UniqueKey(sel.Base.Key()))
                 discard an2.Group("selectors").AddGroup(sel)
                 l2.MarkChanged()
             }))
             owner64.Inspector().Rebuild()
         }
-        discard selector.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen6) { chosen6(appcore.VariantFrom(value)) })
-        values.Must(self.base().Window.AsApplicationWindow()).AddAction(selector)
+        discard selector.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen6) { chosen6(givenVariant(value)) })
+        values.Must(self.Base().Window.AsApplicationWindow()).AddAction(selector)
         const aprop = sit.NewSimpleAction("add-animator-property", .Some("s"))
         const owner65 = self.Clone()
         const chosen7 = fn(v appcore.Variant) void capture($owner65) {
@@ -1972,8 +1975,8 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             }))
             owner65.Inspector().Rebuild()
         }
-        discard aprop.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen7) { chosen7(appcore.VariantFrom(value)) })
-        values.Must(self.base().Window.AsApplicationWindow()).AddAction(aprop)
+        discard aprop.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen7) { chosen7(givenVariant(value)) })
+        values.Must(self.Base().Window.AsApplicationWindow()).AddAction(aprop)
         const owner66 = self.Clone()
         self.Action("export-frame", NewAct(fn() void capture($owner66) {
             ExportFrame(owner66)
@@ -1994,8 +1997,15 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             if owner.ContentStack().GetVisibleChildName() != "workspace" && name2 != "import" return
             f2.Call()
         }
-        discard a.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-        values.Must(self.base().Window.AsApplicationWindow()).AddAction(a)
+        discard a.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(givenVariant(value)) })
+        values.Must(self.Base().Window.AsApplicationWindow()).AddAction(a)
+    }
+}
+
+fn givenVariant(value Option<gvariant.Variant>) appcore.Variant {
+    match value {
+        Some(found): appcore.VariantOf(gvariant.Wrap(found).Child(0))
+        None: appcore.NoVariant()
     }
 }
 
@@ -2056,7 +2066,7 @@ fn KeyframeWindowOf(window Option<sit.Window>) KeyframeWindow {
         var found = NoKeyframeWindow()
         all.Each(fn(index i32, held KeyframeWindow) void capture(wanted, &found) {
             discard index
-            if sameWindow(held.base().Window, wanted) { found = held.Clone() }
+            if sameWindow(held.Base().Window, wanted) { found = held.Clone() }
         })
         found
     })
@@ -2064,13 +2074,13 @@ fn KeyframeWindowOf(window Option<sit.Window>) KeyframeWindow {
 
 fn keepWindow(window KeyframeWindow) void {
     openWindows.Edit(fn(&all collections.Vec<KeyframeWindow>) void capture(window) { all.Push(window.Clone()) })
-    const native = window.base().Window
+    const native = window.Base().Window
     discard native.OnDestroy(fn() void capture(native) {
         openWindows.Edit(fn(&all collections.Vec<KeyframeWindow>) void capture(native) {
             var index = all.Len() - 1
             while index >= 0 {
                 var matches = false
-                all.Visit(index, fn(held KeyframeWindow) void capture(native, &matches) { matches = sameWindow(held.base().Window, native) })
+                all.Visit(index, fn(held KeyframeWindow) void capture(native, &matches) { matches = sameWindow(held.Base().Window, native) })
                 if matches { discard all.RemoveAt(index) }
                 index -= 1
             }
@@ -2089,11 +2099,11 @@ fn NewKeyframeWindow(app KeyframeApp) KeyframeWindow {
     discard made.ContentStack().AddNamed(made.BuildWelcome(), "welcome")
     made.SetWorkspaceHost(sit.NewBox(sit.Orientation.Vertical, 0))
     discard made.ContentStack().AddNamed(made.WorkspaceHost(), "workspace")
-    made.base().SetContent(made.ContentStack())
+    made.Base().SetContent(made.ContentStack())
     made.BuildBubbles()
     made.InstallActions()
     const owner = made.Clone()
-    discard made.base().Window.OnCloseRequest(fn() bool capture($owner) { owner.OnCloseRequest() })
+    discard made.Base().Window.OnCloseRequest(fn() bool capture($owner) { owner.OnCloseRequest() })
     made.ShowWelcome()
     TestScriptMaybeRun(made)
     const drop = sit.NewDropTarget(sit.ContentTypeFileList(), sit.DragActionCopy())
@@ -2114,7 +2124,7 @@ fn NewKeyframeWindow(app KeyframeApp) KeyframeWindow {
         }
         return true
     })
-    made.base().Window.AddController(drop)
+    made.Base().Window.AddController(drop)
     const minutes = app.SettingsInt("autosave-minutes", 5)
     if minutes > 0 {
         const owner3 = made.Clone()

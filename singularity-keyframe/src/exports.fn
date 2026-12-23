@@ -1,5 +1,6 @@
 package main
 
+import sinty.appcore
 import sinty.cells
 import sinty.drawing
 import sinty.fibers
@@ -65,12 +66,12 @@ fn ExportFrame(w KeyframeWindow) void {
     if w.Doc().Comp().IsNull() return
     const dlg = sit.NewFileDialog()
     dlg.SetTitle(Tr("Save Frame As"))
-    dlg.SetInitialName(w.Doc().Comp().base.Name() + " " + values.Replaced(Format(w.Doc().Time(), w.Doc().Comp().Fps()), ":", "-") + ".png")
+    dlg.SetInitialName(w.Doc().Comp().Base.Name() + " " + values.Replaced(Format(w.Doc().Time(), w.Doc().Comp().Fps()), ":", "-") + ".png")
     const w2 = w.Clone()
     fibers.Start(fn() void capture(dlg, $w2) {
         var failure Option<values.Fault> = .None
         while true {
-            const f = appcore.ChooseSave(.Some(w2.base().Window), dlg) else fault {
+            const f = appcore.ChooseSave(.Some(w2.Base().Window), dlg) else fault {
                 failure = .Some(fault)
                 break
             }
@@ -137,8 +138,8 @@ fn ExportFrame(w KeyframeWindow) void {
 
 fn PrintFrame(w KeyframeWindow) void {
     if w.Doc().Comp().IsNull() return
-    const source = FramePrintSource(CurrentFrame(w, true), w.Doc().Comp().base.Name())
-    const parent = w.base().Window
+    const source = FramePrintSource(CurrentFrame(w, true), w.Doc().Comp().Base.Name())
+    const parent = w.Base().Window
     fibers.Start(fn() void capture($source, parent) { discard printing.RunSource(.Some(parent), source, printing.NoJobOptions()) })
 }
 
@@ -205,6 +206,6 @@ fn Save(doc KeyframeDocument, path String) Result<bool, values.Fault> {
         }
         cr.Restore()
     }
-    surface.Surface().Finish()
+    surface.Finish()
     .Ok(true)
 }

@@ -621,7 +621,7 @@ fn MediaPoolDetectSequence(path String) Footage {
     f.SetSeqLast(last)
     f.SetFps(30.0)
     f.SetDuration(f64.From(count) / 30.0)
-    f.base.SetName(prefix + "[" + values.RepeatText(35, digits) + "]" + ext)
+    f.Base.SetName(prefix + "[" + values.RepeatText(35, digits) + "]" + ext)
     var failure2 Option<values.Fault> = .None
     while true {
         const got = ImageIOLoad(f.SequenceFramePath(0), "srgb") else fault {

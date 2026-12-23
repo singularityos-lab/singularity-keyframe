@@ -159,7 +159,7 @@ fn StoreValue(it Interpreter, p Property, t f64, keyed bool, v JsValue) Result<b
             discard p.SetTextKey(t, doc)
         } else {
             p.SetText(doc.Clone())
-            p.base.Touch()
+            p.Base.Touch()
         }
         return .Ok(true)
     }
@@ -172,7 +172,7 @@ fn StoreValue(it Interpreter, p Property, t f64, keyed bool, v JsValue) Result<b
             discard p.SetPathKey(t, path)
         } else {
             p.SetPath(path.Clone())
-            p.base.Touch()
+            p.Base.Touch()
         }
         return .Ok(true)
     }
@@ -310,7 +310,7 @@ fn PropMember(p Property, name String, c ExprContext) JsValue {
             const got3 = ScriptHostNum(it, args, 1, 6612.0) else fault { return .Err(fault) }
             const got4 = ScriptHostNum(it, args, 2, got3) else fault { return .Err(fault) }
             k.SetOutInterp(InterpFrom(got4))
-            p2.base.Touch()
+            p2.Base.Touch()
             return .Ok(JsValueUndefined())
         }))
     }
@@ -339,7 +339,7 @@ fn PropMember(p Property, name String, c ExprContext) JsValue {
                 const got = KeyIndex(it, p2, args) else fault { return .Err(fault) }
                 p2.Keys().At(got).SetEasyEase()
             }
-            p2.base.Touch()
+            p2.Base.Touch()
             return .Ok(JsValueUndefined())
         }))
     }
@@ -358,7 +358,7 @@ fn PropMember(p Property, name String, c ExprContext) JsValue {
             k.SetEaseOutX(got4)
             const got5 = ScriptHostNum(it, args, 4, k.EaseOutY()) else fault { return .Err(fault) }
             k.SetEaseOutY(got5)
-            p2.base.Touch()
+            p2.Base.Touch()
             return .Ok(JsValueUndefined())
         }))
     }
@@ -367,7 +367,7 @@ fn PropMember(p Property, name String, c ExprContext) JsValue {
         return JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($p2) {
             const got = KeyIndex(it, p2, args) else fault { return .Err(fault) }
             p2.Keys().At(got).SetRoving(args.Size() > 1 && it.Truthy(args.At(1)))
-            p2.base.Touch()
+            p2.Base.Touch()
             return .Ok(JsValueUndefined())
         }))
     }
@@ -386,12 +386,12 @@ fn PropSet(p Property, name String, v JsValue) Result<bool, values.Fault> {
     if name == "expression" {
         p.SetExpression(it.ToString(v))
         p.SetExpressionError("")
-        p.base.Touch()
+        p.Base.Touch()
         return .Ok(true)
     }
     if name == "expressionEnabled" {
         p.SetExpressionEnabled(it.Truthy(v))
-        p.base.Touch()
+        p.Base.Touch()
         return .Ok(true)
     }
     if name == "value" {
@@ -416,7 +416,7 @@ fn AddChild(g PropGroup, typeIn String) PropGroup {
     var typeValue = strings.Copy(typeIn)
     if g.Type() == "effects" {
         const id = cells.Substring(typeValue, 7, -1) if strings.StartsWith(typeValue, "effect.") else strings.Copy(typeValue)
-        const l = g.base.OwnerLayer()
+        const l = g.Base.OwnerLayer()
         if l.IsNull() return NoPropGroup()
         return EffectRegistryAddToLayer(l, id)
     }
@@ -431,34 +431,34 @@ fn AddChild(g PropGroup, typeIn String) PropGroup {
         }
         const item = ShapeItem(typeValue)
         if item.IsNull() return NoPropGroup()
-        item.base.SetKey(target.UniqueKey(item.base.Key()))
+        item.Base.SetKey(target.UniqueKey(item.Base.Key()))
         discard target.AddGroup(item)
-        target.base.Touch()
+        target.Base.Touch()
         return item
     }
     if g.Type() == "masks" {
-        const l = g.base.OwnerLayer()
+        const l = g.Base.OwnerLayer()
         const w = f64.From(l.SolidWidth()) if !l.IsNull() else 100.0
         const h = f64.From(l.SolidHeight()) if !l.IsNull() else 100.0
         const m = Mask(BezPathRect(0.0, 0.0, w, h), "add")
-        m.base.SetKey(g.UniqueKey("mask"))
+        m.Base.SetKey(g.UniqueKey("mask"))
         const n = g.Children().Size() + 1
-        m.base.SetName(Tr("Mask") + " " + format.I32(n))
+        m.Base.SetName(Tr("Mask") + " " + format.I32(n))
         discard g.AddGroup(m)
-        g.base.Touch()
+        g.Base.Touch()
         return m
     }
     if g.Type() == "text" || g.Type() == "text.animators" {
         const animators = g.Group("animators") if g.Type() == "text" else g.Clone()
         if animators.IsNull() return NoPropGroup()
         const an = TextAnimator(Tr("Animator") + " " + format.I32(animators.Children().Size() + 1))
-        an.base.SetKey(animators.UniqueKey("animator"))
+        an.Base.SetKey(animators.UniqueKey("animator"))
         discard animators.AddGroup(an)
-        animators.base.Touch()
+        animators.Base.Touch()
         return an
     }
     if g.Type() == "text.animator" || g.Type() == "text.selectors" || g.Type() == "text.properties" {
-        const an = g.Clone() if g.Type() == "text.animator" else g.base.Parent()
+        const an = g.Clone() if g.Type() == "text.animator" else g.Base.Parent()
         if an.IsNull() return NoPropGroup()
         if strings.StartsWith(typeValue, "text.selector") || typeValue == "range" || typeValue == "wiggly" || typeValue == "expression" {
             const sels = an.Group("selectors")
@@ -472,9 +472,9 @@ fn AddChild(g PropGroup, typeIn String) PropGroup {
                     sel = RangeSelector()
                 }
             }
-            sel.base.SetKey(sels.UniqueKey(sel.base.Key()))
+            sel.Base.SetKey(sels.UniqueKey(sel.Base.Key()))
             discard sels.AddGroup(sel)
-            sels.base.Touch()
+            sels.Base.Touch()
             return sel
         }
         const props = an.Group("properties")
@@ -483,7 +483,7 @@ fn AddChild(g PropGroup, typeIn String) PropGroup {
         if props.Prop(typeValue).IsNull() {
             discard props.AddProp(pr)
         }
-        props.base.Touch()
+        props.Base.Touch()
         return props
     }
     return NoPropGroup()
@@ -522,10 +522,10 @@ fn GroupMember(g PropGroup, name String, c ExprContext) JsValue {
     if name == "remove" {
         const g2 = g.Clone()
         return JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($g2) {
-            const parent = g2.base.Parent()
+            const parent = g2.Base.Parent()
             if !parent.IsNull() {
-                const l = g2.base.OwnerLayer()
-                parent.Remove(g2.base)
+                const l = g2.Base.OwnerLayer()
+                parent.Remove(g2.Base)
                 if !l.IsNull() {
                     l.MarkChanged()
                 }
@@ -536,12 +536,12 @@ fn GroupMember(g PropGroup, name String, c ExprContext) JsValue {
     if name == "moveTo" {
         const g2 = g.Clone()
         return JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($g2) {
-            const parent = g2.base.Parent()
+            const parent = g2.Base.Parent()
             if !parent.IsNull() {
-                parent.Remove(g2.base)
+                parent.Remove(g2.Base)
                 const got = ScriptHostNum(it, args, 0, 1.0) else fault { return .Err(fault) }
-                parent.Insert(values.IntOfF64(got) - 1, g2.base)
-                parent.base.Touch()
+                parent.Insert(values.IntOfF64(got) - 1, g2.Base)
+                parent.Base.Touch()
             }
             return .Ok(JsValueUndefined())
         }))
@@ -558,13 +558,13 @@ fn GroupMember(g PropGroup, name String, c ExprContext) JsValue {
 fn GroupSet(g PropGroup, name String, v JsValue) Result<bool, values.Fault> {
     const it = Interpreter()
     if name == "name" {
-        g.base.SetName(it.ToString(v))
-        g.base.Touch()
+        g.Base.SetName(it.ToString(v))
+        g.Base.Touch()
         return .Ok(true)
     }
     if name == "enabled" {
         g.SetEnabled(it.Truthy(v))
-        g.base.Touch()
+        g.Base.Touch()
         return .Ok(true)
     }
     const ak = AttrKey(g, name)
@@ -960,7 +960,7 @@ fn CompMember(comp Composition, name String, c ExprContext) JsValue {
     if name == "workAreaStart" return JsValueNumber(comp.WorkStart())
     if name == "workAreaDuration" return JsValueNumber(comp.WorkAreaEnd() - comp.WorkStart())
     if name == "motionBlur" return JsValueBoolean(comp.MotionBlurEnabled())
-    if name == "id" return JsValueStringValue(comp.base.IdValue())
+    if name == "id" return JsValueStringValue(comp.Base.IdValue())
     if name == "typeName" return JsValueStringValue("Composition")
     if name == "addMarker" {
         const comp2 = comp.Clone()
@@ -975,7 +975,7 @@ fn CompMember(comp Composition, name String, c ExprContext) JsValue {
         const comp2 = comp.Clone()
         return JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($comp2) {
             if !comp2.Project().IsNull() {
-                comp2.Project().RemoveItem(comp2.base)
+                comp2.Project().RemoveItem(comp2.Base)
             }
             return .Ok(JsValueUndefined())
         }))
@@ -987,7 +987,7 @@ fn CompMember(comp Composition, name String, c ExprContext) JsValue {
             if comp2.Project().IsNull() {
                 return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "No project"))
             }
-            const dup = NewComposition(comp2.base.Name() + " 2", comp2.Width(), comp2.Height(), comp2.Fps(), comp2.Duration())
+            const dup = NewComposition(comp2.Base.Name() + " 2", comp2.Width(), comp2.Height(), comp2.Fps(), comp2.Duration())
             dup.SetBackground(comp2.Background().Copy())
             for l in comp2.Layers().Items() {
                 const d = l.Duplicate()
@@ -995,7 +995,7 @@ fn CompMember(comp Composition, name String, c ExprContext) JsValue {
                 d.SetIdValue(l.IdValue())
                 dup.Layers().Add(d.Clone())
             }
-            comp2.Project().AddItem(dup.base)
+            comp2.Project().AddItem(dup.Base)
             return .Ok(CompObject(dup, c2))
         }))
     }
@@ -1006,7 +1006,7 @@ fn CompSet(comp Composition, name String, v JsValue) Result<bool, values.Fault> 
     const it = Interpreter()
     const subject = strings.Copy(name)
     if subject == "name" {
-        comp.base.SetName(it.ToString(v))
+        comp.Base.SetName(it.ToString(v))
     }
     if subject == "width" {
         const got = it.Prim(v) else fault { return .Err(fault) }
@@ -1058,7 +1058,7 @@ fn CompSet(comp Composition, name String, v JsValue) Result<bool, values.Fault> 
     }
     if subject == "parentFolder" {
         const f = v.Obj().Host().Item().AsFolder() if v.Kind() == JsKind.Object && !v.Obj().Host().IsNull() else NoFolder()
-        comp.base.SetFolderId(f.base.IdValue() if !f.IsNull() else "")
+        comp.Base.SetFolderId(f.Base.IdValue() if !f.IsNull() else "")
     }
     if subject != "name" && subject != "width" && subject != "height" && subject != "duration" && subject != "frameRate" && subject != "frameDuration" && subject != "pixelAspect" && subject != "bgColor" && subject != "workAreaStart" && subject != "workAreaDuration" && subject != "shutterAngle" && subject != "shutterPhase" && subject != "motionBlur" && subject != "parentFolder" {
         return .Ok(false)
@@ -1094,12 +1094,12 @@ fn ItemObject(item KeyframeItem, c ExprContext) JsValue {
         }
         const folder = item3.AsFolder()
         if !folder.IsNull() && !c3.Project().IsNull() {
-            if name == "numItems" return .Ok(JsValueNumber(f64.From(c3.Project().ChildrenOf(folder.base.IdValue()).Size())))
+            if name == "numItems" return .Ok(JsValueNumber(f64.From(c3.Project().ChildrenOf(folder.Base.IdValue()).Size())))
             if name == "item" {
                 const c2 = c3.Clone()
                 const folder2 = folder.Clone()
                 return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($c2, $folder2) {
-                    const kids = c2.Project().ChildrenOf(folder2.base.IdValue())
+                    const kids = c2.Project().ChildrenOf(folder2.Base.IdValue())
                     const got = ScriptHostNum(it, args, 0, 1.0) else fault { return .Err(fault) }
                     const i = values.IntOfF64(got) - 1
                     if i < 0 || i >= kids.Size() {
@@ -1134,7 +1134,7 @@ fn ItemObject(item KeyframeItem, c ExprContext) JsValue {
         }
         if name == "parentFolder" {
             const f = v.Obj().Host().Item().AsFolder() if v.Kind() == JsKind.Object && !v.Obj().Host().IsNull() else NoFolder()
-            item4.SetFolderId(f.base.IdValue() if !f.IsNull() else "")
+            item4.SetFolderId(f.Base.IdValue() if !f.IsNull() else "")
             return .Ok(true)
         }
         return .Ok(false)
@@ -1309,7 +1309,7 @@ fn RenderQueueObject(project Project, c ExprContext) JsValue {
                 if comp.IsNull() {
                     return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.RUNTIME", "renderQueue.add needs a composition"))
                 }
-                const ri = NewRenderItem(comp.base.IdValue())
+                const ri = NewRenderItem(comp.Base.IdValue())
                 const om = NewOutputModule()
                 if args.Size() > 1 && args.At(1).Kind() == JsKind.Object {
                     const opts = args.At(1).Obj()
@@ -1400,7 +1400,7 @@ fn AppObject(project Project, c ExprContext) JsValue {
                 const comp = NewComposition(ScriptHostStr(it, args, 0, Tr("Composition")), values.IntOfF64(got), values.IntOfF64(got2), got3, got4)
                 const got5 = ScriptHostNum(it, args, 3, 1.0) else fault { return .Err(fault) }
                 comp.SetPixelAspect(got5)
-                project2.AddItem(comp.base)
+                project2.AddItem(comp.Base)
                 return .Ok(CompObject(comp, c2))
             })))
         }
@@ -1409,8 +1409,8 @@ fn AppObject(project Project, c ExprContext) JsValue {
             const c2 = c3.Clone()
             return .Ok(JsValueNative(name, NewJsNative(fn(it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> capture($project2, $c2) {
                 const f = NewFolder(ScriptHostStr(it, args, 0, Tr("Folder")))
-                project2.AddItem(f.base)
-                return .Ok(ItemObject(f.base, c2))
+                project2.AddItem(f.Base)
+                return .Ok(ItemObject(f.Base, c2))
             })))
         }
         if name == "importFile" {
@@ -1437,8 +1437,8 @@ fn AppObject(project Project, c ExprContext) JsValue {
                     }
                     None: {}
                 }
-                project2.AddItem(f.base)
-                return .Ok(ItemObject(f.base, c2))
+                project2.AddItem(f.Base)
+                return .Ok(ItemObject(f.Base, c2))
             })))
         }
         if name == "renderQueue" return .Ok(RenderQueueObject(project3, c3))

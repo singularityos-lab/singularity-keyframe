@@ -320,10 +320,10 @@ struct cpuParticleBackendData {
 }
 
 struct CpuParticleBackend implements cells.Handle<CpuParticleBackend> {
-    base ParticleBackend
+    Base ParticleBackend
     cell cells.Cell<cpuParticleBackendData>
 
-    fn Clone(self) CpuParticleBackend { CpuParticleBackend { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) CpuParticleBackend { CpuParticleBackend { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other CpuParticleBackend) bool { self.cell.Same(other.cell) }
 
@@ -390,7 +390,7 @@ struct CpuParticleBackend implements cells.Handle<CpuParticleBackend> {
     }
 }
 
-fn NoCpuParticleBackend() CpuParticleBackend { CpuParticleBackend { base = NoParticleBackend() cell = cells.NullCell<cpuParticleBackendData>() } }
+fn NoCpuParticleBackend() CpuParticleBackend { CpuParticleBackend { Base = NoParticleBackend() cell = cells.NullCell<cpuParticleBackendData>() } }
 
 fn cpuParticleBackendFields() cpuParticleBackendData {
 
@@ -401,7 +401,7 @@ fn cpuParticleBackendFields() cpuParticleBackendData {
 
 fn freshCpuParticleBackend() CpuParticleBackend {
     const cell0 = cells.NewCell(cpuParticleBackendFields())
-    CpuParticleBackend { base = ParticleBackend { cell = cells.NewCell(particleBackendFields()) sort = .CpuParticleBackend(cell0.Clone()) } cell = cell0 }
+    CpuParticleBackend { Base = ParticleBackend { cell = cells.NewCell(particleBackendFields()) sort = .CpuParticleBackend(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewCpuParticleBackend() CpuParticleBackend {
@@ -428,7 +428,7 @@ methods particleBackendSort {
 
     fn asCpuParticleBackend(self, node ParticleBackend) CpuParticleBackend {
         match self {
-            CpuParticleBackend(held): CpuParticleBackend { base = node.Clone() cell = held.Clone() }
+            CpuParticleBackend(held): CpuParticleBackend { Base = node.Clone() cell = held.Clone() }
             _: NoCpuParticleBackend()
         }
     }
@@ -506,7 +506,7 @@ fn SetSimulatedSteps(fresh i32) void {
 
 fn GetBackend() ParticleBackend {
     if Backend().IsNull() {
-        SetBackend(NewCpuParticleBackend().base.Clone())
+        SetBackend(NewCpuParticleBackend().Base.Clone())
     }
     return Backend()
 }
@@ -546,7 +546,7 @@ fn ParamsAt(layer KeyframeLayer, fx PropGroup, lt f64, fps f64) ParticleParams {
 }
 
 fn CacheKey(layer KeyframeLayer, fx PropGroup) String {
-    return layer.IdValue() + "|" + fx.base.Key() + "|" + format.I32(layer.Revision())
+    return layer.IdValue() + "|" + fx.Base.Key() + "|" + format.I32(layer.Revision())
 }
 
 fn Simulate(layer KeyframeLayer, fx PropGroup, lt f64, fps f64) ParticleState {
@@ -558,7 +558,7 @@ fn Simulate(layer KeyframeLayer, fx PropGroup, lt f64, fps f64) ParticleState {
     if frames.IsNull() {
         const stale = cells.Texts()
         for k in ParticlesCache().Keys().Items() {
-            if strings.StartsWith(k, layer.IdValue() + "|" + fx.base.Key() + "|") {
+            if strings.StartsWith(k, layer.IdValue() + "|" + fx.Base.Key() + "|") {
                 stale.Add(strings.Copy(k))
             }
         }

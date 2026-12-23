@@ -17,7 +17,7 @@ test "vector import" {
         discard done
         const p = NewProject()
         const comp = NewComposition("C", 200, 100, 30.0, 1.0)
-        p.AddItem(comp.base)
+        p.AddItem(comp.Base)
         const got = LayersFromFile(comp, svg) else fault {
             failure = .Some(fault)
             break

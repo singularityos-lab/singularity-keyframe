@@ -85,7 +85,7 @@ fn AddPin(fx PropGroup, x f64, y f64, starch bool) PropGroup {
         discard pin.AddProp(Scalar("amount", Tr("Amount"), 50.0).Range(0.0, 100.0))
     }
     discard pins.AddGroup(pin)
-    fx.base.Touch()
+    fx.Base.Touch()
     return pin
 }
 
