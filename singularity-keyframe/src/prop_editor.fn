@@ -2,6 +2,7 @@ package main
 
 import sinty
 import sinty.cells
+import sinty.collections as collections
 import keyframe
 import sinty.numeric
 import sinty.samples
@@ -618,6 +619,27 @@ struct ChoiceRow implements cells.Handle<ChoiceRow> {
     }
 }
 
+@threadlocal
+var choiceRows collections.Vec<ChoiceRow> = collections.NewVec<ChoiceRow>()
+
+fn sameRow(left sit.WidgetRef, right sit.WidgetRef) bool {
+    const a = left.Id()
+    const b = right.Id()
+    a.Slot == b.Slot && a.Generation == b.Generation
+}
+
+/// The choice row a widget belongs to, or none.
+fn ChoiceRowOf(widget sit.WidgetRef) ChoiceRow {
+    choiceRows.Edit(fn(&all collections.Vec<ChoiceRow>) ChoiceRow capture(widget) {
+        var found = NoChoiceRow()
+        all.Each(fn(index i32, held ChoiceRow) void capture(widget, &found) {
+            discard index
+            if sameRow(held.AsWidget(), widget) { found = held.Clone() }
+        })
+        found
+    })
+}
+
 fn NoChoiceRow() ChoiceRow { ChoiceRow { cell = cells.NullCell<choiceRowData>() } }
 
 fn NewChoiceRow(title String, labels cells.List<String>, subtitle Option<String>) ChoiceRow {
@@ -627,6 +649,20 @@ fn NewChoiceRow(title String, labels cells.List<String>, subtitle Option<String>
     if !subtitle.IsNone() && !cells.IsText(subtitle, "") { row.Expander.Action.SetSubtitle(cells.OrEmpty(subtitle)) }
     const owner = made.Clone()
     row.OnSelected(fn(item String) void capture($owner) { owner.choose(item) })
+    const kept = made.Clone()
+    choiceRows.Edit(fn(&all collections.Vec<ChoiceRow>) void capture($kept) { all.Push($kept) })
+    const id = row.AsWidget()
+    discard id.OnDestroy(fn() void capture(id) {
+        choiceRows.Edit(fn(&all collections.Vec<ChoiceRow>) void capture(id) {
+            var index = all.Len() - 1
+            while index >= 0 {
+                var matches = false
+                all.Visit(index, fn(held ChoiceRow) void capture(id, &matches) { matches = sameRow(held.AsWidget(), id) })
+                if matches { discard all.RemoveAt(index) }
+                index -= 1
+            }
+        })
+    })
     made
 }
 
@@ -668,7 +704,7 @@ struct PropRow implements cells.Handle<PropRow> {
         } }
     }
 
-    fn Same(self, other PropRow) bool { self.AsWidget().Same(other.AsWidget()) }
+    fn Same(self, other PropRow) bool { sameRow(self.AsWidget(), other.AsWidget()) }
 
     fn AsWidget(self) sit.WidgetRef {
         match self.kind {

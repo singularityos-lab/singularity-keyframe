@@ -465,8 +465,7 @@ struct Timeline implements cells.Handle<Timeline> {
         self.SetScrollTime(0.0)
     }
 
-    fn SizeAllocate(self, width i32, height i32, baseline i32) void {
-        unported("139", "SizeAllocate wants x i32, y i32, width i32, height i32, baseline i32")
+    fn SizeAllocate(self, width i32) void {
         const want = self.UserLeft() if self.UserLeft() > 0 else numeric.MinInt(values.IntOfF64(f64.From(width) * 0.4), 590)
         self.SetLeftWidth(numeric.ClampInt(want, TimelineLeftMin(), numeric.MaxInt(TimelineLeftMin(), numeric.MinInt(TimelineLeftMax(), width - 200))))
         if !self.Doc().Comp().IsNull() && self.PxPerSec() * self.Doc().Comp().Duration() < f64.From(width - self.LeftWidth() - 20) && self.ScrollTime() == 0.0 {
@@ -516,9 +515,9 @@ struct Timeline implements cells.Handle<Timeline> {
     }
 
     fn HasAnimation(self, n keyframe.PropNode) bool {
-        const p = n.Askeyframe.Property()
+        const p = n.AsProperty()
         if !p.IsNull() return p.Keys().Size() > 0 || p.HasExpression()
-        for c in n.Askeyframe.PropGroup().Children().Items() {
+        for c in n.AsPropGroup().Children().Items() {
             if self.HasAnimation(c) return true
         }
         return false
@@ -550,7 +549,7 @@ struct Timeline implements cells.Handle<Timeline> {
 
     fn AddNode(self, l keyframe.KeyframeLayer, n keyframe.PropNode, depth i32) void {
         if self.OnlyAnimated() && !self.HasAnimation(n) return
-        const p = n.Askeyframe.Property()
+        const p = n.AsProperty()
         if !p.IsNull() {
             if p.base.Key() == "time-remap" && !l.TimeRemap() return
             if !l.ThreeD() && (p.base.Key() == "orientation" || p.base.Key() == "rotation-x" || p.base.Key() == "rotation-y") return
@@ -559,7 +558,7 @@ struct Timeline implements cells.Handle<Timeline> {
             self.Rows().Add(r.Clone())
             return
         }
-        const g = n.Askeyframe.PropGroup()
+        const g = n.AsPropGroup()
         if depth == 1 && !self.GroupVisible(l, g) return
         if g.Type() == "text.path" || g.Type() == "text.more" {
             if !self.IsExpanded(l, keyframe.NoPropNode()) return
@@ -592,10 +591,8 @@ struct Timeline implements cells.Handle<Timeline> {
     fn Color(self, cr sit.Canvas, name String, alpha f64, r f64, g f64, b f64) void {
         var cached = values.ValueOr<Option<sit.Rgba>>(self.ColorCache().Get(name), .None)
         if cached.IsNone() {
-            var c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-            if self.base() {
-                cached = .Some(c)
-            } else {
+            cached = self.base().AsWidget().LookupColor(name)
+            if cached.IsNone() {
                 cached = .Some(sit.Rgba { Red = values.Single(r) Green = values.Single(g) Blue = values.Single(b) Alpha = -1.0 })
             }
             self.ColorCache().Set(strings.Copy(name), cached)
@@ -613,7 +610,7 @@ struct Timeline implements cells.Handle<Timeline> {
         }
         self.TextLayout().SetText(s)
         if self.FontNormal().IsNull() {
-            self.SetFontNormal(unported("269", "call Pango.Context.get_font_description on Pango.Context").Copy())
+            self.SetFontNormal(drawing.WidgetFont(self.base()))
             self.FontNormal().SetWeight(sit.FontWeight.Normal)
             self.SetFontBold(self.FontNormal().Copy())
             self.FontBold().SetWeight(sit.FontWeight.Bold)
@@ -1032,7 +1029,7 @@ struct Timeline implements cells.Handle<Timeline> {
         return keyframe.NoKeyframe()
     }
 
-    fn OnPress(self, g sit.Gesture, n i32, x f64, y f64) void {
+    fn OnPress(self, g sit.GestureClick, n i32, x f64, y f64) void {
         discard self.base().GrabFocus()
         self.SetPressX(x)
         self.SetPressY(y)
@@ -1043,9 +1040,8 @@ struct Timeline implements cells.Handle<Timeline> {
             return
         }
         if self.Doc().Comp().IsNull() return
-        const gc = unported("701", "cast from Sit.Gesture to Sit.GestureClick")
-        const button = gc.GetCurrentButton()
-        const stateValue = gc.GetCurrentEventState()
+        const button = g.GetCurrentButton()
+        const stateValue = g.GetCurrentEventState()
         const shift = (stateValue & sit.ModifierTypeShiftMask()) != 0
         const ctrl = (stateValue & sit.ModifierTypeControlMask()) != 0
         if y < f64.From(TimelineHeader()) {
@@ -1196,12 +1192,12 @@ struct Timeline implements cells.Handle<Timeline> {
                                             self.Doc().Edit(Tr("Toggle Effects"), NewDocumentCallback(fn() void capture($l2) {
                                                 var anyOn = false
                                                 for c in l2.Effects().Children().Items() {
-                                                    if c.Askeyframe.PropGroup().Enabled() {
+                                                    if c.AsPropGroup().Enabled() {
                                                         anyOn = true
                                                     }
                                                 }
                                                 for c2 in l2.Effects().Children().Items() {
-                                                    c2.Askeyframe.PropGroup().SetEnabled(!anyOn)
+                                                    c2.AsPropGroup().SetEnabled(!anyOn)
                                                 }
                                                 l2.MarkChanged()
                                             }))
@@ -1522,6 +1518,11 @@ fn NewTimeline(doc KeyframeDocument) Timeline {
     made.base().SetFocusable(true)
     const owner = made.Clone()
     made.base().SetDrawFunc(fn(value1 sit.DrawingArea, value2 sit.Canvas, value3 i32, value4 i32) void capture($owner) { discard owner.Draw(value1, value2, value3, value4) })
+    const sized = made.Clone()
+    made.base().OnResize(fn(width i32, height i32) void capture($sized) {
+        discard height
+        sized.SizeAllocate(width)
+    })
     made.base().AddCssClass("keyframe-timeline")
     const click = sit.NewGestureClick()
     click.SetButton(0)
@@ -1655,7 +1656,7 @@ fn TimelineFormatValue(p keyframe.Property, v samples.Doubles) String {
                 if i > 0 {
                     sb.Append(", ")
                 }
-                sb.Append(values.Fixed(v.At(i), 1))
+                sb.Append(i18n.FormatFixed(v.At(i), 1))
                 i += 1
             }
             if p.Unit() != "" {

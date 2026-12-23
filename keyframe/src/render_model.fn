@@ -215,7 +215,7 @@ fn GltfParse(data values.Octets, baseDir String) Result<Model3D, values.Fault> {
         }
     } else {
         const sb = cells.NewWriter()
-        sb.Append(cells.Substring(data.Text(), 0, data.Size()))
+        sb.Append(cells.Substring(values.TextFrom(data, 0), 0, data.Size()))
         jsonText = sb.Text()
     }
     const parser = jsondoc.NewParser()

@@ -1,6 +1,7 @@
 package main
 
 import sinty
+import sinty.appcore
 import sinty.cells
 import sinty.fibers
 import sinty.i18n
@@ -168,15 +169,15 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
         }
         const fmt = NewChoiceRow(Tr("Format"), labels, .Some("") if formats.At(current).Available() else .Some(formats.At(current).Reason()))
         fmt.SetSelected(values.UintOfI32(current))
-        fmt.base().AsWidget().SetValign(sit.Align.Center)
-        g.AddRow(fmt.base().AsWidget())
+        fmt.AsWidget().SetValign(sit.Align.Center)
+        g.AddRow(fmt.AsWidget())
         const alpha = sinty.NewSwitchRow(Tr("Alpha Channel"), "", om.Alpha())
         alpha.Action.Row.SetSensitive(formats.At(current).Alpha())
         g.AddRow(alpha.AsWidget())
         const depth = NewChoiceRow(Tr("Depth"), cells.TextsOf([Tr("8 bits per channel"), Tr("16 bits per channel"), Tr("32 bits per channel, floating point")]), .None)
         depth.SetSelected(2 if om.BitDepth() >= 32 else values.UintOfI32(1 if om.BitDepth() >= 16 else 0))
-        depth.base().AsWidget().SetValign(sit.Align.Center)
-        g.AddRow(depth.base().AsWidget())
+        depth.AsWidget().SetValign(sit.Align.Center)
+        g.AddRow(depth.AsWidget())
         const outRow = sinty.NewActionRow(Tr("Output To"), om.Path() if om.Path() != "" else Tr("Not chosen"))
         const choose = sit.NewButtonWithLabel(Tr("Choose"))
         choose.SetValign(sit.Align.Center)
@@ -192,12 +193,12 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
         g.AddRow(outRow.AsWidget())
         const rangeValue = NewChoiceRow(Tr("Frames"), cells.TextsOf([Tr("Work Area"), Tr("Whole Composition")]), .None)
         rangeValue.SetSelected(1 if item.End() < 0.0 && item.Start() == 0.0 else 0)
-        rangeValue.base().AsWidget().SetValign(sit.Align.Center)
-        g.AddRow(rangeValue.base().AsWidget())
+        rangeValue.AsWidget().SetValign(sit.Align.Center)
+        g.AddRow(rangeValue.AsWidget())
         const res = NewChoiceRow(Tr("Resolution"), cells.TextsOf([Tr("Full"), Tr("Half"), Tr("Third"), Tr("Quarter")]), .None)
         res.SetSelected(values.UintOfI32(numeric.ClampInt(item.Resolution() - 1, 0, 3)))
-        res.base().AsWidget().SetValign(sit.Align.Center)
-        g.AddRow(res.base().AsWidget())
+        res.AsWidget().SetValign(sit.Align.Center)
+        g.AddRow(res.AsWidget())
         const mb = sinty.NewSwitchRow(Tr("Motion Blur"), "", item.MotionBlur())
         g.AddRow(mb.AsWidget())
         const audio = sinty.NewSwitchRow(Tr("Include Audio"), "", om.IncludeAudio())
@@ -207,10 +208,10 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
         const fmt3 = fmt.Clone()
         const om3 = om.Clone()
         const owner4 = self.Clone()
-        discard fmt.OnNotify("selected", fn() void capture($formats3, $fmt3, $om3, alpha, audio, $owner4, outRow) {
+        discard fmt.OnSelected(fn(chosen u32) void capture($formats3, $fmt3, $om3, alpha, audio, $owner4, outRow) {
             const f = formats3.At(values.IntOfU32(fmt3.Selected()))
             om3.SetFormat(f.IdValue())
-            unported("146", "assignment to Singularity.Widgets.ActionRow.subtitle")
+            fmt3.Action().SetSubtitle("" if f.Available() else f.Reason())
             alpha.Action.Row.SetSensitive(f.Alpha())
             audio.Action.Row.SetSensitive(f.Audio())
             if om3.Path() != "" {
@@ -224,7 +225,7 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
         })
         const om5 = om.Clone()
         const depth2 = depth.Clone()
-        discard depth.OnNotify("selected", fn() void capture($om5, $depth2) {
+        discard depth.OnSelected(fn(chosen u32) void capture($om5, $depth2) {
             om5.SetBitDepth(8 if depth2.Selected() == 0 else (16 if depth2.Selected() == 1 else 32))
         })
         const om6 = om.Clone()
@@ -237,13 +238,13 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
         })
         const item6 = item.Clone()
         const res2 = res.Clone()
-        discard res.OnNotify("selected", fn() void capture($item6, $res2) {
+        discard res.OnSelected(fn(chosen u32) void capture($item6, $res2) {
             item6.SetResolution(values.IntOfU32(res2.Selected()) + 1)
         })
         const comp2 = comp.Clone()
         const rangeValue2 = rangeValue.Clone()
         const item7 = item.Clone()
-        discard rangeValue.OnNotify("selected", fn() void capture($comp2, $rangeValue2, $item7) {
+        discard rangeValue.OnSelected(fn(chosen u32) void capture($comp2, $rangeValue2, $item7) {
             if comp2.IsNull() return
             if rangeValue2.Selected() == 1 {
                 item7.SetStart(0.0)
@@ -281,10 +282,12 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
         const om2 = om.Clone()
         const f2 = f.Clone()
         fibers.Start(fn() void capture(dlg, $owner, $om2, $f2, row) {
-            const outcome = dlg.Save(.Some(owner.Win()), .None)
             var failure Option<values.Fault> = .None
             while true {
-                const file = outcome
+                const file = appcore.ChooseSave(.Some(owner.Win().base().Window), dlg) else fault {
+                    failure = .Some(fault)
+                    break
+                }
                 if file.IsNull() return
                 om2.SetPath(owner.WithExtension(cells.OrEmpty(file.GetPath()), f2))
                 row.SetSubtitle(om2.Path())
@@ -458,13 +461,13 @@ struct RenderQueueDialog implements cells.Handle<RenderQueueDialog> {
     }
 
     fn Update(self, item keyframe.RenderItem) void {
-        const bar = values.ValueOr<sit.ProgressBar>(self.Bars().Get(item.IdValue()), unported("", "no empty value for Sit.ProgressBar"))
-        if !bar.IsNull() {
-            bar.SetFraction(numeric.Clamp(item.Progress(), 0.0, 1.0))
+        match self.Bars().Get(item.IdValue()) {
+            Some(bar): { bar.SetFraction(numeric.Clamp(item.Progress(), 0.0, 1.0)) }
+            None: {}
         }
-        const row = values.ValueOr<sinty.ActionRow>(self.StatusRows().Get(item.IdValue()), unported("", "no empty value for Singularity.Widgets.ActionRow"))
-        if !row.IsNull() {
-            row.SetSubtitle(self.StatusText(item))
+        match self.StatusRows().Get(item.IdValue()) {
+            Some(row): { row.SetSubtitle(self.StatusText(item)) }
+            None: {}
         }
     }
 }
@@ -484,16 +487,15 @@ fn renderQueueDialogFields() renderQueueDialogData {
     }
 }
 
-fn freshRenderQueueDialog() RenderQueueDialog {
-    const base = unported("src_ui_render_queue.vala", "base widget Singularity.Widgets.ConfirmDialog")
+fn freshRenderQueueDialog(win KeyframeWindow) RenderQueueDialog {
+    const base = sinty.NewConfirmDialog(win.base().Window, Tr("Render Queue"), "", "", Tr("Render"), .Suggested)
     RenderQueueDialog { native = .Some(base) cell = cells.NewCell(renderQueueDialogFields()) }
 }
 
 fn NewRenderQueueDialog(win KeyframeWindow) RenderQueueDialog {
-    const made = freshRenderQueueDialog()
-    unported("16", "base constructor")
+    const made = freshRenderQueueDialog(win)
     made.SetWin(win.Clone())
-    made.base().Dialog.Window.SetTransientFor(win.Clone())
+    made.base().Dialog.Window.SetTransientFor(win.base().Window)
     made.base().Dialog.Window.SetDefaultSize(620, 640)
     const sw = sit.NewScrolledWindow()
     const policy = sw.GetPolicy()
@@ -504,7 +506,7 @@ fn NewRenderQueueDialog(win KeyframeWindow) RenderQueueDialog {
     made.base().CustomArea().Append(sw)
     const owner2 = made.Clone()
     discard made.base().OnResponse(fn(r sinty.ConfirmResponse) void capture($owner2) {
-        if r.Same(sinty.ConfirmResponse.Primary) {
+        if confirmed(r) {
             const owner = owner2.Clone()
             fibers.Start(fn() void capture($owner) {
                 owner.RenderAll()
@@ -517,6 +519,11 @@ fn NewRenderQueueDialog(win KeyframeWindow) RenderQueueDialog {
                 }
             }
         }
+    })
+    const closing = made.Clone()
+    made.base().Dialog.OverrideCloseDialog(fn() void capture($closing) {
+        if closing.Rendering() return
+        closing.base().Dialog.CloseDialogBase()
     })
     made.Rebuild()
     made

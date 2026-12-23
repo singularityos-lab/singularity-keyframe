@@ -828,7 +828,7 @@ fn NativeFormatLoad(path String) Result<Project, values.Fault> {
     var p = NoProject()
     if data.Size() > 0 && i32.From(data.At(0)) == 123 {
         const sb = cells.NewWriter()
-        sb.Append(cells.Substring(data.Text(), 0, data.Size()))
+        sb.Append(cells.Substring(values.TextFrom(data, 0), 0, data.Size()))
         const got2 = JsonUtilParse(sb.Text()) else fault { return .Err(fault) }
         const got3 = ProjectFromJson(got2, values.DirectoryName(path)) else fault { return .Err(fault) }
         p = got3.Clone()

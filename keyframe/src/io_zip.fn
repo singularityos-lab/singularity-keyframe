@@ -153,7 +153,7 @@ struct KeyframeZipReader implements cells.Handle<KeyframeZipReader> {
         const b = got.Clone()
         if b.IsNull() return .Ok(.None)
         const sb = cells.NewWriter()
-        sb.Append(cells.Substring(b.Text(), 0, b.Size()))
+        sb.Append(cells.Substring(values.TextFrom(b, 0), 0, b.Size()))
         return .Ok(.Some(sb.Text()))
     }
 }

@@ -1,82 +1,30 @@
 package main
 
-import sinty.cells
 import sit
 
-struct fixedWidthData {
-    child sit.WidgetRef
-    targetWidth i32
+/// Gives a child a fixed width and lets it take the height it needs at that width.
+struct FixedWidth {
+    Root sit.CustomWidget
+    TargetWidth i32
 }
 
-struct FixedWidth implements cells.Handle<FixedWidth> {
-    base sit.WidgetRef
-    cell cells.Cell<fixedWidthData>
-
-    fn Clone(self) FixedWidth { FixedWidth { base = self.base cell = self.cell.Clone() } }
-
-    fn Same(self, other FixedWidth) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-
-    fn Child(self) sit.WidgetRef { cells.Read(self.cell, fn(data fixedWidthData) sit.WidgetRef { data.child }) }
-
-    fn SetChild(self, value sit.WidgetRef) void { self.cell.Edit(fn(&data fixedWidthData) void capture(value) { data.child = value }) }
-
-    fn TargetWidth(self) i32 { cells.Read(self.cell, fn(data fixedWidthData) i32 { data.targetWidth }) }
-
-    fn SetTargetWidth(self, value i32) void { self.cell.Edit(fn(&data fixedWidthData) void capture(value) { data.targetWidth = value }) }
-
-    fn Dispose(self) void {
-        if !self.Child().IsNull() {
-            self.Child().Unparent()
+fn NewFixedWidth(child sit.Widget, targetWidth i32) FixedWidth {
+    const root = sit.NewCustomWidget("widget")
+    root.SetHexpand(false)
+    root.SetOverflow(.Hidden)
+    root.SetRequestMode(.HeightForWidth)
+    const held = child.AsWidget()
+    root.OnMeasure(fn(orientation sit.Orientation, forSize i32) sit.CustomMeasure capture(held, targetWidth) {
+        discard forSize
+        if orientation == .Horizontal {
+            return sit.CustomMeasure { Minimum = targetWidth Natural = targetWidth MinimumBaseline = -1 NaturalBaseline = -1 }
         }
-        self.SetChild(.None)
-        unported("20", "call GLib.Object.dispose")
-    }
-
-    fn GetRequestMode(self) sit.SizeRequestMode {
-        return sit.SizeRequestMode.HeightForWidth
-    }
-
-    fn Measure(self, orientation sit.Orientation, forSize i32, &minimum i32, &natural i32, &minimumBaseline i32, &naturalBaseline i32) void {
-        naturalBaseline = -1
-        minimumBaseline = (naturalBaseline + 0)
-        if orientation == sit.Orientation.Horizontal {
-            natural = self.TargetWidth()
-            minimum = (natural + 0)
-            return
-        }
-        unported("33", "Measure takes only orientation Orientation, forSize i32")
-    }
-
-    fn SizeAllocate(self, width i32, height i32, baseline i32) void {
-        self.Child().Allocate(width, height, baseline, unported("37", "null for sit.Transform"))
-    }
-}
-
-fn NoFixedWidth() FixedWidth { FixedWidth { base = sit.NoWidget() cell = cells.NullCell<fixedWidthData>() } }
-
-fn fixedWidthFields() fixedWidthData {
-
-    fixedWidthData {
-        child = sit.NoWidget()
-        targetWidth = 0
-    }
-}
-
-fn freshFixedWidth() FixedWidth {
-    const base = unported("src_ui_fixed_width.vala", "base widget Sit.Widget")
-    FixedWidth { base = base cell = cells.NewCell(fixedWidthFields()) }
-}
-
-fn NewFixedWidth(child sit.WidgetRef, targetWidth i32) FixedWidth {
-    const made = freshFixedWidth()
-    made.SetChild(child)
-    made.SetTargetWidth(targetWidth)
-    child.SetParent(made.base)
-    made.base.SetHexpand(false)
-    made.base.SetOverflow(sit.Overflow.Hidden)
-    made
+        const size = held.Measure(orientation, targetWidth)
+        sit.CustomMeasure { Minimum = size.Minimum Natural = size.Natural MinimumBaseline = -1 NaturalBaseline = -1 }
+    })
+    root.OnAllocate(fn(width i32, height i32, baseline i32) void capture(held) {
+        held.Allocate(width, height, baseline, sit.NewTransform())
+    })
+    held.SetParent(root)
+    FixedWidth { Root = root TargetWidth = targetWidth }
 }

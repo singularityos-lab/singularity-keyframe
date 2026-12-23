@@ -4,6 +4,7 @@ import keyframe
 import sinty
 import sinty.appcore
 import sinty.cells
+import sinty.collections as collections
 import sinty.i18n as i18n
 import sinty.numeric
 import sinty.platform
@@ -56,7 +57,7 @@ struct KeyframeApp {
     }
 
     fn NoteRecent(self, path String) void {
-        discard values.Must(sit.RecentManagerGetDefault()).AddFull(platform.FileForPath(path).GetUri(), sit.RecentData { DisplayName = .Some(values.BaseName(path)) Description = .None MimeType = "application/x-keyframe" AppName = "Keyframe" AppExec = "singularity-keyframe %u" Groups = unported("", "no empty value for #collections.Vec<String>") IsPrivate = false })
+        discard values.Must(sit.RecentManagerGetDefault()).AddFull(platform.FileForPath(path).GetUri(), sit.RecentData { DisplayName = .Some(values.BaseName(path)) Description = .None MimeType = "application/x-keyframe" AppName = "Keyframe" AppExec = "singularity-keyframe %u" Groups = collections.NewVec<String>() IsPrivate = false })
     }
 
     fn OpenFiles(self, files cells.List<platform.File>) void {

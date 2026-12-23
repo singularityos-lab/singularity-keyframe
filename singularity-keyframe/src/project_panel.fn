@@ -124,7 +124,7 @@ struct ProjectPanel implements cells.Handle<ProjectPanel> {
         }
         const comps = cells.Handles<keyframe.KeyframeItem>()
         for it in self.Doc().Project().ChildrenOf("").Items() {
-            if it.Iskeyframe.Composition() {
+            if it.IsComposition() {
                 comps.Add(it.Clone())
             }
         }
@@ -160,15 +160,15 @@ struct ProjectPanel implements cells.Handle<ProjectPanel> {
         if skipComps {
             const kept = cells.Handles<keyframe.KeyframeItem>()
             for i in items.Items() {
-                if !i.Iskeyframe.Composition() {
+                if !i.IsComposition() {
                     kept.Add(i.Clone())
                 }
             }
             items = kept.Clone()
         }
         items.Sort(fn(a keyframe.KeyframeItem, b keyframe.KeyframeItem) i32 {
-            const fa = a.Iskeyframe.Folder()
-            const fb = b.Iskeyframe.Folder()
+            const fa = a.IsFolder()
+            const fb = b.IsFolder()
             if fa != fb {
                 return -1 if fa else 1
             }
@@ -176,16 +176,16 @@ struct ProjectPanel implements cells.Handle<ProjectPanel> {
         })
         for it in items.Items() {
             self.AddRow(it, depth)
-            if it.Iskeyframe.Folder() && it.Askeyframe.Folder().Expanded() {
+            if it.IsFolder() && it.AsFolder().Expanded() {
                 self.AddChildren(it.IdValue(), depth + 1, false)
             }
         }
     }
 
     fn IconFor(self, it keyframe.KeyframeItem) String {
-        if it.Iskeyframe.Folder() return "folder-symbolic"
-        if it.Iskeyframe.Composition() return "keyframe-composition-symbolic"
-        const f = it.Askeyframe.Footage()
+        if it.IsFolder() return "folder-symbolic"
+        if it.IsComposition() return "keyframe-composition-symbolic"
+        const f = it.AsFootage()
         if f.IsNull() return "text-x-generic-symbolic"
         const subject = f.Kind()
         match subject {
@@ -211,17 +211,17 @@ struct ProjectPanel implements cells.Handle<ProjectPanel> {
     }
 
     fn SubtitleFor(self, it keyframe.KeyframeItem) String {
-        const c = it.Askeyframe.Composition()
-        if !c.IsNull() return format.I32(c.Width()) + " x " + format.I32(c.Height()) + ", " + values.General(c.Fps(), 3) + " fps, " + Format(c.Duration(), c.Fps())
-        const f = it.Askeyframe.Footage()
+        const c = it.AsComposition()
+        if !c.IsNull() return format.I32(c.Width()) + " x " + format.I32(c.Height()) + ", " + i18n.FormatGeneral(c.Fps(), 3) + " fps, " + Format(c.Duration(), c.Fps())
+        const f = it.AsFootage()
         if !f.IsNull() {
-            if f.Kind() == keyframe.FootageKind.Audio return i18n.Fill1(Tr("Audio, %.1f s"), values.Fixed(f.Duration(), 1))
+            if f.Kind() == keyframe.FootageKind.Audio return i18n.Fill1(Tr("Audio, %.1f s"), i18n.FormatFixed(f.Duration(), 1))
             if f.Width() > 0 {
-                return format.I32(f.Width()) + " x " + format.I32(f.Height()) + (", " + values.Fixed(f.Duration(), 1) + " s" if f.Duration() > 0.0 else "")
+                return format.I32(f.Width()) + " x " + format.I32(f.Height()) + (", " + i18n.FormatFixed(f.Duration(), 1) + " s" if f.Duration() > 0.0 else "")
             }
             return values.BaseName(f.Path())
         }
-        const d = it.Askeyframe.Folder()
+        const d = it.AsFolder()
         if !d.IsNull() return i18n.Fill1(TrN("%d item", "%d items", self.Doc().Project().ChildrenOf(d.base.IdValue()).Size()), format.I32(self.Doc().Project().ChildrenOf(d.base.IdValue()).Size()))
         return ""
     }
@@ -247,7 +247,7 @@ struct ProjectPanel implements cells.Handle<ProjectPanel> {
         textsValue.Append(sub)
         textsValue.SetHexpand(true)
         box.Append(textsValue)
-        const f = it.Askeyframe.Footage()
+        const f = it.AsFootage()
         if !f.IsNull() && f.Path() != "" && f.Kind() != keyframe.FootageKind.Sequence && !values.FileExists(f.Path()) {
             const warn = sit.NewImageFromIconName("dialog-warning-symbolic")
             warn.SetTooltipText(Tr("Missing file"))
@@ -297,13 +297,12 @@ fn projectPanelFields() projectPanelData {
 }
 
 fn freshProjectPanel() ProjectPanel {
-    const base = unported("src_ui_project_panel.vala", "base widget Singularity.Widgets.AppSidebar")
+    const base = sinty.NewAppSidebar(280)
     ProjectPanel { native = .Some(base) cell = cells.NewCell(projectPanelFields()) }
 }
 
 fn NewProjectPanel(doc KeyframeDocument) ProjectPanel {
     const made = freshProjectPanel()
-    unported("20", "base constructor")
     made.SetDoc(doc.Clone())
     const owner = made.Clone()
     discard made.base().AddBubbleIcon("list-add-symbolic", Tr("Import Footage (Ctrl+I)"), fn() void capture($owner) {
@@ -320,7 +319,7 @@ fn NewProjectPanel(doc KeyframeDocument) ProjectPanel {
         const doc2 = doc3.Clone()
         doc3.Edit(Tr("New Folder"), NewDocumentCallback(fn() void capture($owner3, $doc2) {
             const f = keyframe.NewFolder(Tr("Folder"))
-            if owner3.SelectedItem().Iskeyframe.Folder() {
+            if owner3.SelectedItem().IsFolder() {
                 f.base.SetFolderId(owner3.SelectedItem().IdValue())
             }
             doc2.Project().AddItem(f.base)
@@ -338,8 +337,8 @@ fn NewProjectPanel(doc KeyframeDocument) ProjectPanel {
     discard made.List().OnRowActivated(fn(row sit.ListBoxRow) void capture($owner6) {
         const it = values.ValueOr<keyframe.KeyframeItem>(owner6.RowItems().Get(row), keyframe.NoKeyframeItem())
         if it.IsNull() return
-        if it.Iskeyframe.Folder() {
-            it.Askeyframe.Folder().SetExpanded(!it.Askeyframe.Folder().Expanded())
+        if it.IsFolder() {
+            it.AsFolder().SetExpanded(!it.AsFolder().Expanded())
             owner6.Rebuild()
             return
         }
@@ -378,7 +377,7 @@ fn NewProjectPanel(doc KeyframeDocument) ProjectPanel {
         const it = doc5.Project().ItemById(val)
         if it.IsNull() return false
         const folder = values.NewTextVar("")
-        if target.Iskeyframe.Folder() {
+        if target.IsFolder() {
             folder.Set(target.IdValue())
         } else {
             if !target.IsNull() {

@@ -407,7 +407,7 @@ fn EffectsColorRegister() void {
                 failure = .Some(fault)
                 break
             }
-            text = .Some(got.Text())
+            text = .Some(values.TextFrom(got, 0))
             const got2 = Lut3DParseCube(cells.OrEmpty(text)) else fault {
                 failure = .Some(fault)
                 break

@@ -310,7 +310,7 @@ fn NewOcioConfig() OcioConfig {
 fn OcioConfigLoad(path String) Result<OcioConfig, values.Fault> {
     var text Option<String> = .None
     const got = values.ReadFile(path) else fault { return .Err(fault) }
-    text = .Some(got.Text())
+    text = .Some(values.TextFrom(got, 0))
     const cfg = NewOcioConfig()
     cfg.SetPath(strings.Copy(path))
     const dir = values.DirectoryName(path)
@@ -402,7 +402,7 @@ fn OcioConfigParseTransforms(text String, into cells.List<OcioStep>, dir String,
                         failure = .Some(fault)
                         break
                     }
-                    lt = .Some(got.Text())
+                    lt = .Some(values.TextFrom(got, 0))
                     const got2 = Lut3DParseCube(cells.OrEmpty(lt)) else fault {
                         failure = .Some(fault)
                         break

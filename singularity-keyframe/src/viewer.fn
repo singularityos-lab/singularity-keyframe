@@ -150,7 +150,7 @@ struct viewerData {
 }
 
 struct Viewer implements cells.Handle<Viewer> {
-    native Option<sit.DrawingArea>
+    native Option<sit.CustomWidget>
     cell cells.Cell<viewerData>
 
     fn Clone(self) Viewer { Viewer { native = self.native cell = self.cell.Clone() } }
@@ -161,7 +161,7 @@ struct Viewer implements cells.Handle<Viewer> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn base(self) sit.DrawingArea { values.Must(self.native) }
+    fn base(self) sit.CustomWidget { values.Must(self.native) }
 
     fn Doc(self) KeyframeDocument { cells.Read(self.cell, fn(data viewerData) KeyframeDocument { data.doc.Clone() }) }
 
@@ -320,8 +320,7 @@ struct Viewer implements cells.Handle<Viewer> {
         self.Refresh()
     }
 
-    fn SizeAllocate(self, width i32, height i32, baseline i32) void {
-        unported("168", "SizeAllocate wants x i32, y i32, width i32, height i32, baseline i32")
+    fn SizeAllocate(self) void {
         if self.FitMode() {
             self.Fit()
         }
@@ -414,17 +413,18 @@ struct Viewer implements cells.Handle<Viewer> {
     }
 
     fn Snapshot(self, snapshot sit.Snapshot) void {
-        const style = self.base()
-        var bg = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-        if !style {
-            bg = sit.Rgba { Red = 0.11999999731779099 Green = 0.11999999731779099 Blue = 0.12999999523162842 Alpha = 1.0 }
+        const found = self.base().AsWidget().LookupColor("window_bg_color")
+        var bg = sit.Rgba { Red = 0.11999999731779099 Green = 0.11999999731779099 Blue = 0.12999999523162842 Alpha = 1.0 }
+        match found {
+            Some(color): { bg = color }
+            None: {}
         }
         bg = sit.Rgba { Red = bg.Red * 0.8500000238418579 Green = bg.Green * 0.8500000238418579 Blue = bg.Blue * 0.8500000238418579 Alpha = 1.0 }
         const area = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = f64.From(self.base().GetWidth()) Height = f64.From(self.base().GetHeight()) }
         snapshot.AppendColor(bg, area.X, area.Y, area.Width, area.Height)
         const comp = self.Doc().Comp()
         if !comp.IsNull() {
-            const frame Option<sit.WidgetBounds> = .Some(sit.WidgetBounds { X = values.Single(self.OffsetX()) Y = values.Single(self.OffsetY()) Width = values.Single(f64.From(comp.Width()) * self.Zoom()) Height = values.Single(f64.From(comp.Height()) * self.Zoom()) })
+            const frame = sit.WidgetBounds { X = values.Single(self.OffsetX()) Y = values.Single(self.OffsetY()) Width = values.Single(f64.From(comp.Width()) * self.Zoom()) Height = values.Single(f64.From(comp.Height()) * self.Zoom()) }
             if !self.Checker() {
                 const fill = sit.Rgba { Red = values.Single(comp.Background().At(0)) Green = values.Single(comp.Background().At(1)) Blue = values.Single(comp.Background().At(2)) Alpha = 1.0 }
                 snapshot.AppendColor(fill, frame.X, frame.Y, frame.Width, frame.Height)
@@ -433,16 +433,15 @@ struct Viewer implements cells.Handle<Viewer> {
                 const rx = self.Shown().Settings().RoiX() if self.Shown().Settings().Roi() else 0.0
                 const ry = self.Shown().Settings().RoiY() if self.Shown().Settings().Roi() else 0.0
                 const ds = f64.From(self.Shown().Settings().Downsample())
-                const bounds Option<sit.WidgetBounds> = .Some(sit.WidgetBounds { X = values.Single(self.OffsetX() + rx * self.Zoom()) Y = values.Single(self.OffsetY() + ry * self.Zoom()) Width = values.Single(f64.From(values.Must(self.Texture()).GetWidth()) * ds * self.Zoom()) Height = values.Single(f64.From(values.Must(self.Texture()).GetHeight()) * ds * self.Zoom()) })
+                const bounds = sit.WidgetBounds { X = values.Single(self.OffsetX() + rx * self.Zoom()) Y = values.Single(self.OffsetY() + ry * self.Zoom()) Width = values.Single(f64.From(values.Must(self.Texture()).GetWidth()) * ds * self.Zoom()) Height = values.Single(f64.From(values.Must(self.Texture()).GetHeight()) * ds * self.Zoom()) }
                 snapshot.PushClip(frame.X, frame.Y, frame.Width, frame.Height)
-                snapshot.AppendScaledTexture(values.Must(self.Texture()), sit.CanvasFilter.Bilinear, bounds.X, bounds.Y, bounds.Width, bounds.Height)
+                snapshot.AppendScaledTexture(values.Must(self.Texture()), sit.CanvasFilter.Nearest if self.Zoom() * ds > 1.5 else sit.CanvasFilter.Good, bounds.X, bounds.Y, bounds.Width, bounds.Height)
                 snapshot.Pop()
             }
         }
-        unported("270", "call Sit.Widget.snapshot")
     }
 
-    fn Draw(self, area sit.DrawingArea, cr sit.Canvas, w i32, h i32) void {
+    fn Draw(self, cr sit.Canvas, w i32, h i32) void {
         if self.Doc().Comp().IsNull() return
         const comp = self.Doc().Comp()
         cr.SetLineWidth(1.0)
@@ -627,7 +626,7 @@ struct Viewer implements cells.Handle<Viewer> {
         if masks.IsNull() return
         const m = l.WorldMatrix(self.Doc().Time(), 0)
         for c in masks.Children().Items() {
-            const g = c.Askeyframe.PropGroup()
+            const g = c.AsPropGroup()
             if g.IsNull() continue
             const p = g.Prop("path")
             if p.IsNull() continue
@@ -664,12 +663,11 @@ struct Viewer implements cells.Handle<Viewer> {
         return keyframe.NoKeyframeLayer()
     }
 
-    fn OnPress(self, g sit.Gesture, n i32, x f64, y f64) void {
+    fn OnPress(self, g sit.GestureClick, n i32, x f64, y f64) void {
         discard self.base().GrabFocus()
         self.SetPressX(x)
         self.SetPressY(y)
-        const gc = unported("482", "cast from Sit.Gesture to Sit.GestureClick?")
-        const button u32 = values.Must(gc).GetCurrentButton() if !gc.IsNone() else 1
+        const button = g.GetCurrentButton()
         const c = self.ToComp(x, y)
         if self.Doc().Comp().IsNull() return
         if button == 2 || self.Tool() == ViewerTool.Hand {
@@ -678,7 +676,7 @@ struct Viewer implements cells.Handle<Viewer> {
             self.SetDragY(self.OffsetY())
             return
         }
-        const stateValue u32 = values.Must(gc).GetCurrentEventState() if !gc.IsNone() else 0
+        const stateValue u32 = g.GetCurrentEventState() if !g.IsNone() else 0
         const shift = (stateValue & sit.ModifierTypeShiftMask()) != 0
         const subject = self.Tool()
         if subject == ViewerTool.Roi {
@@ -747,7 +745,7 @@ struct Viewer implements cells.Handle<Viewer> {
         if !masks.IsNull() {
             const m = l.WorldMatrix(t, 0)
             for c in masks.Children().Items() {
-                const g = c.Askeyframe.PropGroup()
+                const g = c.AsPropGroup()
                 if g.IsNull() || g.Prop("path").IsNull() continue
                 const path = g.Prop("path").PathAt(lt)
                 var i = 0
@@ -969,7 +967,7 @@ struct Viewer implements cells.Handle<Viewer> {
         self.Refresh()
     }
 
-    fn OnRelease(self, g sit.Gesture, n i32, x f64, y f64) void {
+    fn OnRelease(self, g sit.GestureClick, n i32, x f64, y f64) void {
 
     }
 
@@ -1208,7 +1206,7 @@ fn viewerFields() viewerData {
 }
 
 fn freshViewer() Viewer {
-    const base = sit.NewDrawingArea()
+    const base = sit.NewCustomWidget("widget")
     Viewer { native = .Some(base) cell = cells.NewCell(viewerFields()) }
 }
 
@@ -1219,7 +1217,17 @@ fn NewViewer(doc KeyframeDocument) Viewer {
     made.base().SetVexpand(true)
     made.base().SetFocusable(true)
     const owner = made.Clone()
-    made.base().SetDrawFunc(fn(value1 sit.DrawingArea, value2 sit.Canvas, value3 i32, value4 i32) void capture($owner) { discard owner.Draw(value1, value2, value3, value4) })
+    made.base().OnDraw(fn(snapshot sit.Snapshot, width i32, height i32) void capture($owner) {
+        owner.Snapshot(snapshot)
+        snapshot.AppendCairo(0.0, 0.0, f64.From(width), f64.From(height), fn(cr sit.Canvas) void capture(owner, width, height) { owner.Draw(cr, width, height) })
+    })
+    const sized = made.Clone()
+    made.base().OnAllocate(fn(width i32, height i32, baseline i32) void capture($sized) {
+        discard width
+        discard height
+        discard baseline
+        sized.SizeAllocate()
+    })
     made.base().AddCssClass("keyframe-viewer")
     const click = sit.NewGestureClick()
     click.SetButton(0)
@@ -1250,7 +1258,7 @@ fn NewViewer(doc KeyframeDocument) Viewer {
     const owner7 = made.Clone()
     discard motion.OnMotion(fn(x f64, y f64) void capture($owner7) {
         const c = owner7.ToComp(x, y)
-        owner7.SetStatus(values.Fixed(c.X, 0) + ", " + values.Fixed(c.Y, 0))
+        owner7.SetStatus(i18n.FormatFixed(c.X, 0) + ", " + i18n.FormatFixed(c.Y, 0))
     })
     made.base().AddController(motion)
     const owner8 = made.Clone()

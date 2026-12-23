@@ -1,6 +1,7 @@
 package main
 
 import sinty
+import sinty.appcore
 import sinty.cells
 import sinty.fibers
 import sinty.i18n
@@ -23,9 +24,8 @@ fn SetPendingPoints(fresh cells.List<keyframe.TrackPoint>) void {
 }
 
 fn Pump(fraction f64) bool {
-    while unported("10", "call GLib.MainContext.pending on GLib.MainContext") {
-        unported("10", "call GLib.MainContext.iteration on GLib.MainContext")
-    }
+    discard fraction
+    if fibers.CanPause() { fibers.Yield() }
     return true
 }
 
@@ -82,8 +82,8 @@ fn AddPuppetPin(w KeyframeWindow, x f64, y f64) void {
         var fx = keyframe.NoPropGroup()
         if !l2.Effects().IsNull() {
             for c in l2.Effects().Children().Items() {
-                if c.Askeyframe.PropGroup().Type() == "effect.puppet" {
-                    fx = c.Askeyframe.PropGroup()
+                if c.AsPropGroup().Type() == "effect.puppet" {
+                    fx = c.AsPropGroup()
                 }
             }
         }
@@ -138,7 +138,7 @@ fn Run(w KeyframeWindow, kind String) void {
         if l.IsNull() return
         var corners = samples.DoublesOf([f64.From(l.SolidWidth()) * 0.25, f64.From(l.SolidHeight()) * 0.25, f64.From(l.SolidWidth()) * 0.75, f64.From(l.SolidHeight()) * 0.25, f64.From(l.SolidWidth()) * 0.75, f64.From(l.SolidHeight()) * 0.75, f64.From(l.SolidWidth()) * 0.25, f64.From(l.SolidHeight()) * 0.75])
         if !l.Masks().IsNull() && l.Masks().Children().Size() > 0 {
-            const mp = l.Masks().Children().At(0).Askeyframe.PropGroup().Prop("path")
+            const mp = l.Masks().Children().At(0).AsPropGroup().Prop("path")
             const path = mp.PathAt(l.LayerTime(w.Doc().Time())) if !mp.IsNull() else keyframe.NoBezPath()
             if !path.IsNull() && path.Count() >= 4 {
                 corners = samples.DoublesOf([path.V().At(0).X, path.V().At(0).Y, path.V().At(1).X, path.V().At(1).Y, path.V().At(2).X, path.V().At(2).Y, path.V().At(3).X, path.V().At(3).Y])
@@ -185,7 +185,7 @@ fn Run(w KeyframeWindow, kind String) void {
         w.Doc().Edit(Tr("Track Camera"), NewDocumentCallback(fn() void capture($solve2, $comp2, $l2) {
             discard keyframe.CreateLayers(solve2, comp2, l2.InPoint(), true, true)
         }))
-        w.Toast(i18n.Fill1(Tr("Camera solved, reprojection error %.2f px"), values.Fixed(solve.ErrorPx(), 2)))
+        w.Toast(i18n.Fill1(Tr("Camera solved, reprojection error %.2f px"), i18n.FormatFixed(solve.ErrorPx(), 2)))
     }
     if kind == "roto" {
         const l = w.Doc().Primary()
@@ -193,7 +193,7 @@ fn Run(w KeyframeWindow, kind String) void {
             w.Toast(Tr("Draw a mask on the layer first"))
             return
         }
-        const mask = l.Masks().Children().At(l.Masks().Children().Size() - 1).Askeyframe.PropGroup()
+        const mask = l.Masks().Children().At(l.Masks().Children().Size() - 1).AsPropGroup()
         const n = values.NewIntVar(0)
         const n2 = n.Clone()
         const r2 = r.Clone()
@@ -271,7 +271,7 @@ fn IsLottie(path String) bool {
             failure = .Some(fault)
             break
         }
-        text = .Some(got.Text())
+        text = .Some(values.TextFrom(got, 0))
         const got2 = keyframe.JsonUtilParse(cells.OrEmpty(text)) else fault {
             failure = .Some(fault)
             break
@@ -297,8 +297,7 @@ fn ShowWarnings(w KeyframeWindow, done String, warnings cells.List<String>) void
         w.Toast(done)
         return
     }
-    const d = unported("176", "new Singularity.Widgets.ConfirmDialog (Singularity.Widgets.ConfirmDialog.message)")
-    d.Dialog.Window.SetTransientFor(w.Clone())
+    const d = sinty.NewMessageDialog(w.base().Window, done, "", cells.Join("\n", warnings), "")
     d.Present()
 }
 
@@ -347,7 +346,7 @@ fn ImportOtio(w KeyframeWindow, path String) void {
                 failure = .Some(fault)
                 break
             }
-            text = .Some(got.Text())
+            text = .Some(values.TextFrom(got, 0))
             const got2 = keyframe.ImportText(w2.Doc().Project(), cells.OrEmpty(text), warnings2) else fault {
                 failure = .Some(fault)
                 break
@@ -375,10 +374,12 @@ fn ExportText(w KeyframeWindow, title String, name String, f ExportFunc) void {
     const w2 = w.Clone()
     const f2 = f.Clone()
     fibers.Start(fn() void capture(dlg, $w2, $f2) {
-        const outcome = dlg.Save(.Some(w2.Clone()), .None)
         var failure Option<values.Fault> = .None
         while true {
-            const file = outcome
+            const file = appcore.ChooseSave(.Some(w2.base().Window), dlg) else fault {
+                failure = .Some(fault)
+                break
+            }
             if !file.IsNull() {
                 const done = f2.Call(cells.OrEmpty(file.GetPath())) else fault {
                     failure = .Some(fault)
@@ -484,8 +485,7 @@ fn Install(w KeyframeWindow) void {
 }
 
 fn RunScript(w KeyframeWindow) void {
-    const d = sinty.NewConfirmDialog(w.App(), Tr("Run Script"), "", Tr("Scripts create and change compositions, layers, keyframes and render queue items."), Tr("Run"), sinty.ConfirmActionStyle.Suggested)
-    d.Dialog.Window.SetTransientFor(w.Clone())
+    const d = sinty.NewConfirmDialog(w.base().Window, Tr("Run Script"), "", Tr("Scripts create and change compositions, layers, keyframes and render queue items."), Tr("Run"), sinty.ConfirmActionStyle.Suggested)
     d.Dialog.Window.SetModal(true)
     d.Dialog.Window.SetDefaultSize(560, 0)
     const viewValue = sit.NewTextView()
@@ -506,10 +506,12 @@ fn RunScript(w KeyframeWindow) void {
         const fd = sit.NewFileDialog()
         const w2 = w3.Clone()
         fibers.Start(fn() void capture(fd, $w2, viewValue) {
-            const outcome = fd.Open(.Some(w2.Clone()), .None)
             var failure Option<values.Fault> = .None
             while true {
-                const f = outcome
+                const f = appcore.ChooseOpen(.Some(w2.base().Window), fd) else fault {
+                    failure = .Some(fault)
+                    break
+                }
                 if f.IsNull() return
                 var data = values.NoOctets()
                 const got = f.LoadContents() else fault {
@@ -517,7 +519,7 @@ fn RunScript(w KeyframeWindow) void {
                     break
                 }
                 data = got
-                viewValue.GetBuffer().SetText(data.Text(), -1)
+                viewValue.GetBuffer().SetText(values.TextFrom(data, 0), -1)
                 break
             }
         })
@@ -525,7 +527,7 @@ fn RunScript(w KeyframeWindow) void {
     d.CustomArea().Append(open)
     const w5 = w.Clone()
     discard d.OnResponse(fn(r sinty.ConfirmResponse) void capture($w5, viewValue) {
-        if !r.Same(sinty.ConfirmResponse.Primary) return
+        if !confirmed(r) return
         const output = values.NewVar<Option<String>>(.Some(""), fn(value Option<String>) Option<String> { cells.CopyOption(value) })
         const ok = values.NewFlagVar(false)
         const ok2 = ok.Clone()
@@ -562,10 +564,12 @@ fn ExportTokens(w KeyframeWindow) void {
     const w2 = w.Clone()
     const list2 = list.Clone()
     fibers.Start(fn() void capture(fd, $w2, $list2) {
-        const outcome = fd.Save(.Some(w2.Clone()), .None)
         var failure Option<values.Fault> = .None
         while true {
-            const f = outcome
+            const f = appcore.ChooseSave(.Some(w2.base().Window), fd) else fault {
+                failure = .Some(fault)
+                break
+            }
             if f.IsNull() return
             const path = f.GetPath()
             const text = keyframe.ToCss(list2) if strings.EndsWith(cells.OrEmpty(path), ".css") else (keyframe.ToVala(list2) if strings.EndsWith(cells.OrEmpty(path), ".vala") else keyframe.ToJson(list2))

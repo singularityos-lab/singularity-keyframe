@@ -1,6 +1,7 @@
 package main
 
 import sinty
+import sinty.appcore
 import sinty.cells
 import sinty.fibers
 import keyframe
@@ -140,12 +141,12 @@ fn runDocBool(call fn(keyframe.TextDocument, bool) void, d keyframe.TextDocument
 struct inspectorData {
     doc KeyframeDocument
     stack Option<sit.Stack>
-    switcher sinty.SidebarTabs
+    switcher Option<sinty.SidebarTabs>
     propsBox Option<sit.Box>
     textBox Option<sit.Box>
     essentialBox Option<sit.Box>
     trackerBox Option<sit.Box>
-    editors cells.List<Unported_Singularity_Apps_Keyframe_PropRow>
+    editors cells.List<PropRow>
     rebuildSource u32
     host Option<sit.Window>
     requestExpressionEvent cells.Signal<keyframe.Property>
@@ -175,9 +176,9 @@ struct Inspector implements cells.Handle<Inspector> {
 
     fn SetStack(self, value sit.Stack) void { self.cell.Edit(fn(&data inspectorData) void capture(value) { data.stack = .Some(value) }) }
 
-    fn Switcher(self) sinty.SidebarTabs { cells.Read(self.cell, fn(data inspectorData) sinty.SidebarTabs { data.switcher.Clone() }) }
+    fn Switcher(self) sinty.SidebarTabs { cells.Read(self.cell, fn(data inspectorData) sinty.SidebarTabs { values.Must(data.switcher) }) }
 
-    fn SetSwitcher(self, value sinty.SidebarTabs) void { self.cell.Edit(fn(&data inspectorData) void capture(value) { data.switcher = value.Clone() }) }
+    fn SetSwitcher(self, value sinty.SidebarTabs) void { self.cell.Edit(fn(&data inspectorData) void capture(value) { data.switcher = .Some(value) }) }
 
     fn PropsBox(self) sit.Box { cells.Read(self.cell, fn(data inspectorData) sit.Box { values.Must(data.propsBox) }) }
 
@@ -195,9 +196,9 @@ struct Inspector implements cells.Handle<Inspector> {
 
     fn SetTrackerBox(self, value sit.Box) void { self.cell.Edit(fn(&data inspectorData) void capture(value) { data.trackerBox = .Some(value) }) }
 
-    fn Editors(self) cells.List<Unported_Singularity_Apps_Keyframe_PropRow> { cells.Read(self.cell, fn(data inspectorData) cells.List<Unported_Singularity_Apps_Keyframe_PropRow> { data.editors.Clone() }) }
+    fn Editors(self) cells.List<PropRow> { cells.Read(self.cell, fn(data inspectorData) cells.List<PropRow> { data.editors.Clone() }) }
 
-    fn SetEditors(self, value cells.List<Unported_Singularity_Apps_Keyframe_PropRow>) void { self.cell.Edit(fn(&data inspectorData) void capture(value) { data.editors = value.Clone() }) }
+    fn SetEditors(self, value cells.List<PropRow>) void { self.cell.Edit(fn(&data inspectorData) void capture(value) { data.editors = value.Clone() }) }
 
     fn RebuildSource(self) u32 { cells.Read(self.cell, fn(data inspectorData) u32 { data.rebuildSource }) }
 
@@ -245,7 +246,7 @@ struct Inspector implements cells.Handle<Inspector> {
         box.SetMarginTop(6)
         box.SetMarginBottom(12)
         sw.SetChild(box)
-        discard keyframe.Stack().AddNamed(sw, name)
+        discard self.Stack().AddNamed(sw, name)
         self.Switcher().Switcher.AddOption(name, title)
         return box
     }
@@ -255,7 +256,9 @@ struct Inspector implements cells.Handle<Inspector> {
         while true {
             c = b.GetFirstChild()
             if !(!c.IsNone()) break
-            b.Remove(values.Must(c))
+            const child = values.Must(c)
+            b.Remove(child)
+            sit.ReleaseWidget(child)
         }
     }
 
@@ -271,14 +274,15 @@ struct Inspector implements cells.Handle<Inspector> {
 
     fn RefreshValues(self) void {
         for e in self.Editors().Items() {
-            unported("81", "interface call Singularity.Apps.Keyframe.PropRow.refresh")
+            e.Refresh()
         }
     }
 
-    fn Editor(self, l keyframe.KeyframeLayer, p keyframe.Property) Unported_Singularity_Apps_Keyframe_PropRow {
-        const e = unported("85", "interface call Singularity.Apps.Keyframe.PropRow.create")
-        unported("86", "signal Singularity.Apps.Keyframe.PropRow.request_expression")
-        self.Editors().Add(e)
+    fn Editor(self, l keyframe.KeyframeLayer, p keyframe.Property) PropRow {
+        const e = NewPropRow(self.Doc(), l, p)
+        const owner = self.Clone()
+        discard e.OnRequestExpression(fn(asked keyframe.Property) void capture($owner) { owner.EmitRequestExpression(asked) })
+        self.Editors().Add(e.Clone())
         return e
     }
 
@@ -300,7 +304,7 @@ struct Inspector implements cells.Handle<Inspector> {
         const owner = self.Clone()
         wp.AddAction("font-x-generic", Tr("New Text Layer"), Tr("Type a title in the middle of the composition"), fn() void capture($owner) {
             if !owner.Host().IsNone() {
-                unported("107", "call Sit.Widget.activate_action on Sit.Window?")
+                discard values.Must(owner.Host()).AsWidget().ActivateActionVariant("win.new-text", .None)
             }
         })
         self.TextBox().Append(wp.Root)
@@ -336,7 +340,7 @@ struct Inspector implements cells.Handle<Inspector> {
         const c = self.Doc().Comp()
         const g = sinty.NewPreferencesGroup(c.base.Name())
         g.AddRow(sinty.NewActionRow(Tr("Size"), format.I32(c.Width()) + " × " + format.I32(c.Height())).AsWidget())
-        g.AddRow(sinty.NewActionRow(Tr("Frame Rate"), values.General(c.Fps(), 3) + " fps").AsWidget())
+        g.AddRow(sinty.NewActionRow(Tr("Frame Rate"), i18n.FormatGeneral(c.Fps(), 3) + " fps").AsWidget())
         g.AddRow(sinty.NewActionRow(Tr("Duration"), Format(c.Duration(), c.Fps())).AsWidget())
         g.AddRow(sinty.NewActionRow(Tr("Layers"), format.I32(c.Layers().Size())).AsWidget())
         self.PropsBox().Append(g.AsWidget())
@@ -346,11 +350,11 @@ struct Inspector implements cells.Handle<Inspector> {
         const info = sinty.NewPreferencesGroup(l.Name())
         const blend = NewChoiceRow(Tr("Blending Mode"), InspectorBlendLabels(), .None)
         blend.SetSelected(values.UintOfI32(l.Blend().Value()))
-        blend.base().AsWidget().SetValign(sit.Align.Center)
+        blend.AsWidget().SetValign(sit.Align.Center)
         const owner = self.Clone()
         const l3 = l.Clone()
         const blend3 = blend.Clone()
-        discard blend.OnNotify("selected", fn() void capture($owner, $l3, $blend3) {
+        discard blend.OnSelected(fn(chosen u32) void capture($owner, $l3, $blend3) {
             const l2 = l3.Clone()
             const blend2 = blend3.Clone()
             owner.Doc().Edit(Tr("Blending Mode"), NewDocumentCallback(fn() void capture($l2, $blend2) {
@@ -358,15 +362,9 @@ struct Inspector implements cells.Handle<Inspector> {
                 l2.MarkChanged()
             }))
         })
-        info.AddRow(blend.base().AsWidget())
+        info.AddRow(blend.AsWidget())
         if l.Kind() == keyframe.LayerKind.Solid && !l.Adjustment() {
-            const cb = unported("153", "NewColorPickerButton wants initial Color")
-            const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-            c.Red = values.Single(l.SolidColor().At(0))
-            c.Green = values.Single(l.SolidColor().At(1))
-            c.Blue = values.Single(l.SolidColor().At(2))
-            c.Alpha = 1.0
-            cb.SetColor(c)
+            const cb = sinty.NewColorPickerButton(sinty.Color { Red = l.SolidColor().At(0) Green = l.SolidColor().At(1) Blue = l.SolidColor().At(2) Alpha = 1.0 })
             cb.Button.SetValign(sit.Align.Center)
             const owner2 = self.Clone()
             const l5 = l.Clone()
@@ -383,11 +381,11 @@ struct Inspector implements cells.Handle<Inspector> {
         }
         const orient = NewChoiceRow(Tr("Auto-Orient"), cells.TextsOf([Tr("Off"), Tr("Orient Along Path"), Tr("Orient Towards Camera")]), .None)
         orient.SetSelected(values.UintOfI32(l.AutoOrient().Value()))
-        orient.base().AsWidget().SetValign(sit.Align.Center)
+        orient.AsWidget().SetValign(sit.Align.Center)
         const owner2 = self.Clone()
         const l5 = l.Clone()
         const orient3 = orient.Clone()
-        discard orient.OnNotify("selected", fn() void capture($owner2, $l5, $orient3) {
+        discard orient.OnSelected(fn(chosen u32) void capture($owner2, $l5, $orient3) {
             const l4 = l5.Clone()
             const orient2 = orient3.Clone()
             owner2.Doc().Edit(Tr("Auto-Orient"), NewDocumentCallback(fn() void capture($l4, $orient2) {
@@ -395,7 +393,7 @@ struct Inspector implements cells.Handle<Inspector> {
                 l4.MarkChanged()
             }))
         })
-        info.AddRow(orient.base().AsWidget())
+        info.AddRow(orient.AsWidget())
         const l6 = l.Clone()
         info.AddRow(self.SwitchRow(Tr("Motion Blur"), l.MotionBlur(), NewBoolSetter(fn(v bool) void capture($l6) {
             l6.SetMotionBlur(v)
@@ -447,10 +445,10 @@ struct Inspector implements cells.Handle<Inspector> {
         if !tr.IsNull() {
             const tg = sinty.NewPreferencesGroup(Tr("Transform"))
             for c in tr.Children().Items() {
-                const p = c.Askeyframe.Property()
+                const p = c.AsProperty()
                 if p.IsNull() continue
                 if !l.ThreeD() && (p.base.Key() == "orientation" || p.base.Key() == "rotation-x" || p.base.Key() == "rotation-y") continue
-                tg.AddRow(unported("211", "widget from Singularity.Apps.Keyframe.PropRow"))
+                tg.AddRow(self.Editor(l, p).AsWidget())
             }
             self.PropsBox().Append(tg.AsWidget())
         }
@@ -463,22 +461,22 @@ struct Inspector implements cells.Handle<Inspector> {
             if gkey == "light" {
                 const types = NewChoiceRow(Tr("Light Type"), cells.TextsOf([Tr("Parallel"), Tr("Spot"), Tr("Point"), Tr("Ambient")]), .None)
                 types.SetSelected(values.UintOfI32(numeric.ParseInt(g.Attr("type", "2"))))
-                types.base().AsWidget().SetValign(sit.Align.Center)
+                types.AsWidget().SetValign(sit.Align.Center)
                 const owner4 = self.Clone()
                 const g3 = g.Clone()
                 const types3 = types.Clone()
-                discard types.OnNotify("selected", fn() void capture($owner4, $g3, $types3) {
+                discard types.OnSelected(fn(chosen u32) void capture($owner4, $g3, $types3) {
                     const g2 = g3.Clone()
                     const types2 = types3.Clone()
                     owner4.Doc().Edit(Tr("Light Type"), NewDocumentCallback(fn() void capture($g2, $types2) {
                         g2.SetAttr("type", format.U32(types2.Selected()))
                     }))
                 })
-                pg.AddRow(types.base().AsWidget())
+                pg.AddRow(types.AsWidget())
             }
             for c in g.Children().Items() {
-                if c.Iskeyframe.Property() {
-                    pg.AddRow(unported("228", "widget from Singularity.Apps.Keyframe.PropRow"))
+                if c.IsProperty() {
+                    pg.AddRow(self.Editor(l, c.AsProperty()).AsWidget())
                 }
             }
             self.PropsBox().Append(pg.AsWidget())
@@ -518,14 +516,14 @@ struct Inspector implements cells.Handle<Inspector> {
             }
         }
         dd.SetSelected(values.UintOfI32(cur))
-        dd.base().AsWidget().SetValign(sit.Align.Center)
+        dd.AsWidget().SetValign(sit.Align.Center)
         const owner = self.Clone()
         const title2 = strings.Copy(title)
         const target3 = target.Clone()
         const key3 = strings.Copy(key)
         const ids3 = ids.Clone()
         const dd3 = dd.Clone()
-        discard dd.OnNotify("selected", fn() void capture($owner, $title2, $target3, $key3, $ids3, $dd3) {
+        discard dd.OnSelected(fn(chosen u32) void capture($owner, $title2, $target3, $key3, $ids3, $dd3) {
             const target2 = target3.Clone()
             const key2 = strings.Copy(key3)
             const ids2 = ids3.Clone()
@@ -534,7 +532,7 @@ struct Inspector implements cells.Handle<Inspector> {
                 target2.SetAttr(key2, ids2.At(values.IntOfU32(dd2.Selected())))
             }))
         })
-        g.AddRow(dd.base().AsWidget())
+        g.AddRow(dd.AsWidget())
     }
 
     fn GroupHeader(self, pg sinty.PreferencesGroup, g keyframe.PropGroup, parent keyframe.PropGroup) void {
@@ -618,7 +616,7 @@ struct Inspector implements cells.Handle<Inspector> {
 
     fn AddItems(self, l keyframe.KeyframeLayer, container keyframe.PropGroup, prefix String) void {
         for c in container.Children().Items() {
-            const g = c.Askeyframe.PropGroup()
+            const g = c.AsPropGroup()
             if g.IsNull() continue
             const title = g.base.Name() if prefix == "" else prefix + " / " + g.base.Name()
             if g.Type() == "shape.group" {
@@ -628,8 +626,8 @@ struct Inspector implements cells.Handle<Inspector> {
                 self.AttrDropdown(gg, g, "blend", Tr("Blending Mode"), InspectorBlendKeys(), InspectorBlendLabels())
                 if !gt.IsNull() {
                     for tc in gt.Children().Items() {
-                        if tc.Iskeyframe.Property() {
-                            gg.AddRow(unported("332", "widget from Singularity.Apps.Keyframe.PropRow"))
+                        if tc.IsProperty() {
+                            gg.AddRow(self.Editor(l, tc.AsProperty()).AsWidget())
                         }
                     }
                 }
@@ -672,13 +670,13 @@ struct Inspector implements cells.Handle<Inspector> {
                 self.AttrDropdown(pg, g, "blend", Tr("Blending Mode"), InspectorBlendKeys(), InspectorBlendLabels())
             }
             for pc in g.Children().Items() {
-                if pc.Iskeyframe.Property() {
-                    pg.AddRow(unported("372", "widget from Singularity.Apps.Keyframe.PropRow"))
+                if pc.IsProperty() {
+                    pg.AddRow(self.Editor(l, pc.AsProperty()).AsWidget())
                 } else {
-                    if pc.Iskeyframe.PropGroup() {
-                        for sc in pc.Askeyframe.PropGroup().Children().Items() {
-                            if sc.Iskeyframe.Property() {
-                                pg.AddRow(unported("373", "widget from Singularity.Apps.Keyframe.PropRow"))
+                    if pc.IsPropGroup() {
+                        for sc in pc.AsPropGroup().Children().Items() {
+                            if sc.IsProperty() {
+                                pg.AddRow(self.Editor(l, sc.AsProperty()).AsWidget())
                             }
                         }
                     }
@@ -692,15 +690,15 @@ struct Inspector implements cells.Handle<Inspector> {
         const masks = l.Masks()
         if masks.IsNull() || masks.Children().Size() == 0 return
         for c in masks.Children().Items() {
-            const g = c.Askeyframe.PropGroup()
+            const g = c.AsPropGroup()
             if g.IsNull() continue
             const pg = sinty.NewPreferencesGroup(g.base.Name())
             self.GroupHeader(pg, g, masks)
             self.AttrDropdown(pg, g, "mode", Tr("Mode"), cells.TextsOf(["add", "subtract", "intersect", "lighten", "darken", "difference", "none"]), cells.TextsOf([Tr("Add"), Tr("Subtract"), Tr("Intersect"), Tr("Lighten"), Tr("Darken"), Tr("Difference"), Tr("None")]))
             self.AttrDropdown(pg, g, "inverted", Tr("Inverted"), cells.TextsOf(["false", "true"]), cells.TextsOf([Tr("No"), Tr("Yes")]))
             for pc in g.Children().Items() {
-                if pc.Iskeyframe.Property() {
-                    pg.AddRow(unported("396", "widget from Singularity.Apps.Keyframe.PropRow"))
+                if pc.IsProperty() {
+                    pg.AddRow(self.Editor(l, pc.AsProperty()).AsWidget())
                 }
             }
             self.PropsBox().Append(pg.AsWidget())
@@ -721,14 +719,14 @@ struct Inspector implements cells.Handle<Inspector> {
         self.PropsBox().Append(head.AsWidget())
         if fx.IsNull() return
         for c in fx.Children().Items() {
-            const g = c.Askeyframe.PropGroup()
+            const g = c.AsPropGroup()
             if g.IsNull() continue
             const pg = sinty.NewPreferencesGroup(g.base.Name())
             self.GroupHeader(pg, g, fx)
             const id = keyframe.EffectRegistryIdOf(g)
             if id == "curves" {
                 const ch = NewChoiceRow(Tr("Channel"), cells.TextsOf([Tr("RGB"), Tr("Red"), Tr("Green"), Tr("Blue")]), .None)
-                pg.AddRow(ch.base().AsWidget())
+                pg.AddRow(ch.AsWidget())
                 pg.AddRow(NewCurvesRow(self.Doc(), g, ch).base().AsWidget())
             }
             if id == "color-lut" {
@@ -753,18 +751,18 @@ struct Inspector implements cells.Handle<Inspector> {
                 self.AttrDropdown(pg, g, "to", Tr("To"), spaces, labels)
             }
             for pc in g.Children().Items() {
-                if pc.Iskeyframe.Property() {
-                    pg.AddRow(unported("437", "widget from Singularity.Apps.Keyframe.PropRow"))
+                if pc.IsProperty() {
+                    pg.AddRow(self.Editor(l, pc.AsProperty()).AsWidget())
                 } else {
-                    if pc.Iskeyframe.PropGroup() {
-                        for sc in pc.Askeyframe.PropGroup().Children().Items() {
-                            if sc.Iskeyframe.Property() {
-                                pg.AddRow(unported("440", "widget from Singularity.Apps.Keyframe.PropRow"))
+                    if pc.IsPropGroup() {
+                        for sc in pc.AsPropGroup().Children().Items() {
+                            if sc.IsProperty() {
+                                pg.AddRow(self.Editor(l, sc.AsProperty()).AsWidget())
                             } else {
-                                if sc.Iskeyframe.PropGroup() {
-                                    for ssc in sc.Askeyframe.PropGroup().Children().Items() {
-                                        if ssc.Iskeyframe.Property() {
-                                            pg.AddRow(unported("441", "widget from Singularity.Apps.Keyframe.PropRow"))
+                                if sc.IsPropGroup() {
+                                    for ssc in sc.AsPropGroup().Children().Items() {
+                                        if ssc.IsProperty() {
+                                            pg.AddRow(self.Editor(l, ssc.AsProperty()).AsWidget())
                                         }
                                     }
                                 }
@@ -789,10 +787,12 @@ struct Inspector implements cells.Handle<Inspector> {
         const owner = self.Clone()
         const g3 = g.Clone()
         fibers.Start(fn() void capture(dlg, $owner, $g3) {
-            const outcome = dlg.Open(values.Must(owner.base().GetRoot()).AsWindow(), .None)
             var failure Option<values.Fault> = .None
             while true {
-                const f = outcome
+                const f = appcore.ChooseOpen(values.Must(owner.base().GetRoot()).AsWindow(), dlg) else fault {
+                    failure = .Some(fault)
+                    break
+                }
                 if !f.IsNull() {
                     const g2 = g3.Clone()
                     const f2 = f.Clone()
@@ -839,15 +839,16 @@ struct Inspector implements cells.Handle<Inspector> {
         trow.Row.SetActivatable(false)
         source.AddRow(trow.AsWidget())
         self.TextBox().Append(source.AsWidget())
-        const fontBtn = unported("495", "NewFontDialogButton takes only nothing")
-        unported("496", "assignment to Sit.FontDialogButton.font_desc")
+        const fontBtn = sit.NewFontDialogButton()
+        fontBtn.SetFontDesc(keyframe.TextRendererFontDescription(d))
         fontBtn.SetLevel(sit.FontLevel.Family)
         fontBtn.SetValign(sit.Align.Center)
         const owner2 = self.Clone()
         const l3 = l.Clone()
         discard fontBtn.OnNotify("font-desc", fn() void capture($owner2, $l3, fontBtn) {
             owner2.UpdateDoc(l3, NewDocEdit(fn(nd keyframe.TextDocument) void capture(fontBtn) {
-                nd.SetFont(unported("499", "member Sit.FontDialogButton.font_desc of Sit.FontDialogButton").Family())
+                const picked = fontBtn.GetFontDesc() else { return }
+                nd.SetFont(picked.GetFamily())
             }))
         })
         const frow = sinty.NewActionRow(Tr("Font"), "")
@@ -860,19 +861,19 @@ struct Inspector implements cells.Handle<Inspector> {
                 weights.SetSelected(values.UintOfI32(i))
             }
         }
-        weights.base().AsWidget().SetValign(sit.Align.Center)
+        weights.AsWidget().SetValign(sit.Align.Center)
         const owner3 = self.Clone()
         const l4 = l.Clone()
         const wv3 = wv.Clone()
         const weights3 = weights.Clone()
-        discard weights.OnNotify("selected", fn() void capture($owner3, $l4, $wv3, $weights3) {
+        discard weights.OnSelected(fn(chosen u32) void capture($owner3, $l4, $wv3, $weights3) {
             const wv2 = wv3.Clone()
             const weights2 = weights3.Clone()
             owner3.UpdateDoc(l4, NewDocEdit(fn(nd keyframe.TextDocument) void capture($wv2, $weights2) {
                 nd.SetWeight(wv2.At(values.IntOfU32(weights2.Selected())))
             }))
         })
-        g.AddRow(weights.base().AsWidget())
+        g.AddRow(weights.AsWidget())
         g.AddRow(self.NumRow(l, Tr("Size"), d.Size(), 1.0, 2000.0, NewDocNum(fn(nd keyframe.TextDocument, v f64) void {
             nd.SetSize(v)
         })).AsWidget())
@@ -931,17 +932,17 @@ struct Inspector implements cells.Handle<Inspector> {
         const para = sinty.NewPreferencesGroup(Tr("Paragraph"))
         const just = NewChoiceRow(Tr("Alignment"), cells.TextsOf([Tr("Left"), Tr("Center"), Tr("Right"), Tr("Justify")]), .None)
         just.SetSelected(values.UintOfI32(numeric.ClampInt(d.Justify(), 0, 3)))
-        just.base().AsWidget().SetValign(sit.Align.Center)
+        just.AsWidget().SetValign(sit.Align.Center)
         const owner6 = self.Clone()
         const l7 = l.Clone()
         const just3 = just.Clone()
-        discard just.OnNotify("selected", fn() void capture($owner6, $l7, $just3) {
+        discard just.OnSelected(fn(chosen u32) void capture($owner6, $l7, $just3) {
             const just2 = just3.Clone()
             owner6.UpdateDoc(l7, NewDocEdit(fn(nd keyframe.TextDocument) void capture($just2) {
                 nd.SetJustify(values.IntOfU32(just2.Selected()))
             }))
         })
-        para.AddRow(just.base().AsWidget())
+        para.AddRow(just.AsWidget())
         para.AddRow(self.NumRow(l, Tr("Box Width"), d.BoxWidth(), 0.0, 10000.0, NewDocNum(fn(nd keyframe.TextDocument, v f64) void {
             nd.SetBoxWidth(v)
         })).AsWidget())
@@ -965,8 +966,8 @@ struct Inspector implements cells.Handle<Inspector> {
             }
             self.AttrDropdown(pg, po, "mask", Tr("Path"), ids, labels)
             for pc in po.Children().Items() {
-                if pc.Iskeyframe.Property() {
-                    pg.AddRow(unported("552", "widget from Singularity.Apps.Keyframe.PropRow"))
+                if pc.IsProperty() {
+                    pg.AddRow(self.Editor(l, pc.AsProperty()).AsWidget())
                 }
             }
             self.TextBox().Append(pg.AsWidget())
@@ -988,7 +989,7 @@ struct Inspector implements cells.Handle<Inspector> {
         self.TextBox().Append(ah.AsWidget())
         if anims.IsNull() return
         for ac in anims.Children().Items() {
-            const an = ac.Askeyframe.PropGroup()
+            const an = ac.AsPropGroup()
             if an.IsNull() continue
             const ag = sinty.NewPreferencesGroup(an.base.Name())
             self.GroupHeader(ag, an, anims)
@@ -1010,15 +1011,15 @@ struct Inspector implements cells.Handle<Inspector> {
             ag.AddHeaderSuffix(addSel)
             if !props.IsNull() {
                 for pc in props.Children().Items() {
-                    if pc.Iskeyframe.Property() {
-                        ag.AddRow(unported("590", "widget from Singularity.Apps.Keyframe.PropRow"))
+                    if pc.IsProperty() {
+                        ag.AddRow(self.Editor(l, pc.AsProperty()).AsWidget())
                     }
                 }
             }
             self.TextBox().Append(ag.AsWidget())
             if sels.IsNull() continue
             for sc in sels.Children().Items() {
-                const sel = sc.Askeyframe.PropGroup()
+                const sel = sc.AsPropGroup()
                 if sel.IsNull() continue
                 const sg = sinty.NewPreferencesGroup(an.base.Name() + " / " + sel.base.Name())
                 self.GroupHeader(sg, sel, sels)
@@ -1032,8 +1033,8 @@ struct Inspector implements cells.Handle<Inspector> {
                     self.AttrDropdown(sg, sel, "mode", Tr("Mode"), cells.TextsOf(["add", "subtract", "intersect", "min", "max", "difference"]), cells.TextsOf([Tr("Add"), Tr("Subtract"), Tr("Intersect"), Tr("Min"), Tr("Max"), Tr("Difference")]))
                 }
                 for pc in sel.Children().Items() {
-                    if pc.Iskeyframe.Property() {
-                        sg.AddRow(unported("609", "widget from Singularity.Apps.Keyframe.PropRow"))
+                    if pc.IsProperty() {
+                        sg.AddRow(self.Editor(l, pc.AsProperty()).AsWidget())
                     }
                 }
                 self.TextBox().Append(sg.AsWidget())
@@ -1073,13 +1074,7 @@ struct Inspector implements cells.Handle<Inspector> {
     }
 
     fn ColorRow(self, l keyframe.KeyframeLayer, title String, valueValue samples.Doubles, f DocColor) sinty.ActionRow {
-        const cb = unported("641", "NewColorPickerButton wants initial Color")
-        const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-        c.Red = values.Single(valueValue.At(0))
-        c.Green = values.Single(valueValue.At(1))
-        c.Blue = values.Single(valueValue.At(2))
-        c.Alpha = values.Single(valueValue.At(3) if valueValue.Size() > 3 else 1.0)
-        cb.SetColor(c)
+        const cb = sinty.NewColorPickerButton(sinty.Color { Red = valueValue.At(0) Green = valueValue.At(1) Blue = valueValue.At(2) Alpha = valueValue.At(3) if valueValue.Size() > 3 else 1.0 })
         cb.Button.SetValign(sit.Align.Center)
         const owner = self.Clone()
         const l2 = l.Clone()
@@ -1168,9 +1163,9 @@ struct Inspector implements cells.Handle<Inspector> {
             row.AddSuffix(del)
             g.AddRow(row.AsWidget())
             if !l.IsNull() {
-                const p = l.Root().Find(e.Path()).Askeyframe.Property()
+                const p = l.Root().Find(e.Path()).AsProperty()
                 if !p.IsNull() {
-                    g.AddRow(unported("708", "widget from Singularity.Apps.Keyframe.PropRow"))
+                    g.AddRow(self.Editor(l, p).AsWidget())
                 }
             }
         }
@@ -1214,12 +1209,12 @@ fn inspectorFields() inspectorData {
     inspectorData {
         doc = NoKeyframeDocument()
         stack = .None
-        switcher = unported("", "no empty value for Singularity.Widgets.SidebarTabs")
+        switcher = .None
         propsBox = .None
         textBox = .None
         essentialBox = .None
         trackerBox = .None
-        editors = cells.NewList<Unported_Singularity_Apps_Keyframe_PropRow>(fn(value Unported_Singularity_Apps_Keyframe_PropRow) Unported_Singularity_Apps_Keyframe_PropRow { value }, fn(left Unported_Singularity_Apps_Keyframe_PropRow, right Unported_Singularity_Apps_Keyframe_PropRow) bool { false })
+        editors = cells.NewList<PropRow>(fn(value PropRow) PropRow { value.Clone() }, fn(left PropRow, right PropRow) bool { false })
         rebuildSource = 0
         host = .None
         requestExpressionEvent = cells.NewSignal<keyframe.Property>()
@@ -1242,16 +1237,16 @@ fn NewInspector(doc KeyframeDocument) Inspector {
     made.base().SetMarginStart(10)
     made.base().SetMarginEnd(10)
     made.base().SetMarginBottom(8)
-    SetInspectorStack(sit.NewStack())
-    keyframe.Stack().SetVexpand(true)
-    made.SetSwitcher(sinty.NewSidebarTabs(.Some(keyframe.Stack())))
+    made.SetStack(sit.NewStack())
+    made.Stack().SetVexpand(true)
+    made.SetSwitcher(sinty.NewSidebarTabs(.Some(made.Stack())))
     made.SetPropsBox(made.ScrollPage("properties", Tr("Layer")))
     made.SetTextBox(made.ScrollPage("character", Tr("Text")))
     made.SetEssentialBox(made.ScrollPage("essential", Tr("Essential")))
     made.SetTrackerBox(made.ScrollPage("tracker", Tr("Tracker")))
     made.Switcher().Switcher.SetActive("properties")
     made.base().Append(made.Switcher())
-    made.base().Append(keyframe.Stack())
+    made.base().Append(made.Stack())
     const owner = made.Clone()
     discard doc.OnSelectionChanged(fn() void capture($owner) { discard owner.ScheduleRebuild() })
     const owner2 = made.Clone()
@@ -1497,7 +1492,7 @@ fn NewCurvesRow(doc KeyframeDocument, fx keyframe.PropGroup, channel ChoiceRow) 
     box.SetMarginEnd(8)
     made.SetChannel(channel.Clone())
     const owner = made.Clone()
-    discard channel.OnNotify("selected", fn() void capture($owner) {
+    discard channel.OnSelected(fn(chosen u32) void capture($owner) {
         owner.Area().QueueDraw()
     })
     made.SetArea(sit.NewDrawingArea())

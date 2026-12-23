@@ -241,7 +241,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
             a.SetName(l.Name())
             a.SetField("text", d.Text())
             a.SetField("font", d.Font())
-            a.SetField("size", values.General(d.Size(), 6))
+            a.SetField("size", i18n.FormatGeneral(d.Size(), 6))
             a.SetField("color", self.HexOf(d.Fill()))
         }
         if subject == "shape" {
@@ -266,7 +266,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
             }
         }
         if subject == "footage" {
-            const f = self.Win().ProjectPanel().SelectedItem().Askeyframe.Footage()
+            const f = self.Win().ProjectPanel().SelectedItem().AsFootage()
             if f.IsNull() {
                 self.Win().Toast(Tr("Select footage in the project first"))
                 return

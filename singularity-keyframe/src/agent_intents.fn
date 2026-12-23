@@ -1,7 +1,9 @@
 package main
 
 import sinty
+import sinty.appcore
 import sinty.cells
+import sinty.i18n
 import sinty.jsondoc
 import keyframe
 import sinty.numeric
@@ -76,7 +78,8 @@ fn KeyframeIntentsList(valuesValue cells.List<String>) String {
         b.Append(valuesValue.At(i))
         b.Append("\"")
     }
-    return unported("26", "member GLib.StringBuilder.str of void")
+    b.Append("]")
+    b.Text()
 }
 
 fn KeyframeIntentsRound(v f64) f64 {
@@ -148,7 +151,7 @@ fn KeyframeIntentsLayerInfo(comp keyframe.Composition, l keyframe.KeyframeLayer)
     const g = l.Effects()
     if !g.IsNull() {
         for c in g.Children().Items() {
-            fx.AddStringElement(keyframe.EffectRegistryIdOf(c.Askeyframe.PropGroup()))
+            fx.AddStringElement(keyframe.EffectRegistryIdOf(c.AsPropGroup()))
         }
     }
     o.SetArrayMember("effects", fx)
@@ -183,7 +186,7 @@ fn KeyframeIntentsOutline(w KeyframeWindow) jsondoc.Node {
     o.SetArrayMember("compositions", comps)
     const footage = jsondoc.NewArray()
     for it in p.Items().Items() {
-        const f = it.Askeyframe.Footage()
+        const f = it.AsFootage()
         if !f.IsNull() {
             footage.AddStringElement(f.Path())
         }
@@ -262,11 +265,11 @@ fn KeyframeIntentsPropertyInfo(l keyframe.KeyframeLayer, p keyframe.Property, co
 
 fn KeyframeIntentsCollectPaths(g keyframe.PropGroup, into jsondoc.Array) void {
     for c in g.Children().Items() {
-        const p = c.Askeyframe.Property()
+        const p = c.AsProperty()
         if !p.IsNull() {
             into.AddStringElement(p.base.PathString())
         }
-        const sub = c.Askeyframe.PropGroup()
+        const sub = c.AsPropGroup()
         if !sub.IsNull() {
             KeyframeIntentsCollectPaths(sub, into)
         }
@@ -364,7 +367,7 @@ fn KeyframeIntentsLayer(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.No
             }
             var f = keyframe.NoFootage()
             for it in w.Doc().Project().Items().Items() {
-                const ff = it.Askeyframe.Footage()
+                const ff = it.AsFootage()
                 if !ff.IsNull() && ff.Path() == path {
                     f = ff.Clone()
                 }
@@ -535,7 +538,7 @@ fn KeyframeIntentsProperty(w KeyframeWindow, args jsondoc.Object) Result<jsondoc
         o.SetArrayMember("properties", KeyframeIntentsPropertyPaths(l.Root()))
         return .Ok(KeyframeIntentsObj(o))
     }
-    const p = l.Root().Find(path).Askeyframe.Property()
+    const p = l.Root().Find(path).AsProperty()
     if p.IsNull() {
         return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "layer " + l.Name() + " has no property " + path + "; omit path to list them"))
     }
@@ -624,8 +627,8 @@ fn KeyframeIntentsEffect(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.N
         const hit = values.NewVar<keyframe.PropGroup>(keyframe.NoPropGroup(), fn(value keyframe.PropGroup) keyframe.PropGroup { value.Clone() })
         if !fx.IsNull() {
             for c in fx.Children().Items() {
-                if keyframe.EffectRegistryIdOf(c.Askeyframe.PropGroup()) == id {
-                    hit.Set(c.Askeyframe.PropGroup())
+                if keyframe.EffectRegistryIdOf(c.AsPropGroup()) == id {
+                    hit.Set(c.AsPropGroup())
                 }
             }
         }
@@ -682,7 +685,7 @@ fn KeyframeIntentsMarker(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.N
                 }
             }
             if hit.Get().IsNull() {
-                return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no marker at " + values.Fixed(t, 3)))
+                return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no marker at " + i18n.FormatFixed(t, 3)))
             }
             const comp2 = comp.Clone()
             const hit2 = hit.Clone()
@@ -702,7 +705,7 @@ fn KeyframeIntentsSeek(w KeyframeWindow, args jsondoc.Object) Result<jsondoc.Nod
     const comp = got.Clone()
     const t = KeyframeIntentsNum(args, "time", 0.0)
     if t < 0.0 || t > comp.Duration() {
-        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "time must be between 0 and " + values.Fixed(comp.Duration(), 3)))
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "time must be between 0 and " + i18n.FormatFixed(comp.Duration(), 3)))
     }
     w.Doc().Seek(t)
     const o = jsondoc.NewObject()
@@ -945,8 +948,10 @@ fn KeyframeIntentsHandle(app KeyframeApp, name String, args jsondoc.Object) Resu
     return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", "unknown intent " + name))
 }
 
-fn KeyframeIntentsAdd(app KeyframeApp, name String, description String, schema String, risk Unported_Singularity_AppIntentRisk) void {
-    unported("582", "call Singularity.AppAgent.add_async_intent on Singularity.AppAgent")
+fn KeyframeIntentsAdd(app KeyframeApp, name String, description String, schema String, risk sinty.IntentRisk) void {
+    const owner = app.Clone()
+    const kept = strings.Copy(name)
+    appcore.AddAsyncIntent(app.Host(), name, description, schema, risk, fn(args jsondoc.Object) Result<jsondoc.Node, values.Fault> capture($owner, $kept) { KeyframeIntentsHandle(owner, kept, args) })
 }
 
 fn KeyframeIntentsInstall(app KeyframeApp) void {

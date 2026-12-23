@@ -1,11 +1,15 @@
 package main
 
+import keyframe
+import sinty
 import sinty.appcore
 import sinty.cells
-import keyframe
+import sinty.i18n
 import sinty.numeric
 import sinty.platform
 import sinty.samples
+import sinty.shapes
+import sinty.streams
 import sinty.values
 import sit
 import std.format
@@ -71,7 +75,11 @@ struct TestScript implements cells.Handle<TestScript> {
             return
         }
         values.PrintError("script: finished\n")
-        unported("50", "function GLib.Object.unref")
+    }
+
+    fn inWindow(self, widget sit.Widget, x f64, y f64) shapes.Point {
+        const place = widget.AsWidget().ComputePoint(self.Win().base().Window, x, y) else { return shapes.NewPoint(0.0, 0.0) }
+        shapes.NewPoint(place[0], place[1])
     }
 
     fn Run(self, line String) Result<u32, values.Fault> {
@@ -84,7 +92,7 @@ struct TestScript implements cells.Handle<TestScript> {
             return .Ok(900)
         }
         if subject == "dark" {
-            unported("73", "call Singularity.Style.StyleManager.apply_color_scheme on Singularity.Style.StyleManager")
+            sinty.SetThemeOverride(.Dark if a.Size() < 2 || a.At(1) != "off" else .Light)
             return .Ok(600)
         }
         if subject == "new" {
@@ -130,7 +138,7 @@ struct TestScript implements cells.Handle<TestScript> {
         if subject == "property" {
             const l = self.Win().Doc().Primary()
             if !l.IsNull() {
-                const p = l.Root().Find(a.At(1)).Askeyframe.Property()
+                const p = l.Root().Find(a.At(1)).AsProperty()
                 if !p.IsNull() {
                     self.Win().Doc().SetActiveProperty(p.Clone())
                     if p.Keys().Size() > 0 {
@@ -167,11 +175,7 @@ struct TestScript implements cells.Handle<TestScript> {
         }
         if subject == "click" {
             var b Option<sit.WidgetRef> = .None
-            for top in unported("129", "function Sit.Window.list_toplevels").Items() {
-                if !top.GetVisible() continue
-                b = TestScriptFindButton(top.AsWidget(), rest)
-                if !b.IsNone() break
-            }
+            b = findShownButton(rest)
             if b.IsNone() {
                 return .Err(values.NewFault("GLib.FileError.NOENT", "no button " + rest))
             }
@@ -206,30 +210,24 @@ struct TestScript implements cells.Handle<TestScript> {
             return .Ok(300)
         }
         if subject == "viewer-drag" {
-            var src = unported("157", "initializer list for Graphene.Point")
-            var dst = unported("157", "initializer list for Graphene.Point")
             const p1 = self.Win().Viewer().ToView(values.ParseReal(a.At(1)), values.ParseReal(a.At(2)))
             const p2 = self.Win().Viewer().ToView(values.ParseReal(a.At(3)), values.ParseReal(a.At(4)))
-            const area = unported("160", "initializer list for Graphene.Point")
-            unported("160", "ComputePoint takes only target Widget, x f64, y f64")
-            const area2 = unported("161", "initializer list for Graphene.Point")
-            unported("161", "ComputePoint takes only target Widget, x f64, y f64")
+            const src = self.inWindow(self.Win().Viewer().base(), p1.X, p1.Y)
+            const dst = self.inWindow(self.Win().Viewer().base(), p2.X, p2.Y)
             values.PrintError("script: drag " + format.I32(values.IntOfF64(src.X)) + "," + format.I32(values.IntOfF64(src.Y)) + " to " + format.I32(values.IntOfF64(dst.X)) + "," + format.I32(values.IntOfF64(dst.Y)) + "\n")
             TestScriptPointer("move " + format.I32(values.IntOfF64(src.X)) + " " + format.I32(values.IntOfF64(src.Y)) + " press left drag " + format.I32(values.IntOfF64(dst.X)) + " " + format.I32(values.IntOfF64(dst.Y)) + " 20 15 wait 150 release left")
             return .Ok(1500)
         }
         if subject == "viewer-click" {
-            var at = unported("166", "initializer list for Graphene.Point")
             const pv = self.Win().Viewer().ToView(values.ParseReal(a.At(1)), values.ParseReal(a.At(2)))
-            const area = unported("168", "initializer list for Graphene.Point")
-            unported("168", "ComputePoint takes only target Widget, x f64, y f64")
+            const at = self.inWindow(self.Win().Viewer().base(), pv.X, pv.Y)
             TestScriptPointer("move " + format.I32(values.IntOfF64(at.X)) + " " + format.I32(values.IntOfF64(at.Y)) + " click left")
             return .Ok(900)
         }
         if subject == "import" {
             self.Win().ImportPath(.Some(strings.Copy(rest)))
             for it in self.Win().Doc().Project().Items().Items() {
-                const f = it.Askeyframe.Footage()
+                const f = it.AsFootage()
                 if !f.IsNull() && f.Path() == rest && !self.Win().Doc().Comp().IsNull() {
                     self.Win().AddFootageLayer(f)
                 }
@@ -253,8 +251,8 @@ struct TestScript implements cells.Handle<TestScript> {
             if cr.IsNull() {
                 return .Err(values.NewFault("GLib.FileError.NOENT", "no choice " + parts.At(0)))
             }
-            unported("189", "assignment to Singularity.Widgets.ExpanderRow.expanded")
-            unported("190", "emission of Singularity.Widgets.SelectionRow.selected")
+            cr.Row().Expander.SetExpanded(true)
+            cr.choose(parts.At(1))
             const pl = self.Win().Doc().Primary()
             values.PrintError("script: choice " + parts.At(0) + "=" + format.U32(cr.Selected()) + " blend=" + (pl.Blend().Label() if !pl.IsNull() else "") + "\n")
             return .Ok(900)
@@ -262,7 +260,7 @@ struct TestScript implements cells.Handle<TestScript> {
         if subject == "expand-choice" {
             const er = TestScriptFindChoice(self.Win().Inspector().base().AsWidget(), rest)
             if !er.IsNull() {
-                unported("196", "assignment to Singularity.Widgets.ExpanderRow.expanded")
+                er.Row().Expander.SetExpanded(true)
             }
             return .Ok(900)
         }
@@ -290,9 +288,7 @@ struct TestScript implements cells.Handle<TestScript> {
             return .Ok(900)
         }
         if subject == "timeline-drag" {
-            var tp = unported("213", "initializer list for Graphene.Point")
-            const area = unported("214", "initializer list for Graphene.Point")
-            unported("214", "ComputePoint takes only target Widget, x f64, y f64")
+            const tp = self.inWindow(self.Win().Timeline().base(), f64.From(self.Win().Timeline().LeftWidth()), f64.From(TimelineHeader() + 40))
             const tdx = numeric.ParseInt(a.At(1))
             TestScriptPointer("move " + format.I32(values.IntOfF64(tp.X)) + " " + format.I32(values.IntOfF64(tp.Y)) + " press left drag " + format.I32(values.IntOfF64(tp.X) + tdx) + " " + format.I32(values.IntOfF64(tp.Y)) + " 20 15 wait 150 release left")
             return .Ok(1500)
@@ -312,7 +308,7 @@ struct TestScript implements cells.Handle<TestScript> {
                 values.Must(asw).GetVadjustment().SetValue(values.ParseReal(a.At(1)))
             }
             if !asw.IsNone() {
-                values.PrintError("script: inspector upper " + values.Fixed(values.Must(asw).GetVadjustment().GetUpper(), 0) + "\n")
+                values.PrintError("script: inspector upper " + i18n.FormatFixed(values.Must(asw).GetVadjustment().GetUpper(), 0) + "\n")
             }
             return .Ok(800)
         }
@@ -321,11 +317,10 @@ struct TestScript implements cells.Handle<TestScript> {
             return .Ok(100)
         }
         if subject == "close-dialogs" {
-            for top in unported("233", "function Sit.Window.list_toplevels").Items() {
-                const dlg = unported("234", "cast from Sit.Window to Singularity.Widgets.AppDialog?")
-                if !dlg.IsNone() && values.Must(dlg).Window.GetVisible() {
-                    values.Must(dlg).CloseDialog()
-                }
+            var tops = sit.WindowGetToplevels()
+            while tops.Len() > 0 {
+                const top = tops.PopFront() else { break }
+                if top.GetVisible() { discard sinty.CloseDialogWindow(top) }
             }
             return .Ok(900)
         }
@@ -335,7 +330,8 @@ struct TestScript implements cells.Handle<TestScript> {
         }
         if subject == "shot" {
             const dir = cells.Or(values.EnvironmentText("KEYFRAME_SHOTS"), values.TemporaryDirectory())
-            unported("243", "function GLib.Process.spawn_command_line_async")
+            const shot = streams.NewSubprocess(cells.TextsOf(["grim", values.JoinPath([dir, a.At(1) + ".png"])]), 0) else fault { return .Err(fault) }
+            discard shot
             return .Ok(1000)
         }
         return .Err(values.NewFault("GLib.FileError.INVAL", "unknown command " + a.At(0)))
@@ -383,7 +379,7 @@ fn TestScriptMaybeRun(win KeyframeWindow) void {
             failure = .Some(fault)
             break
         }
-        text = .Some(got.Text())
+        text = .Some(values.TextFrom(got, 0))
         break
     }
     match failure {
@@ -396,7 +392,6 @@ fn TestScriptMaybeRun(win KeyframeWindow) void {
     const s = NewTestScript()
     s.SetWin(win.Clone())
     s.SetLines(cells.Split(cells.OrEmpty(text), "\n", 0))
-    unported("25", "call GLib.Object.ref on x")
     const s2 = s.Clone()
     discard sit.AddTimeout(0, 900, fn() bool capture($s2) {
         s2.Step()
@@ -417,18 +412,24 @@ fn TestScriptFindButton(w sit.WidgetRef, label String) Option<sit.WidgetRef> {
 }
 
 fn TestScriptPointer(args String) void {
-    const vptr = cells.Or(values.EnvironmentText("KEYFRAME_VPTR"), "vptr")
-    var failure Option<values.Fault> = .None
-    while true {
-        unported("253", "function GLib.Process.spawn_command_line_async")
-        break
+    var command = cells.TextsOf([cells.Or(values.EnvironmentText("KEYFRAME_VPTR"), "vptr")])
+    for word in cells.Split(args, " ", 0).Items() { command.Add(word) }
+    const started = streams.NewSubprocess(command, 0) else fault {
+        values.PrintError("script: pointer " + fault.Message + "\n")
+        return
     }
-    match failure {
-        Some(e): {
-            values.PrintError("script: pointer " + e.Message + "\n")
-        }
-        None: {}
+    discard started
+}
+
+fn findShownButton(label String) Option<sit.WidgetRef> {
+    var tops = sit.WindowGetToplevels()
+    while tops.Len() > 0 {
+        const top = tops.PopFront() else { break }
+        if !top.GetVisible() continue
+        const found = TestScriptFindButton(top.AsWidget(), label)
+        if found.IsSome() return found
     }
+    .None
 }
 
 fn TestScriptMeasureTree(w sit.WidgetRef, depth i32, limit i32) void {
@@ -446,7 +447,7 @@ fn TestScriptMeasureTree(w sit.WidgetRef, depth i32, limit i32) void {
         if !w.AsLabel().IsNone() {
             extra = values.Must(w.AsLabel()).GetLabel()
         }
-        values.PrintError("script: measure " + values.RepeatText(32, depth) + unported("265", "call GLib.Type.name on GLib.Type") + " min=" + format.I32(min) + " " + extra + "\n")
+        values.PrintError("script: measure " + values.RepeatText(32, depth) + w.GetTypeName() + " min=" + format.I32(min) + " " + extra + "\n")
     }
     var c = w.GetFirstChild()
     while !c.IsNone() {
@@ -456,7 +457,8 @@ fn TestScriptMeasureTree(w sit.WidgetRef, depth i32, limit i32) void {
 }
 
 fn TestScriptFindChoice(w sit.WidgetRef, title String) ChoiceRow {
-    if unported("271", "type test Singularity.Apps.Keyframe.ChoiceRow") && unported("271", "member Singularity.Widgets.ActionRow.title of Singularity.Widgets.SelectionRow") == title && w.IsDrawable() return unported("271", "cast from Sit.Widget to Singularity.Apps.Keyframe.ChoiceRow")
+    const row = ChoiceRowOf(w)
+    if !row.IsNull() && row.Action().GetTitle() == title && w.IsDrawable() return row.Clone()
     var c = w.GetFirstChild()
     while !c.IsNone() {
         const r = TestScriptFindChoice(values.Must(c), title)
@@ -467,7 +469,8 @@ fn TestScriptFindChoice(w sit.WidgetRef, title String) ChoiceRow {
 }
 
 fn TestScriptFindStack(w sit.WidgetRef) Option<sit.Stack> {
-    if unported("280", "type test Sit.Stack") return .Some(unported("280", "cast from Sit.Widget to Sit.Stack"))
+    const stack = w.AsStack()
+    if stack.IsSome() return stack
     var c = w.GetFirstChild()
     while !c.IsNone() {
         const r = TestScriptFindStack(values.Must(c))

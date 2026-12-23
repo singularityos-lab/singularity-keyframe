@@ -68,10 +68,12 @@ fn ExportFrame(w KeyframeWindow) void {
     dlg.SetInitialName(w.Doc().Comp().base.Name() + " " + values.Replaced(Format(w.Doc().Time(), w.Doc().Comp().Fps()), ":", "-") + ".png")
     const w2 = w.Clone()
     fibers.Start(fn() void capture(dlg, $w2) {
-        const outcome = dlg.Save(.Some(w2.Clone()), .None)
         var failure Option<values.Fault> = .None
         while true {
-            const f = outcome
+            const f = appcore.ChooseSave(.Some(w2.base().Window), dlg) else fault {
+                failure = .Some(fault)
+                break
+            }
             if f.IsNull() return
             const path = f.GetPath()
             const lower = values.Down(cells.OrEmpty(path))
@@ -142,8 +144,8 @@ fn PrintFrame(w KeyframeWindow) void {
 
 fn Save(doc KeyframeDocument, path String) Result<bool, values.Fault> {
     const comp = doc.Comp()
-    const surface = unported("106", "new Cairo.SvgSurface (Cairo.SvgSurface)")
-    const cr = surface.Canvas()
+    const surface = sit.NewSvgSurface(path, f64.From(comp.Width()), f64.From(comp.Height()))
+    const cr = sit.NewCanvas(surface)
     cr.SetSourceRgb(comp.Background().At(0), comp.Background().At(1), comp.Background().At(2))
     cr.Paint()
     for i in range(comp.Layers().Size() - 1, 0 - 1, -1) {

@@ -1457,7 +1457,7 @@ struct LottieImport implements cells.Handle<LottieImport> {
     fn ImportFile(self, path String) Result<Composition, values.Fault> {
         var text Option<String> = .None
         const got = values.ReadFile(path) else fault { return .Err(fault) }
-        text = .Some(got.Text())
+        text = .Some(values.TextFrom(got, 0))
         const got2 = self.ImportText(cells.OrEmpty(text), values.DirectoryName(path)) else fault { return .Err(fault) }
         return .Ok(got2.Clone())
     }

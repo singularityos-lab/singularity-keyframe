@@ -177,11 +177,9 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
     }
 
     fn Color(self, cr sit.Canvas, name String, alpha f64) void {
-        var c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-        if self.base() {
-            cr.SetSourceRgba(c.Red, c.Green, c.Blue, c.Alpha * alpha)
-        } else {
-            cr.SetSourceRgba(0.85, 0.85, 0.85, alpha)
+        match self.base().AsWidget().LookupColor(name) {
+            Some(c): { cr.SetSourceRgba(c.Red, c.Green, c.Blue, c.Alpha * alpha) }
+            None: { cr.SetSourceRgba(0.85, 0.85, 0.85, alpha) }
         }
     }
 
@@ -199,7 +197,7 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
             cr.MoveTo(f64.From(GraphEditorMargin()), y)
             cr.LineTo(f64.From(w - GraphEditorMargin()), y)
             cr.Stroke()
-            layout.SetText(values.Fixed(self.Yv(y), 1))
+            layout.SetText(i18n.FormatFixed(self.Yv(y), 1))
             self.Color(cr, "window_fg_color", 0.5)
             cr.MoveTo(2.0, y - 8.0)
             layout.Show(cr)
@@ -335,7 +333,7 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
         }
     }
 
-    fn OnPress(self, g sit.Gesture, n i32, x f64, y f64) void {
+    fn OnPress(self, g sit.GestureClick, n i32, x f64, y f64) void {
         self.SetPressX(x)
         self.SetPressY(y)
         self.SetDrag("")
@@ -371,7 +369,7 @@ struct GraphEditor implements cells.Handle<GraphEditor> {
             const kt = l.CompTime(times.At(k))
             const kv = p.SpeedAt(times.At(k) + (-1e-3 if k == p.Keys().Size() - 1 else 1e-3)) if self.SpeedMode() else p.Keys().At(k).Value().At(0)
             if numeric.Hypot(self.Tx(kt) - x, self.Vy(kv) - y) < 7.0 {
-                const st = unported("287", "cast from Sit.Gesture to Sit.GestureClick").GetCurrentEventState()
+                const st = g.GetCurrentEventState()
                 self.Doc().SelectKey(p, p.Keys().At(k), (st & sit.ModifierTypeShiftMask()) != 0)
                 if !self.SpeedMode() {
                     self.SetDrag("key")
