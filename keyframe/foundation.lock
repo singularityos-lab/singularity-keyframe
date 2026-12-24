@@ -167,6 +167,7 @@ edge sinty.shapes sit
 edge sinty.streams sinty.cells
 edge sinty.streams sinty.fibers
 edge sinty.streams sinty.values
+edge sinty.streams sit
 edge sinty.typeset sinty.cells
 edge sinty.typeset sinty.drawing
 edge sinty.typeset sit
