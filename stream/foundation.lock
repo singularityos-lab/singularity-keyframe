@@ -1,5 +1,5 @@
 format foundation.lock/v1
-root keyframe-stream 0.1.0
+root keyframestream 0.1.0
 target linux
 native c keyframe_stream - sha256:76323f2b046d9c34a272262b7b9ee2f2b3e23264ec38deab18b2ccf3b121ec7e
 package dbus 0.1.9 sha256:ab9190361ba02d85cb9f6132c4ba5dc8e65f4e13666bcb559106448ae807e119 registry foundation
@@ -93,12 +93,12 @@ edge keyframe sinty.values
 edge keyframe sit
 edge keyframe sit.gio
 edge keyframe texts
-edge keyframe-stream keyframe
-edge keyframe-stream sinty.cells
-edge keyframe-stream sinty.i18n
-edge keyframe-stream sinty.numeric
-edge keyframe-stream sinty.values
-edge keyframe-stream texts
+edge keyframestream keyframe
+edge keyframestream sinty.cells
+edge keyframestream sinty.i18n
+edge keyframestream sinty.numeric
+edge keyframestream sinty.values
+edge keyframestream texts
 edge linux texts
 edge sinty dbus
 edge sinty download
