@@ -84,7 +84,8 @@ if not get_option('legacy_vala')
     stream_copy = ['cp', '@INPUT@' / 'lib' / 'libkeyframe_stream.so', '@OUTPUT@']
   else
     stream_bundle = files(foundation_stream)
-    stream_copy = ['cp', '@INPUT@', '@OUTPUT@']
+    stream_copy = [find_program('patchelf', native: true), '--set-soname', 'libkeyframe_stream.so',
+                   '--output', '@OUTPUT@', '@INPUT@']
   endif
   stream_library = custom_target('stream-library',
     input: stream_bundle,
