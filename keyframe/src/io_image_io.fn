@@ -45,8 +45,8 @@ fn ImageIOLoad(path String, colorSpace String) Result<rasters.FloatImage, values
         }
     }
     const loaded = sit.NewTextureFromFilename(path) else problem { return .Err(values.NewFault("GdkPixbufError", problem.Message)) }
-    const texture = loaded
-    img = rasters.FloatImageFromTexture(texture, colorSpace == "srgb")
+    img = rasters.FloatImageFromTexture(loaded, colorSpace == "srgb")
+    sit.ReleasePaintable(loaded)
     if colorSpace != "srgb" && colorSpace != "linear" {
         ToWorking(img, colorSpace, "linear-srgb")
     }

@@ -1021,9 +1021,9 @@ struct Lexer implements cells.Handle<Lexer> {
                         const got = self.Template() else fault { return .Err(fault) }
                         t = got.Clone()
                     } else {
-                        if cells.IsLetter(values.UintOfI8(values.SmallOfU8(c))) || c == 95 || c == 36 || i32.From(values.SmallOfU8(c)) >= 0x80 {
+                        if cells.IsLetter(values.UintOfI8(values.SmallOfU8(c))) || c == 95 || c == 36 || i32.From(c) >= 0x80 {
                             const start = self.Pos()
-                            while cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(self.Peek(0)))) || self.Peek(0) == 95 || self.Peek(0) == 36 || i32.From(values.SmallOfU8(self.Peek(0))) >= 0x80 {
+                            while cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(self.Peek(0)))) || self.Peek(0) == 95 || self.Peek(0) == 36 || i32.From(self.Peek(0)) >= 0x80 {
                                 self.SetPos(self.Pos() + 1)
                             }
                             t = NewToken(TK.Ident, cells.Substring(self.Src(), start, self.Pos() - start), self.Line())

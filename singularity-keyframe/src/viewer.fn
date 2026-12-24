@@ -204,7 +204,15 @@ struct Viewer implements cells.Handle<Viewer> {
 
     fn Texture(self) Option<sit.Texture> { cells.Read(self.cell, fn(data viewerData) Option<sit.Texture> { data.texture }) }
 
-    fn SetTexture(self, value Option<sit.Texture>) void { self.cell.Edit(fn(&data viewerData) void capture(value) { data.texture = value }) }
+    /// Shows value and gives the texture shown before back.
+    fn SetTexture(self, value Option<sit.Texture>) void {
+        const before = self.Texture()
+        self.cell.Edit(fn(&data viewerData) void capture(value) { data.texture = value })
+        match before {
+            Some(old): sit.ReleasePaintable(old)
+            None: {}
+        }
+    }
 
     fn Shown(self) RenderRequest { cells.Read(self.cell, fn(data viewerData) RenderRequest { data.shown.Clone() }) }
 

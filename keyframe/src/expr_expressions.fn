@@ -181,7 +181,7 @@ fn Pop() void {
 fn HashString(s String) u32 {
     var h u32 = 2166136261
     for i in range(0, cells.Length(s), 1) {
-        h = h ^ values.UintOfI8(values.SmallOfU8(cells.ByteAt(s, i)))
+        h = h ^ u32.From(cells.ByteAt(s, i))
         h = values.MulU32(h, 16777619)
     }
     return h
@@ -1335,7 +1335,7 @@ fn ExprHostWiggle(it Interpreter, p Property, c ExprContext, args cells.List<JsV
     var seed u32 = 0
     const path = (p.Base.OwnerLayer().IdValue() if !p.Base.OwnerLayer().IsNull() else "") + "/" + p.Base.PathString()
     for i in range(0, cells.Length(path), 1) {
-        seed = values.AddU32(values.MulU32(seed, 31), values.UintOfI8(values.SmallOfU8(cells.ByteAt(path, i))))
+        seed = values.AddU32(values.MulU32(seed, 31), u32.From(cells.ByteAt(path, i)))
     }
     const r = samples.NewDoubles(baseV.Size())
     const dims = numeric.MinInt(3, baseV.Size()) if p.Kind() == PropKind.Color else baseV.Size()

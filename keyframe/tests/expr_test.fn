@@ -463,3 +463,9 @@ test "expr tokens" {
     TestTokens()
     expect(Failures() == 0)
 }
+
+test "expr names and hashes keep accented bytes" {
+    SetInterp(NewInterpreter())
+    expect(Jsn("var città = 4; città * 2") == 8.0)
+    expect(HashString("é") == 513665217)
+}

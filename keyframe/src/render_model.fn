@@ -478,8 +478,8 @@ fn LoadTexture(ti i32, textures jsondoc.Array, images jsondoc.Array, views jsond
             failure = .Some(values.NewFault("model", "unreadable texture"))
             break
         }
-        const tex = got
-        const img = rasters.FloatImageFromTexture(tex, true)
+        const img = rasters.FloatImageFromTexture(got, true)
+        sit.ReleasePaintable(got)
         Premultiply(img)
         return img
     }
