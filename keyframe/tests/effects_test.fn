@@ -597,6 +597,15 @@ fn TestPuppet() void {
     Check(EffectsA(img, 105, 70) > 0.9, "moved pin drags the right end down")
 }
 
+fn addLittle(octets values.Octets, value u32, count i32) void {
+    var rest = value
+    for index in range(0, count, 1) {
+        discard index
+        octets.Add(values.ByteOfU32(rest % 256))
+        rest = rest / 256
+    }
+}
+
 fn WriteGltf() String {
     const pos = samples.SinglesOf([-0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5, -0.5, 0.5, 0.5, -1.0, -0.25, 0.0, 1.0, -0.25, 0.0, 1.0, 0.25, 0.0, -1.0, 0.25, 0.0])
     const items = cells.NewList<u16>(fn(value u16) u16 { value }, fn(left u16, right u16) bool { left == right })
@@ -614,12 +623,12 @@ fn WriteGltf() String {
     items.Add(3)
     const idx = items.Clone()
     const bin = values.NewOctets(0)
-    const pb = pos.Clone()
-    pb.Resize(pos.Size() * 4)
-    bin.AddAll(pb)
-    const ib = idx.Clone()
-    ib.Resize(idx.Size() * 2)
-    bin.AddAll(ib)
+    for value in pos.Items() {
+        addLittle(bin, singleBits(value), 4)
+    }
+    for value in idx.Items() {
+        addLittle(bin, u32.From(value), 2)
+    }
     const b64 = values.EncodeBase64(bin)
     const jsonValue = "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0,1]}],\n\"nodes\":[{\"mesh\":0},{\"mesh\":1}],\n\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":2,\"material\":0}]},{\"primitives\":[{\"attributes\":{\"POSITION\":1},\"indices\":3,\"material\":1}]}],\n\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,0,0,1]}},{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0,0,1,1]}}],\n\"buffers\":[{\"byteLength\":" + format.I32(bin.Size()) + ",\"uri\":\"data:application/octet-stream;base64," + b64 + "\"}],\n\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":96},{\"buffer\":0,\"byteOffset\":96,\"byteLength\":24}],\n\"accessors\":[{\"bufferView\":0,\"byteOffset\":0,\"componentType\":5126,\"count\":4,\"type\":\"VEC3\"},{\"bufferView\":0,\"byteOffset\":48,\"componentType\":5126,\"count\":4,\"type\":\"VEC3\"},\n{\"bufferView\":1,\"byteOffset\":0,\"componentType\":5123,\"count\":6,\"type\":\"SCALAR\"},{\"bufferView\":1,\"byteOffset\":12,\"componentType\":5123,\"count\":6,\"type\":\"SCALAR\"}]}"
     const path = values.JoinPath([EffectsOutdir(), "planes.gltf"])
