@@ -1852,7 +1852,7 @@ fn NodeArray(node jsondoc.Node) samples.Doubles {
 fn ToString(node jsondoc.Node, pretty bool) String {
     const g = jsondoc.NewGenerator()
     g.SetPretty(pretty)
-    discard g.IsNull()
+    g.SetIndent(1)
     g.SetRoot(node)
     return g.ToData()
 }
