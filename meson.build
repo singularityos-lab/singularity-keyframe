@@ -14,6 +14,7 @@ if get_option('legacy_vala')
   subdir('legacy')
 elif foundation_binary == ''
   foundationc = find_program('foundationc')
+  run_command('foundation', 'package', 'prepare', meson.current_source_dir() / 'singularity-keyframe', check: true)
   custom_target('singularity-keyframe',
     output: 'singularity-keyframe',
     command: [foundationc, 'build', meson.current_source_dir() / 'singularity-keyframe',
@@ -23,6 +24,7 @@ elif foundation_binary == ''
     install: true,
     install_dir: get_option('bindir')
   )
+  run_command('foundation', 'package', 'prepare', meson.current_source_dir() / 'singularity-keyframe-render', check: true)
   custom_target('singularity-keyframe-render',
     output: 'singularity-keyframe-render',
     command: [foundationc, 'build', meson.current_source_dir() / 'singularity-keyframe-render',
@@ -53,6 +55,7 @@ chromatic_dir = get_option('libdir') / 'singularity-keyframe' / 'plugins' / 'chr
 
 if not get_option('legacy_vala')
   if foundation_chromatic == ''
+    run_command('foundation', 'package', 'prepare', meson.current_source_dir() / 'chromatic', check: true)
     chromatic_bundle = custom_target('chromatic-bundle',
       output: 'chromatic-bundle',
       command: [find_program('foundationc'), 'build-library', meson.current_source_dir() / 'chromatic',
@@ -75,6 +78,7 @@ if not get_option('legacy_vala')
   install_data('chromatic/chromatic-aberration.plugin', install_dir: chromatic_dir)
 
   if foundation_stream == ''
+    run_command('foundation', 'package', 'prepare', meson.current_source_dir() / 'stream', check: true)
     stream_bundle = custom_target('stream-bundle',
       output: 'stream-bundle',
       command: [find_program('foundationc'), 'build-library', meson.current_source_dir() / 'stream',

@@ -1,6 +1,6 @@
 package keyframe
 
-import draw
+import sinty.draw
 import sinty.cells
 import sinty.numeric
 import sinty.samples
