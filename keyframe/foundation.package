@@ -29,3 +29,4 @@ dependency sinty.values ^0.1.0 registry foundation
 dependency texts ^0.1.15 registry foundation
 dependency sit ^1.0.0 registry foundation
 dependency sit.gio ^1.0.0 registry foundation
+dependency sinty.scan ^0.1.0 registry foundation

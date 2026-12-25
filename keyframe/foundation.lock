@@ -30,7 +30,8 @@ package sinty.numeric 0.1.5 sha256:172252473022b74fd465d2b8d336f9778e6fdc8753fbf
 package sinty.platform 0.1.0 sha256:4c700fea37907233d213b131f069d59757de8cb5e29d17c29b2da2ffa7560882 registry foundation
 package sinty.rasters 0.1.0 sha256:32c6ed3cefba1ee3da96994833090783de5cd4be7d34214f76de9412ae33d954 registry foundation
 package sinty.samples 0.1.0 sha256:9ac953104d0548d63715f7a8485f7ef5d402c444b60f9c99b06f91052f888533 registry foundation
-package sinty.shapes 0.1.0 sha256:5d14f8c9b35ad46f8f20770eff379179f15cc024d2ad5447622a7ea11871198e registry foundation
+package sinty.scan 0.1.0 sha256:68149877c7f97824f833c8e555dee114a16898a5d4125c1feca0d4e3027cb782 registry foundation
+package sinty.shapes 0.1.1 sha256:55c54b10da7750190f1ba7c11182a7c727a92d4fd089a6e94e5262ef3b40d559 registry foundation
 package sinty.sqlite 0.1.0 sha256:a323e89b84baf8562c9141bc4f6f81dc52a247a9fc3dd2f718dc5d2d2002036a registry foundation
 package sinty.streams 0.1.0 sha256:f9876f79fd7036de216211d8210ebaf50c32143a5597ec32c7c1d6d121ab1ec8 registry foundation
 package sinty.style 0.1.2 sha256:077093773d82de489ea2cb465d8277e1937a04993d8b4506bf6fab55713f4a47 registry foundation
@@ -71,6 +72,7 @@ edge keyframe sinty.numeric
 edge keyframe sinty.platform
 edge keyframe sinty.rasters
 edge keyframe sinty.samples
+edge keyframe sinty.scan
 edge keyframe sinty.shapes
 edge keyframe sinty.streams
 edge keyframe sinty.typeset
@@ -167,10 +169,12 @@ edge sinty.rasters sinty.samples
 edge sinty.rasters sinty.values
 edge sinty.rasters sit
 edge sinty.samples sinty.cells
+edge sinty.scan sinty.cells
 edge sinty.shapes sinty.cells
 edge sinty.shapes sinty.numeric
 edge sinty.shapes sinty.platform
 edge sinty.shapes sinty.samples
+edge sinty.shapes sinty.scan
 edge sinty.shapes sinty.values
 edge sinty.shapes sit
 edge sinty.sqlite sinty.cells
