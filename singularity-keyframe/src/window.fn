@@ -7,6 +7,7 @@ import sinty.cells
 import sinty.collections as collections
 import sinty.fibers
 import sinty.i18n
+import sinty.live
 import keyframe
 import sinty.numeric
 import sinty.platform
@@ -88,7 +89,17 @@ struct keyframeWindowData {
     undoBubble Option<sit.Button>
     redoBubble Option<sit.Button>
     closeConfirmed bool
+    joining live.SharedDocument
     autosaveSource u32
+}
+
+struct weakKeyframeWindow {
+    native Option<sinty.AppWindow>
+    cell cells.Weak<keyframeWindowData>
+
+    fn Clone(self) weakKeyframeWindow { weakKeyframeWindow { native = self.native cell = self.cell.Clone() } }
+
+    fn Get(self) KeyframeWindow { KeyframeWindow { native = self.native cell = self.cell.Get() } }
 }
 
 struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
@@ -96,6 +107,13 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
     cell cells.Cell<keyframeWindowData>
 
     fn Clone(self) KeyframeWindow { KeyframeWindow { native = self.native cell = self.cell.Clone() } }
+
+    fn Weak(self) weakKeyframeWindow { weakKeyframeWindow { native = self.native cell = self.cell.Weak() } }
+
+    /// The project of another person this window waits for.
+    fn Joining(self) live.SharedDocument { cells.Read(self.cell, fn(data keyframeWindowData) live.SharedDocument { data.joining.Clone() }) }
+
+    fn SetJoining(self, value live.SharedDocument) void { self.cell.Edit(fn(&data keyframeWindowData) void capture(value) { data.joining = value.Clone() }) }
 
     fn Same(self, other KeyframeWindow) bool { self.cell.Same(other.cell) }
 
@@ -251,6 +269,15 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         self.Track(self.Base().AddBubbleIcon("keyframe-render-symbolic", Tr("Render Queue (Ctrl+Alt+M)"), fn() void capture($owner9) {
             values.Must(owner9.Base().Window.AsApplicationWindow()).ActivateAction("render-queue", .None)
         }).AsWidget())
+        const sharer = self.Weak()
+        match live.AddWorkTogether(self.Base(), fn() live.SharedDocument capture($sharer) {
+            const w = sharer.Get()
+            if w.IsNull() return live.NoSharedDocument()
+            TogetherOf(w)
+        }) {
+            Some(button): { self.Track(button) }
+            None: {}
+        }
     }
 
     fn Track(self, w sit.WidgetRef) void {
@@ -279,6 +306,8 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
     }
 
     fn LoadIntoWorkspace(self, p keyframe.Project) void {
+        self.Doc().stopSharing()
+        self.Doc().SetShared(live.NoSharedDocument())
         if self.ContentStack().GetVisibleChildName() == "workspace" {
             self.Doc().ReplaceProject(p)
         } else {
@@ -286,6 +315,10 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             self.SetDoc(NewKeyframeDocument(p))
             self.BuildWorkspace()
             self.Doc().OpenComp(p.Compositions().At(0) if p.Compositions().Size() > 0 else keyframe.NoComposition())
+        }
+        if !self.Joining().IsNull() {
+            self.Doc().SetShared(self.Joining())
+            self.SetJoining(live.NoSharedDocument())
         }
         self.ContentStack().SetVisibleChildName("workspace")
         for w in self.DocBubbles().Items() {
@@ -1078,6 +1111,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
         if self.ContentStack().GetVisibleChildName() != "workspace" return
         if !self.ConfirmDiscard() return
         self.Doc().Stop()
+        self.Doc().stopSharing()
         self.Doc().Close()
         self.SetDoc(NewKeyframeDocument(keyframe.NewProject()))
         self.ShowWelcome()
@@ -1089,6 +1123,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
                 discard sit.RemoveSource(self.AutosaveSource())
             }
             self.SetAutosaveSource(0)
+            self.Doc().stopSharing()
             self.Doc().Close()
             return false
         }
@@ -2040,6 +2075,7 @@ fn keyframeWindowFields() keyframeWindowData {
         undoBubble = .None
         redoBubble = .None
         closeConfirmed = false
+        joining = live.NoSharedDocument()
         autosaveSource = 0
     }
 }

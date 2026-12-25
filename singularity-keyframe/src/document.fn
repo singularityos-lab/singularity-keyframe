@@ -3,6 +3,7 @@ package main
 import sinty.appcore
 import sinty
 import sinty.cells
+import sinty.live
 import keyframe
 import sinty.numeric
 import sinty.rasters
@@ -294,12 +295,12 @@ struct RenderService implements cells.Handle<RenderService> {
             if !turn.running return
             const req = turn.req.Clone()
             if local.IsNull() || turn.revision != seenRevision {
-                const live = self.live()
-                if live.IsNull() continue
-                const got = keyframe.Restore(turn.text, live.BaseDir()) else { continue }
+                const source = self.live()
+                if source.IsNull() continue
+                const got = keyframe.Restore(turn.text, source.BaseDir()) else { continue }
                 local = got.Clone()
-                local.SetBaseDir(live.BaseDir())
-                local.SetBitDepth(live.BitDepth())
+                local.SetBaseDir(source.BaseDir())
+                local.SetBitDepth(source.BitDepth())
                 renderer.SetProject(local.Clone())
                 renderer.Media().ApplyProject(local)
                 seenRevision = turn.revision
@@ -328,9 +329,9 @@ struct RenderService implements cells.Handle<RenderService> {
 
 fn NoRenderService() RenderService { RenderService { cell = cells.NullCell<renderServiceData>() } }
 
-fn NewRenderService(live keyframe.Project) RenderService {
+fn NewRenderService(source keyframe.Project) RenderService {
     const made = RenderService { cell = cells.NewCell(renderServiceData {
-        live = live.Weak()
+        live = source.Weak()
         renderer = keyframe.NewKeyframeRenderer(keyframe.NewProject())
         bell = cells.NewBell()
         pending = NoRenderRequest()
@@ -346,14 +347,14 @@ fn NewRenderService(live keyframe.Project) RenderService {
         prefetchProgressEvent = cells.NewSignal<renderServicePrefetchProgress>()
     }) }
     const owner = made.Clone()
-    const source = live.Weak()
-    discard live.OnChanged(fn(c keyframe.Composition, l keyframe.KeyframeLayer) void capture($owner, $source) {
+    const held = source.Weak()
+    discard source.OnChanged(fn(c keyframe.Composition, l keyframe.KeyframeLayer) void capture($owner, $held) {
         owner.changed()
-        const project = source.Get()
+        const project = held.Get()
         if !c.IsNull() && !project.IsNull() { owner.Renderer().Cache().Invalidate(project, c, l) }
     })
     const owner2 = made.Clone()
-    discard live.OnStructureChanged(fn() void capture($owner2) {
+    discard source.OnStructureChanged(fn() void capture($owner2) {
         owner2.changed()
         owner2.Renderer().Cache().Clear()
     })
@@ -391,6 +392,7 @@ fn NewDocumentCallback($run fn() void) DocumentCallback { DocumentCallback { cel
 fn runDocumentCallback(call fn() void) void { call() }
 
 struct keyframeDocumentData {
+    shared live.SharedDocument
     selection cells.List<keyframe.KeyframeLayer>
     activeProperty keyframe.Property
     selectedKeys cells.List<keyframe.Keyframe>
@@ -562,13 +564,19 @@ struct KeyframeDocument implements cells.Handle<KeyframeDocument> {
 
     fn OnContentChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.contentChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
 
-    fn EmitContentChanged(self) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.contentChangedEvent.Clone() }).Emit(true) }
+    fn EmitContentChanged(self) void {
+        cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.contentChangedEvent.Clone() }).Emit(true)
+        self.shareChange()
+    }
 
     fn ForgetContentChanged(self, id u64) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.contentChangedEvent.Clone() }).Disconnect(id) }
 
     fn OnStructureChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.structureChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
 
-    fn EmitStructureChanged(self) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.structureChangedEvent.Clone() }).Emit(true) }
+    fn EmitStructureChanged(self) void {
+        cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.structureChangedEvent.Clone() }).Emit(true)
+        self.shareChange()
+    }
 
     fn ForgetStructureChanged(self, id u64) void { cells.Read(self.cell, fn(data keyframeDocumentData) cells.Signal<bool> { data.structureChangedEvent.Clone() }).Disconnect(id) }
 
@@ -699,9 +707,32 @@ struct KeyframeDocument implements cells.Handle<KeyframeDocument> {
         self.EmitSelectionChanged()
     }
 
+    /// The project as people share it, or a null one.
+    fn Shared(self) live.SharedDocument { cells.Read(self.cell, fn(data keyframeDocumentData) live.SharedDocument { data.shared.Clone() }) }
+
+    fn SetShared(self, value live.SharedDocument) void { self.cell.Edit(fn(&data keyframeDocumentData) void capture(value) { data.shared = value.Clone() }) }
+
+    fn stateNow(self) String {
+        const now = keyframe.Snapshot(self.Project())
+        if !self.Shared().IsNull() { self.Shared().Remember(now) }
+        now
+    }
+
+    /// Shows the project with what other people changed.
+    fn TakeShared(self, source String) Result<bool, values.Fault> {
+        const read = keyframe.Restore(source, self.Project().BaseDir()) else fault { return .Err(fault) }
+        discard read
+        self.show(source)
+        .Ok(true)
+    }
+
+    fn stopSharing(self) void { if !self.Shared().IsNull() { self.Shared().Stop() } }
+
+    fn shareChange(self) void { if !self.Shared().IsNull() { self.Shared().Changed() } }
+
     fn BeginEdit(self, label String) void {
         if !self.PendingSnapshot().IsNone() return
-        self.SetPendingSnapshot(.Some(keyframe.Snapshot(self.Project())))
+        self.SetPendingSnapshot(.Some(self.stateNow()))
         self.SetLastAction(strings.Copy(label))
     }
 
@@ -754,7 +785,7 @@ struct KeyframeDocument implements cells.Handle<KeyframeDocument> {
 
     fn Undo(self) void {
         if self.UndoStack().Size() == 0 return
-        const current = keyframe.Snapshot(self.Project())
+        const current = self.stateNow()
         const prev = self.UndoStack().RemoveAt(self.UndoStack().Size() - 1)
         self.RedoStack().Add(strings.Copy(current))
         self.Restore(prev)
@@ -762,13 +793,21 @@ struct KeyframeDocument implements cells.Handle<KeyframeDocument> {
 
     fn Redo(self) void {
         if self.RedoStack().Size() == 0 return
-        const current = keyframe.Snapshot(self.Project())
+        const current = self.stateNow()
         const next = self.RedoStack().RemoveAt(self.RedoStack().Size() - 1)
         self.UndoStack().Add(strings.Copy(current))
         self.Restore(next)
     }
 
     fn Restore(self, snap String) void {
+        if self.Shared().IsNull() {
+            self.show(snap)
+            return
+        }
+        self.show(self.Shared().Rebase(snap))
+    }
+
+    fn show(self, snap String) void {
         const compId Option<String> = .Some(self.Comp().Base.IdValue()) if !self.Comp().IsNull() else .None
         const selIds = cells.Texts()
         for l in self.Selection().Items() {
@@ -948,6 +987,7 @@ fn NoKeyframeDocument() KeyframeDocument { KeyframeDocument { cell = cells.NullC
 fn keyframeDocumentFields() keyframeDocumentData {
 
     keyframeDocumentData {
+        shared = live.NoSharedDocument()
         selection = cells.Handles<keyframe.KeyframeLayer>()
         activeProperty = keyframe.NoProperty()
         selectedKeys = cells.Handles<keyframe.Keyframe>()

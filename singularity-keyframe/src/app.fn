@@ -6,6 +6,7 @@ import sinty.appcore
 import sinty.cells
 import sinty.collections as collections
 import sinty.i18n as i18n
+import sinty.live
 import sinty.numeric
 import sinty.platform
 import sinty.values
@@ -170,6 +171,8 @@ struct keyframeState implements sinty.AppState<keyframeState> {
         self.app.installActions()
         self.app.buildMenu()
         KeyframeIntentsInstall(self.app)
+        const joiner = self.app.Clone()
+        live.ServeInvitations(host, togetherKind(), "/dev/sinty/keyframe/Collab", fn(session String, snapshot String, from String) void capture($joiner) { TogetherJoin(joiner, session, snapshot, from) })
         self.app.installAccels()
     }
 

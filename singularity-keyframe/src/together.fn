@@ -1,0 +1,64 @@
+package main
+
+import sinty.cells
+import sinty.live
+import sinty.values
+import keyframe
+
+fn togetherKind() String { "Animation" }
+
+fn newSharedAnimation(window KeyframeWindow) live.SharedDocument {
+    const reader = window.Weak()
+    const writer = window.Weak()
+    const titled = window.Weak()
+    const worker = window.Weak()
+    const teller = window.Weak()
+    live.NewSharedDocument(togetherKind(), "keyframe-live", cells.Texts(), live.SharedDocumentHooks {
+        Read = fn() String capture($reader) {
+            const w = reader.Get()
+            if w.IsNull() return "{}"
+            keyframe.Snapshot(w.Doc().Project())
+        }
+        Write = fn(source String) Result<bool, values.Fault> capture($writer) {
+            const w = writer.Get()
+            if w.IsNull() return .Ok(false)
+            if w.Joining().IsNull() return w.Doc().TakeShared(source)
+            const p = keyframe.Restore(source, "") else fault { return .Err(fault) }
+            w.LoadIntoWorkspace(p)
+            .Ok(true)
+        }
+        Title = fn() String capture($titled) {
+            const w = titled.Get()
+            if w.IsNull() || w.Doc().Project().Path() == "" return Tr("Untitled")
+            values.BaseName(w.Doc().Project().Path())
+        }
+        Busy = fn() bool capture($worker) {
+            const w = worker.Get()
+            !w.IsNull() && !w.Doc().PendingSnapshot().IsNone()
+        }
+        Claim = fn(floor i32) void { discard floor }
+        Tell = fn(message String) void capture($teller) {
+            const w = teller.Get()
+            if !w.IsNull() { w.Toast(message) }
+        }
+    })
+}
+
+/// Returns the shared project of the window, made anew when the last one ended.
+fn TogetherOf(window KeyframeWindow) live.SharedDocument {
+    if window.ContentStack().GetVisibleChildName() != "workspace" return live.NoSharedDocument()
+    const held = window.Doc().Shared()
+    if !held.IsNull() && !held.Ended() return held
+    const made = newSharedAnimation(window)
+    window.Doc().SetShared(made)
+    made
+}
+
+/// Opens a window on the project another person shares.
+fn TogetherJoin(app KeyframeApp, session String, snapshot String, from String) void {
+    const window = NewKeyframeWindow(app)
+    window.Base().Present()
+    const made = newSharedAnimation(window)
+    window.SetJoining(made)
+    made.Join(session, snapshot, from)
+}

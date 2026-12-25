@@ -159,6 +159,8 @@ if iride.found()
   )
 endif
 
+install_data('data/capabilities/dev.sinty.Collab.Animation1.ini',
+  install_dir: get_option('datadir') / 'singularity' / 'capabilities')
 keyframe_service_conf = configuration_data()
 keyframe_service_conf.set('bindir', get_option('prefix') / get_option('bindir'))
 configure_file(
