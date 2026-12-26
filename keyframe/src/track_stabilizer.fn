@@ -260,9 +260,11 @@ fn ApplyEffect(ctx EffectContext, fx PropGroup, t f64) void {
     const inv2 = inv.Clone()
     const src2 = src.Clone()
     rasters.Range(dst.Height(), rasters.NewRangeFunc(fn(st i32, en i32) void capture($dst2, $buf2, framing, $width2, s, $height2, cx, cy, $inv2, $src2) {
+        const dst2Data = dst2.Data()
+        const dst2Width = dst2.Width()
         for y in range(st, en, 1) {
             var x = 0
-            while x < dst2.Width() {
+            while x < dst2Width {
                 var lx = 0.0
                 var ly = 0.0
                 buf2.ToLayer(f64.From(x) + 0.5, f64.From(y) + 0.5, &lx, &ly)
@@ -290,11 +292,11 @@ fn ApplyEffect(ctx EffectContext, fx PropGroup, t f64) void {
                 var b = 0.0
                 var a = 0.0
                 SamplePremul(src2, px, py, &r, &g, &b, &a)
-                const o = dst2.Offset(x, y)
-                dst2.Data().Set(values.IntOfU64(o), r)
-                dst2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
-                dst2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
-                dst2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                const o = values.UlongOfI32((y * dst2Width + x) * 4)
+                dst2Data.Set(values.IntOfU64(o), r)
+                dst2Data.Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                dst2Data.Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                dst2Data.Set(values.IntOfU64(values.AddU64(o, 3)), a)
                 x += 1
             }
         }

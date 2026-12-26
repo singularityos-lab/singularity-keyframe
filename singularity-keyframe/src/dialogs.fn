@@ -11,6 +11,7 @@ import sinty.samples
 import sinty.values
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 fn ExtraNames() cells.List<String> {
@@ -118,7 +119,7 @@ fn EasingPresetsApply(name String, p keyframe.Property, k keyframe.Keyframe) voi
 }
 
 struct textResultData {
-    run fn(String) void
+    run shared.Shared<fn(String) void>
 }
 
 struct TextResult implements cells.Handle<TextResult> {
@@ -132,14 +133,15 @@ struct TextResult implements cells.Handle<TextResult> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, text String) void { self.cell.With(fn(data textResultData) void capture(text) { runTextResult(data.run, text) }) }
+    fn Call(self, text String) void {
+        const held = cells.Read(self.cell, fn(data textResultData) shared.Shared<fn(String) void> { data.run.Clone() })
+        held.With(fn(run fn(String) void) void capture(text) { run(text) })
+    }
 }
 
 fn NoTextResult() TextResult { TextResult { cell = cells.NullCell<textResultData>() } }
 
-fn NewTextResult($run fn(String) void) TextResult { TextResult { cell = cells.NewCell<textResultData>(textResultData { run = run }) } }
-
-fn runTextResult(call fn(String) void, text String) void { call(text) }
+fn NewTextResult($run fn(String) void) TextResult { TextResult { cell = cells.NewCell<textResultData>(textResultData { run = shared.New<fn(String) void>($run) }) } }
 
 fn Make(w KeyframeWindow, title String, primary String, style sinty.ConfirmActionStyle) sinty.ConfirmDialog {
     const d = sinty.NewConfirmDialog(w.Base().Window, title, "", "", primary, style)

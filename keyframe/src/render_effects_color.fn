@@ -5,10 +5,11 @@ import sinty.numeric
 import sinty.rasters
 import sinty.samples
 import sinty.values
+import std.shared
 import std.text as strings
 
 struct displayFuncData {
-    run fn(&f64, &f64, &f64) void
+    run shared.Shared<fn(&f64, &f64, &f64) void>
 }
 
 struct DisplayFunc implements cells.Handle<DisplayFunc> {
@@ -22,14 +23,15 @@ struct DisplayFunc implements cells.Handle<DisplayFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, &r f64, &g f64, &b f64) void { self.cell.With(fn(data displayFuncData) void capture(&r, &g, &b) { runDisplayFunc(data.run, &r, &g, &b) }) }
+    fn Call(self, &r f64, &g f64, &b f64) void {
+        const held = cells.Read(self.cell, fn(data displayFuncData) shared.Shared<fn(&f64, &f64, &f64) void> { data.run.Clone() })
+        held.With(fn(run fn(&f64, &f64, &f64) void) void capture(&r, &g, &b) { run(&r, &g, &b) })
+    }
 }
 
 fn NoDisplayFunc() DisplayFunc { DisplayFunc { cell = cells.NullCell<displayFuncData>() } }
 
-fn NewDisplayFunc($run fn(&f64, &f64, &f64) void) DisplayFunc { DisplayFunc { cell = cells.NewCell<displayFuncData>(displayFuncData { run = run }) } }
-
-fn runDisplayFunc(call fn(&f64, &f64, &f64) void, &r f64, &g f64, &b f64) void { call(&r, &g, &b) }
+fn NewDisplayFunc($run fn(&f64, &f64, &f64) void) DisplayFunc { DisplayFunc { cell = cells.NewCell<displayFuncData>(displayFuncData { run = shared.New<fn(&f64, &f64, &f64) void>($run) }) } }
 
 struct curvePointsData {
     xs samples.Doubles
@@ -198,14 +200,15 @@ fn EffectsColorRegister() void {
             const img = ctx.Buf().Img()
             const n = img.PixelCount()
             var i u64 = 0
+            const imgData = img.Data()
             while i < n {
-                const a = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+                const a = imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
                 const na = values.Single(ob + values.Single(values.Single(ow - ob) * values.Single(numeric.Pow(numeric.Clamp(values.Single(values.Single(a - ib) / span), 0.0, 1.0), values.Single(1.0 / gm)))))
                 const k = values.Single(na / a) if a > 9.999999974752427e-07 else 0.0
                 for c in range(0, 3, 1) {
-                    img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * k))
+                    imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * k))
                 }
-                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), na)
+                imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), na)
                 i = values.AddU64(i, 1)
             }
             return

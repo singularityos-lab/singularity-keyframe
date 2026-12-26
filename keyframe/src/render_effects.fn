@@ -6,10 +6,11 @@ import sinty.rasters
 import sinty.samples
 import sinty.values
 import std.format
+import std.shared
 import std.text as strings
 
 struct effectBuildData {
-    run fn(PropGroup) void
+    run shared.Shared<fn(PropGroup) void>
 }
 
 struct EffectBuild implements cells.Handle<EffectBuild> {
@@ -23,17 +24,18 @@ struct EffectBuild implements cells.Handle<EffectBuild> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, params PropGroup) void { self.cell.With(fn(data effectBuildData) void capture(params) { runEffectBuild(data.run, params) }) }
+    fn Call(self, params PropGroup) void {
+        const held = cells.Read(self.cell, fn(data effectBuildData) shared.Shared<fn(PropGroup) void> { data.run.Clone() })
+        held.With(fn(run fn(PropGroup) void) void capture(params) { run(params) })
+    }
 }
 
 fn NoEffectBuild() EffectBuild { EffectBuild { cell = cells.NullCell<effectBuildData>() } }
 
-fn NewEffectBuild($run fn(PropGroup) void) EffectBuild { EffectBuild { cell = cells.NewCell<effectBuildData>(effectBuildData { run = run }) } }
-
-fn runEffectBuild(call fn(PropGroup) void, params PropGroup) void { call(params) }
+fn NewEffectBuild($run fn(PropGroup) void) EffectBuild { EffectBuild { cell = cells.NewCell<effectBuildData>(effectBuildData { run = shared.New<fn(PropGroup) void>($run) }) } }
 
 struct effectApplyData {
-    run fn(EffectContext, PropGroup, f64) void
+    run shared.Shared<fn(EffectContext, PropGroup, f64) void>
 }
 
 struct EffectApply implements cells.Handle<EffectApply> {
@@ -47,17 +49,18 @@ struct EffectApply implements cells.Handle<EffectApply> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, ctx EffectContext, fx PropGroup, t f64) void { self.cell.With(fn(data effectApplyData) void capture(ctx, fx, t) { runEffectApply(data.run, ctx, fx, t) }) }
+    fn Call(self, ctx EffectContext, fx PropGroup, t f64) void {
+        const held = cells.Read(self.cell, fn(data effectApplyData) shared.Shared<fn(EffectContext, PropGroup, f64) void> { data.run.Clone() })
+        held.With(fn(run fn(EffectContext, PropGroup, f64) void) void capture(ctx, fx, t) { run(ctx, fx, t) })
+    }
 }
 
 fn NoEffectApply() EffectApply { EffectApply { cell = cells.NullCell<effectApplyData>() } }
 
-fn NewEffectApply($run fn(EffectContext, PropGroup, f64) void) EffectApply { EffectApply { cell = cells.NewCell<effectApplyData>(effectApplyData { run = run }) } }
-
-fn runEffectApply(call fn(EffectContext, PropGroup, f64) void, ctx EffectContext, fx PropGroup, t f64) void { call(ctx, fx, t) }
+fn NewEffectApply($run fn(EffectContext, PropGroup, f64) void) EffectApply { EffectApply { cell = cells.NewCell<effectApplyData>(effectApplyData { run = shared.New<fn(EffectContext, PropGroup, f64) void>($run) }) } }
 
 struct effectMarginData {
-    run fn(PropGroup, f64) f64
+    run shared.Shared<fn(PropGroup, f64) f64>
 }
 
 struct EffectMargin implements cells.Handle<EffectMargin> {
@@ -71,14 +74,18 @@ struct EffectMargin implements cells.Handle<EffectMargin> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, fx PropGroup, t f64) f64 { cells.Read(self.cell, fn(data effectMarginData) f64 capture(fx, t) { runEffectMargin(data.run, fx, t) }) }
+    fn Call(self, fx PropGroup, t f64) f64 {
+        const held = cells.Read(self.cell, fn(data effectMarginData) shared.Shared<fn(PropGroup, f64) f64> { data.run.Clone() })
+        var given Option<f64> = .None
+        held.With(fn(run fn(PropGroup, f64) f64) void capture(fx, t, &given) { given = .Some(run(fx, t)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoEffectMargin() EffectMargin { EffectMargin { cell = cells.NullCell<effectMarginData>() } }
 
-fn NewEffectMargin($run fn(PropGroup, f64) f64) EffectMargin { EffectMargin { cell = cells.NewCell<effectMarginData>(effectMarginData { run = run }) } }
-
-fn runEffectMargin(call fn(PropGroup, f64) f64, fx PropGroup, t f64) f64 { call(fx, t) }
+fn NewEffectMargin($run fn(PropGroup, f64) f64) EffectMargin { EffectMargin { cell = cells.NewCell<effectMarginData>(effectMarginData { run = shared.New<fn(PropGroup, f64) f64>($run) }) } }
 
 struct effectDefData {
     id String
@@ -260,20 +267,22 @@ struct EffectContext implements cells.Handle<EffectContext> {
         const m2 = m.Clone()
         const compImg2 = compImg.Clone()
         rasters.Range(outImg.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($outImg2, $m2, $compImg2) {
+            const outImg2Data = outImg2.Data()
+            const outImg2Width = outImg2.Width()
             for y in range(s, e, 1) {
                 var x = 0
-                while x < outImg2.Width() {
+                while x < outImg2Width {
                     const c = m2.TransformPoint(NewVec3(f64.From(x) + 0.5, f64.From(y) + 0.5, 0.0))
                     var r = 0.0
                     var g = 0.0
                     var b = 0.0
                     var a = 0.0
                     SamplePremul(compImg2.Img(), c.X - f64.From(compImg2.X()), c.Y - f64.From(compImg2.Y()), &r, &g, &b, &a)
-                    const o = outImg2.Offset(x, y)
-                    outImg2.Data().Set(values.IntOfU64(o), r)
-                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
-                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
-                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                    const o = values.UlongOfI32((y * outImg2Width + x) * 4)
+                    outImg2Data.Set(values.IntOfU64(o), r)
+                    outImg2Data.Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                    outImg2Data.Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                    outImg2Data.Set(values.IntOfU64(values.AddU64(o, 3)), a)
                     x += 1
                 }
             }
@@ -455,7 +464,7 @@ fn EffectRegistryIdOf(fx PropGroup) String {
 }
 
 struct pixelFuncData {
-    run fn(&f64, &f64, &f64, &f64) void
+    run shared.Shared<fn(&f64, &f64, &f64, &f64) void>
 }
 
 struct PixelFunc implements cells.Handle<PixelFunc> {
@@ -469,34 +478,37 @@ struct PixelFunc implements cells.Handle<PixelFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, &r f64, &g f64, &b f64, &a f64) void { self.cell.With(fn(data pixelFuncData) void capture(&r, &g, &b, &a) { runPixelFunc(data.run, &r, &g, &b, &a) }) }
+    fn Call(self, &r f64, &g f64, &b f64, &a f64) void {
+        const held = cells.Read(self.cell, fn(data pixelFuncData) shared.Shared<fn(&f64, &f64, &f64, &f64) void> { data.run.Clone() })
+        held.With(fn(run fn(&f64, &f64, &f64, &f64) void) void capture(&r, &g, &b, &a) { run(&r, &g, &b, &a) })
+    }
 }
 
 fn NoPixelFunc() PixelFunc { PixelFunc { cell = cells.NullCell<pixelFuncData>() } }
 
-fn NewPixelFunc($run fn(&f64, &f64, &f64, &f64) void) PixelFunc { PixelFunc { cell = cells.NewCell<pixelFuncData>(pixelFuncData { run = run }) } }
-
-fn runPixelFunc(call fn(&f64, &f64, &f64, &f64) void, &r f64, &g f64, &b f64, &a f64) void { call(&r, &g, &b, &a) }
+fn NewPixelFunc($run fn(&f64, &f64, &f64, &f64) void) PixelFunc { PixelFunc { cell = cells.NewCell<pixelFuncData>(pixelFuncData { run = shared.New<fn(&f64, &f64, &f64, &f64) void>($run) }) } }
 
 fn PerPixel(img rasters.FloatImage, f PixelFunc) void {
     const img2 = img.Clone()
     const f2 = f.Clone()
     rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, $f2) {
         var i = values.MulU64(values.UlongOfI32(s), values.UlongOfI32(img2.Width()))
-        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2.Width())) {
-            var a = img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+        const img2Data = img2.Data()
+        const img2Width = img2.Width()
+        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2Width)) {
+            var a = img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
             if a <= 0.0 {
                 i = values.AddU64(i, 1)
                 continue
             }
-            var r = values.Single(img2.Data().At(values.IntOfU64(values.MulU64(i, 4))) / a)
-            var g = values.Single(img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) / a)
-            var b = values.Single(img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) / a)
+            var r = values.Single(img2Data.At(values.IntOfU64(values.MulU64(i, 4))) / a)
+            var g = values.Single(img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) / a)
+            var b = values.Single(img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) / a)
             f2.Call(&r, &g, &b, &a)
-            img2.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r * a))
-            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g * a))
-            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b * a))
-            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), a)
+            img2Data.Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r * a))
+            img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g * a))
+            img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b * a))
+            img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), a)
             i = values.AddU64(i, 1)
         }
     }), 8)
@@ -507,8 +519,10 @@ fn MixOriginal(img rasters.FloatImage, orig rasters.FloatImage, amount f64) void
     const k = values.Single(numeric.Clamp(amount, 0.0, 1.0))
     const n = values.MulU64(img.PixelCount(), 4)
     var i u64 = 0
+    const imgData = img.Data()
+    const origData = orig.Data()
     while i < n {
-        img.Data().Set(values.IntOfU64(i), values.Single(orig.Data().At(values.IntOfU64(i)) + values.Single(values.Single(img.Data().At(values.IntOfU64(i)) - orig.Data().At(values.IntOfU64(i))) * k)))
+        imgData.Set(values.IntOfU64(i), values.Single(origData.At(values.IntOfU64(i)) + values.Single(values.Single(imgData.At(values.IntOfU64(i)) - origData.At(values.IntOfU64(i))) * k)))
         i = values.AddU64(i, 1)
     }
 }

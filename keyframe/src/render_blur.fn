@@ -125,9 +125,11 @@ fn Directional(img rasters.FloatImage, angleDeg f64, length f64) void {
     const img2 = img.Clone()
     const src2 = src.Clone()
     rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, steps, length, $src2, dx, dy) {
+        const img2Data = img2.Data()
+        const img2Width = img2.Width()
         for y in range(s, e, 1) {
             var x = 0
-            while x < img2.Width() {
+            while x < img2Width {
                 var r = 0.0
                 var g = 0.0
                 var b = 0.0
@@ -144,11 +146,11 @@ fn Directional(img rasters.FloatImage, angleDeg f64, length f64) void {
                     b = values.Single(b + pb)
                     al = values.Single(al + pa)
                 }
-                const o = img2.Offset(x, y)
-                img2.Data().Set(values.IntOfU64(o), values.Single(r / f64.From(steps)))
-                img2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g / f64.From(steps)))
-                img2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b / f64.From(steps)))
-                img2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(al / f64.From(steps)))
+                const o = values.UlongOfI32((y * img2Width + x) * 4)
+                img2Data.Set(values.IntOfU64(o), values.Single(r / f64.From(steps)))
+                img2Data.Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g / f64.From(steps)))
+                img2Data.Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b / f64.From(steps)))
+                img2Data.Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(al / f64.From(steps)))
                 x += 1
             }
         }
@@ -162,9 +164,11 @@ fn Radial(img rasters.FloatImage, cx f64, cy f64, amount f64, zoom bool) void {
     const img2 = img.Clone()
     const src2 = src.Clone()
     rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, cx, cy, steps, zoom, amount, $src2) {
+        const img2Data = img2.Data()
+        const img2Width = img2.Width()
         for y in range(s, e, 1) {
             var x = 0
-            while x < img2.Width() {
+            while x < img2Width {
                 var r = 0.0
                 var g = 0.0
                 var b = 0.0
@@ -194,11 +198,11 @@ fn Radial(img rasters.FloatImage, cx f64, cy f64, amount f64, zoom bool) void {
                     b = values.Single(b + pb)
                     al = values.Single(al + pa)
                 }
-                const o = img2.Offset(x, y)
-                img2.Data().Set(values.IntOfU64(o), values.Single(r / f64.From(steps)))
-                img2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g / f64.From(steps)))
-                img2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b / f64.From(steps)))
-                img2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(al / f64.From(steps)))
+                const o = values.UlongOfI32((y * img2Width + x) * 4)
+                img2Data.Set(values.IntOfU64(o), values.Single(r / f64.From(steps)))
+                img2Data.Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g / f64.From(steps)))
+                img2Data.Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b / f64.From(steps)))
+                img2Data.Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(al / f64.From(steps)))
                 x += 1
             }
         }

@@ -69,8 +69,12 @@ struct LayerBuffer implements cells.Handle<LayerBuffer> {
         pad = numeric.MinInt(pad, 4096)
         const n = rasters.NewFloatImage(self.Img().Width() + pad * 2, self.Img().Height() + pad * 2)
         var y = 0
+        const nData = n.Data()
+        const nWidth = n.Width()
+        const row = self.Img().Width() * 4
+        const from = self.Img().Data()
         while y < self.Img().Height() {
-            n.Data().Set(values.IntOfU64(n.Offset(pad, y + pad)), self.Img().Data().At(values.IntOfU64(self.Img().Offset(0, y))))
+            nData.Write(((y + pad) * nWidth + pad) * 4, from, y * row, row)
             y += 1
         }
         return NewLayerBuffer(n, self.X0() - f64.From(pad) / self.Scale(), self.Y0() - f64.From(pad) / self.Scale(), self.Scale())
@@ -141,20 +145,22 @@ struct CompImage implements cells.Handle<CompImage> {
     }
 
     fn GetPixelAt(self, cx i32, cy i32, &r f64, &g f64, &b f64, &a f64) void {
+        const img = self.Img()
         const px = cx - self.X()
         const py = cy - self.Y()
-        if px < 0 || py < 0 || px >= self.Img().Width() || py >= self.Img().Height() {
+        if px < 0 || py < 0 || px >= img.Width() || py >= img.Height() {
             a = 0.0
             b = (a * 1.0)
             g = (b * 1.0)
             r = (g * 1.0)
             return
         }
-        const i = self.Img().Offset(px, py)
-        r = self.Img().Data().At(values.IntOfU64(i))
-        g = self.Img().Data().At(values.IntOfU64(values.AddU64(i, 1)))
-        b = self.Img().Data().At(values.IntOfU64(values.AddU64(i, 2)))
-        a = self.Img().Data().At(values.IntOfU64(values.AddU64(i, 3)))
+        const i = img.Offset(px, py)
+        const data = img.Data()
+        r = data.At(values.IntOfU64(i))
+        g = data.At(values.IntOfU64(values.AddU64(i, 1)))
+        b = data.At(values.IntOfU64(values.AddU64(i, 2)))
+        a = data.At(values.IntOfU64(values.AddU64(i, 3)))
     }
 }
 
@@ -186,11 +192,13 @@ fn Premultiply(img rasters.FloatImage) void {
     const img2 = img.Clone()
     rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2) {
         var i = values.MulU64(values.UlongOfI32(s), values.UlongOfI32(img2.Width()))
-        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2.Width())) {
-            const a = img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
-            img2.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(img2.Data().At(values.IntOfU64(values.MulU64(i, 4))) * a))
-            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) * a))
-            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) * a))
+        const img2Data = img2.Data()
+        const img2Width = img2.Width()
+        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2Width)) {
+            const a = img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+            img2Data.Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(img2Data.At(values.IntOfU64(values.MulU64(i, 4))) * a))
+            img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) * a))
+            img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) * a))
             i = values.AddU64(i, 1)
         }
     }), 8)
@@ -200,16 +208,18 @@ fn Unpremultiply(img rasters.FloatImage) void {
     const img2 = img.Clone()
     rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2) {
         var i = values.MulU64(values.UlongOfI32(s), values.UlongOfI32(img2.Width()))
-        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2.Width())) {
-            const a = img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+        const img2Data = img2.Data()
+        const img2Width = img2.Width()
+        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2Width)) {
+            const a = img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
             if a > 9.999999974752427e-07 {
-                img2.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(img2.Data().At(values.IntOfU64(values.MulU64(i, 4))) / a))
-                img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) / a))
-                img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) / a))
+                img2Data.Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(img2Data.At(values.IntOfU64(values.MulU64(i, 4))) / a))
+                img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) / a))
+                img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) / a))
             } else {
-                img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), 0.0)
-                img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))))
-                img2.Data().Set(values.IntOfU64(values.MulU64(i, 4)), img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))))
+                img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), 0.0)
+                img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))))
+                img2Data.Set(values.IntOfU64(values.MulU64(i, 4)), img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))))
             }
             i = values.AddU64(i, 1)
         }
@@ -226,8 +236,9 @@ fn ScaleAlpha(img rasters.FloatImage, f f64) void {
     if f >= 0.9998999834060669 return
     const n = values.MulU64(img.PixelCount(), 4)
     var i u64 = 0
+    const imgData = img.Data()
     while i < n {
-        img.Data().Set(values.IntOfU64(i), values.Single(img.Data().At(values.IntOfU64(i)) * f))
+        imgData.Set(values.IntOfU64(i), values.Single(imgData.At(values.IntOfU64(i)) * f))
         i = values.AddU64(i, 1)
     }
 }
@@ -237,12 +248,14 @@ fn MultiplyMask(img rasters.FloatImage, mask samples.Singles) void {
     const mask2 = mask.Clone()
     rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, $mask2) {
         var i = values.MulU64(values.UlongOfI32(s), values.UlongOfI32(img2.Width()))
-        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2.Width())) {
+        const img2Data = img2.Data()
+        const img2Width = img2.Width()
+        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2Width)) {
             const m = mask2.At(values.IntOfU64(i))
-            img2.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(img2.Data().At(values.IntOfU64(values.MulU64(i, 4))) * m))
-            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) * m))
-            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) * m))
-            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * m))
+            img2Data.Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(img2Data.At(values.IntOfU64(values.MulU64(i, 4))) * m))
+            img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) * m))
+            img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) * m))
+            img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * m))
             i = values.AddU64(i, 1)
         }
     }), 8)
@@ -259,20 +272,23 @@ fn SamplePremul(img rasters.FloatImage, x f64, y f64, &r f64, &g f64, &b f64, &a
     b = (a * 1.0)
     g = (b * 1.0)
     r = (g * 1.0)
+    const imgData = img.Data()
+    const imgWidth = img.Width()
+    const imgHeight = img.Height()
     for j in range(0, 2, 1) {
         const yy = y0 + j
-        if yy < 0 || yy >= img.Height() continue
+        if yy < 0 || yy >= imgHeight continue
         const wy = values.Single(1.0 - ty) if j == 0 else ty
         for i in range(0, 2, 1) {
             const xx = x0 + i
-            if xx < 0 || xx >= img.Width() continue
+            if xx < 0 || xx >= imgWidth continue
             const w = values.Single(wy * (values.Single(1.0 - tx) if i == 0 else tx))
             if w <= 0.0 continue
-            const o = img.Offset(xx, yy)
-            r = values.Single(r + values.Single(img.Data().At(values.IntOfU64(o)) * w))
-            g = values.Single(g + values.Single(img.Data().At(values.IntOfU64(values.AddU64(o, 1))) * w))
-            b = values.Single(b + values.Single(img.Data().At(values.IntOfU64(values.AddU64(o, 2))) * w))
-            a = values.Single(a + values.Single(img.Data().At(values.IntOfU64(values.AddU64(o, 3))) * w))
+            const o = values.UlongOfI32((yy * imgWidth + xx) * 4)
+            r = values.Single(r + values.Single(imgData.At(values.IntOfU64(o)) * w))
+            g = values.Single(g + values.Single(imgData.At(values.IntOfU64(values.AddU64(o, 1))) * w))
+            b = values.Single(b + values.Single(imgData.At(values.IntOfU64(values.AddU64(o, 2))) * w))
+            a = values.Single(a + values.Single(imgData.At(values.IntOfU64(values.AddU64(o, 3))) * w))
         }
     }
 }
@@ -286,6 +302,11 @@ fn BoxDownsample(src rasters.FloatImage, factor i32) rasters.FloatImage {
     const src2 = src.Clone()
     const dst2 = dst.Clone()
     rasters.Range(h, rasters.NewRangeFunc(fn(s i32, e i32) void capture(w, factor, $src2, $dst2, inv) {
+        const dst2Data = dst2.Data()
+        const dst2Width = dst2.Width()
+        const src2Data = src2.Data()
+        const src2Width = src2.Width()
+        const src2Height = src2.Height()
         for y in range(s, e, 1) {
             for x in range(0, w, 1) {
                 var r = 0.0
@@ -294,18 +315,18 @@ fn BoxDownsample(src rasters.FloatImage, factor i32) rasters.FloatImage {
                 var a = 0.0
                 for yy in range(0, factor, 1) {
                     for xx in range(0, factor, 1) {
-                        const o = src2.Offset(numeric.MinInt(x * factor + xx, src2.Width() - 1), numeric.MinInt(y * factor + yy, src2.Height() - 1))
-                        r = values.Single(r + src2.Data().At(values.IntOfU64(o)))
-                        g = values.Single(g + src2.Data().At(values.IntOfU64(values.AddU64(o, 1))))
-                        b = values.Single(b + src2.Data().At(values.IntOfU64(values.AddU64(o, 2))))
-                        a = values.Single(a + src2.Data().At(values.IntOfU64(values.AddU64(o, 3))))
+                        const o = values.UlongOfI32(((numeric.MinInt(y * factor + yy, src2Height - 1)) * src2Width + (numeric.MinInt(x * factor + xx, src2Width - 1))) * 4)
+                        r = values.Single(r + src2Data.At(values.IntOfU64(o)))
+                        g = values.Single(g + src2Data.At(values.IntOfU64(values.AddU64(o, 1))))
+                        b = values.Single(b + src2Data.At(values.IntOfU64(values.AddU64(o, 2))))
+                        a = values.Single(a + src2Data.At(values.IntOfU64(values.AddU64(o, 3))))
                     }
                 }
-                const d = dst2.Offset(x, y)
-                dst2.Data().Set(values.IntOfU64(d), values.Single(r * inv))
-                dst2.Data().Set(values.IntOfU64(values.AddU64(d, 1)), values.Single(g * inv))
-                dst2.Data().Set(values.IntOfU64(values.AddU64(d, 2)), values.Single(b * inv))
-                dst2.Data().Set(values.IntOfU64(values.AddU64(d, 3)), values.Single(a * inv))
+                const d = values.UlongOfI32((y * dst2Width + x) * 4)
+                dst2Data.Set(values.IntOfU64(d), values.Single(r * inv))
+                dst2Data.Set(values.IntOfU64(values.AddU64(d, 1)), values.Single(g * inv))
+                dst2Data.Set(values.IntOfU64(values.AddU64(d, 2)), values.Single(b * inv))
+                dst2Data.Set(values.IntOfU64(values.AddU64(d, 3)), values.Single(a * inv))
             }
         }
     }), 8)
@@ -331,16 +352,20 @@ fn Blend(dst rasters.FloatImage, src CompImage, mode rasters.BlendMode, linear b
     const src2 = src.Clone()
     const dst2 = dst.Clone()
     rasters.Range(y1 - y0, rasters.NewRangeFunc(fn(s i32, e i32) void capture(y0, x0, x1, $src2, $dst2, preserveTransparency, mode, linear) {
+        const dst2Data = dst2.Data()
+        const dst2Width = dst2.Width()
+        const src2ImgData = src2.Img().Data()
+        const src2ImgWidth = src2.Img().Width()
         for y in range(y0 + s, y0 + e, 1) {
             for x in range(x0, x1, 1) {
-                const si = src2.Img().Offset(x - src2.X(), y - src2.Y())
-                const di = dst2.Offset(x, y)
-                var sa = src2.Img().Data().At(values.IntOfU64(values.AddU64(si, 3)))
+                const si = values.UlongOfI32(((y - src2.Y()) * src2ImgWidth + (x - src2.X())) * 4)
+                const di = values.UlongOfI32((y * dst2Width + x) * 4)
+                var sa = src2ImgData.At(values.IntOfU64(values.AddU64(si, 3)))
                 if sa <= 0.0 continue
-                var sr = src2.Img().Data().At(values.IntOfU64(si))
-                var sg = src2.Img().Data().At(values.IntOfU64(values.AddU64(si, 1)))
-                var sb = src2.Img().Data().At(values.IntOfU64(values.AddU64(si, 2)))
-                const ba = dst2.Data().At(values.IntOfU64(values.AddU64(di, 3)))
+                var sr = src2ImgData.At(values.IntOfU64(si))
+                var sg = src2ImgData.At(values.IntOfU64(values.AddU64(si, 1)))
+                var sb = src2ImgData.At(values.IntOfU64(values.AddU64(si, 2)))
+                const ba = dst2Data.At(values.IntOfU64(values.AddU64(di, 3)))
                 if preserveTransparency {
                     sr = values.Single(sr * ba)
                     sg = values.Single(sg * ba)
@@ -350,19 +375,19 @@ fn Blend(dst rasters.FloatImage, src CompImage, mode rasters.BlendMode, linear b
                 }
                 if mode == rasters.BlendMode.Normal {
                     const k = values.Single(1.0 - sa)
-                    dst2.Data().Set(values.IntOfU64(di), values.Single(sr + values.Single(dst2.Data().At(values.IntOfU64(di)) * k)))
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(di, 1)), values.Single(sg + values.Single(dst2.Data().At(values.IntOfU64(values.AddU64(di, 1))) * k)))
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(di, 2)), values.Single(sb + values.Single(dst2.Data().At(values.IntOfU64(values.AddU64(di, 2))) * k)))
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(di, 3)), values.Single(sa + values.Single(ba * k)))
+                    dst2Data.Set(values.IntOfU64(di), values.Single(sr + values.Single(dst2Data.At(values.IntOfU64(di)) * k)))
+                    dst2Data.Set(values.IntOfU64(values.AddU64(di, 1)), values.Single(sg + values.Single(dst2Data.At(values.IntOfU64(values.AddU64(di, 1))) * k)))
+                    dst2Data.Set(values.IntOfU64(values.AddU64(di, 2)), values.Single(sb + values.Single(dst2Data.At(values.IntOfU64(values.AddU64(di, 2))) * k)))
+                    dst2Data.Set(values.IntOfU64(values.AddU64(di, 3)), values.Single(sa + values.Single(ba * k)))
                     continue
                 }
                 if mode == rasters.BlendMode.Dissolve {
                     const keep = 1.0 if DissolveNoise(x, y) < sa else 0.0
                     if keep == 0.0 continue
-                    dst2.Data().Set(values.IntOfU64(di), values.Single(sr / sa))
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(di, 1)), values.Single(sg / sa))
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(di, 2)), values.Single(sb / sa))
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(di, 3)), 1.0)
+                    dst2Data.Set(values.IntOfU64(di), values.Single(sr / sa))
+                    dst2Data.Set(values.IntOfU64(values.AddU64(di, 1)), values.Single(sg / sa))
+                    dst2Data.Set(values.IntOfU64(values.AddU64(di, 2)), values.Single(sb / sa))
+                    dst2Data.Set(values.IntOfU64(values.AddU64(di, 3)), 1.0)
                     continue
                 }
                 const csR = values.Single(sr / sa)
@@ -372,16 +397,16 @@ fn Blend(dst rasters.FloatImage, src CompImage, mode rasters.BlendMode, linear b
                 var cbG = 0.0
                 var cbB = 0.0
                 if ba > 9.999999974752427e-07 {
-                    cbR = values.Single(dst2.Data().At(values.IntOfU64(di)) / ba)
-                    cbG = values.Single(dst2.Data().At(values.IntOfU64(values.AddU64(di, 1))) / ba)
-                    cbB = values.Single(dst2.Data().At(values.IntOfU64(values.AddU64(di, 2))) / ba)
+                    cbR = values.Single(dst2Data.At(values.IntOfU64(di)) / ba)
+                    cbG = values.Single(dst2Data.At(values.IntOfU64(values.AddU64(di, 1))) / ba)
+                    cbB = values.Single(dst2Data.At(values.IntOfU64(values.AddU64(di, 2))) / ba)
                 }
                 if mode == rasters.BlendMode.LinearDodge && linear {
                     const k = values.Single(1.0 - sa)
-                    dst2.Data().Set(values.IntOfU64(di), values.Single(sr + values.Single(dst2.Data().At(values.IntOfU64(di)) * (1.0 if ba > 0.0 else k))))
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(di, 1)), values.Single(sg + values.Single(dst2.Data().At(values.IntOfU64(values.AddU64(di, 1))) * (1.0 if ba > 0.0 else k))))
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(di, 2)), values.Single(sb + values.Single(dst2.Data().At(values.IntOfU64(values.AddU64(di, 2))) * (1.0 if ba > 0.0 else k))))
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(di, 3)), values.Single(sa + values.Single(ba * k)))
+                    dst2Data.Set(values.IntOfU64(di), values.Single(sr + values.Single(dst2Data.At(values.IntOfU64(di)) * (1.0 if ba > 0.0 else k))))
+                    dst2Data.Set(values.IntOfU64(values.AddU64(di, 1)), values.Single(sg + values.Single(dst2Data.At(values.IntOfU64(values.AddU64(di, 1))) * (1.0 if ba > 0.0 else k))))
+                    dst2Data.Set(values.IntOfU64(values.AddU64(di, 2)), values.Single(sb + values.Single(dst2Data.At(values.IntOfU64(values.AddU64(di, 2))) * (1.0 if ba > 0.0 else k))))
+                    dst2Data.Set(values.IntOfU64(values.AddU64(di, 3)), values.Single(sa + values.Single(ba * k)))
                     continue
                 }
                 var pr = csR
@@ -408,10 +433,10 @@ fn Blend(dst rasters.FloatImage, src CompImage, mode rasters.BlendMode, linear b
                     mb = rasters.SrgbToLinear(mb)
                 }
                 const oa = values.Single(values.Single(sa + ba) - values.Single(sa * ba))
-                dst2.Data().Set(values.IntOfU64(di), values.Single(values.Single(values.Single(values.Single(1.0 - ba) * sr) + values.Single(values.Single(1.0 - sa) * dst2.Data().At(values.IntOfU64(di)))) + values.Single(values.Single(sa * ba) * mr)))
-                dst2.Data().Set(values.IntOfU64(values.AddU64(di, 1)), values.Single(values.Single(values.Single(values.Single(1.0 - ba) * sg) + values.Single(values.Single(1.0 - sa) * dst2.Data().At(values.IntOfU64(values.AddU64(di, 1))))) + values.Single(values.Single(sa * ba) * mg)))
-                dst2.Data().Set(values.IntOfU64(values.AddU64(di, 2)), values.Single(values.Single(values.Single(values.Single(1.0 - ba) * sb) + values.Single(values.Single(1.0 - sa) * dst2.Data().At(values.IntOfU64(values.AddU64(di, 2))))) + values.Single(values.Single(sa * ba) * mb)))
-                dst2.Data().Set(values.IntOfU64(values.AddU64(di, 3)), oa)
+                dst2Data.Set(values.IntOfU64(di), values.Single(values.Single(values.Single(values.Single(1.0 - ba) * sr) + values.Single(values.Single(1.0 - sa) * dst2Data.At(values.IntOfU64(di)))) + values.Single(values.Single(sa * ba) * mr)))
+                dst2Data.Set(values.IntOfU64(values.AddU64(di, 1)), values.Single(values.Single(values.Single(values.Single(1.0 - ba) * sg) + values.Single(values.Single(1.0 - sa) * dst2Data.At(values.IntOfU64(values.AddU64(di, 1))))) + values.Single(values.Single(sa * ba) * mg)))
+                dst2Data.Set(values.IntOfU64(values.AddU64(di, 2)), values.Single(values.Single(values.Single(values.Single(1.0 - ba) * sb) + values.Single(values.Single(1.0 - sa) * dst2Data.At(values.IntOfU64(values.AddU64(di, 2))))) + values.Single(values.Single(sa * ba) * mb)))
+                dst2Data.Set(values.IntOfU64(values.AddU64(di, 3)), oa)
             }
         }
     }), 8)
@@ -423,11 +448,13 @@ fn Quantize(img rasters.FloatImage, bitDepth i32) void {
     const img2 = img.Clone()
     rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, levels, bitDepth) {
         var i = values.MulU64(values.UlongOfI32(s), values.UlongOfI32(img2.Width()))
-        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2.Width())) {
-            var a = numeric.Clamp(img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))), 0.0, 1.0)
+        const img2Data = img2.Data()
+        const img2Width = img2.Width()
+        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2Width)) {
+            var a = numeric.Clamp(img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))), 0.0, 1.0)
             a = values.Single(values.Single(numeric.Round(values.Single(a * levels))) / levels)
             for c in range(0, 3, 1) {
-                var v = numeric.Clamp(img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))), 0.0, 1.0)
+                var v = numeric.Clamp(img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))), 0.0, 1.0)
                 if bitDepth <= 8 {
                     var enc = rasters.LinearToSrgb(v)
                     enc = values.Single(values.Single(numeric.Round(values.Single(enc * 255.0))) / 255.0)
@@ -435,9 +462,9 @@ fn Quantize(img rasters.FloatImage, bitDepth i32) void {
                 } else {
                     v = values.Single(values.Single(numeric.Round(values.Single(v * levels))) / levels)
                 }
-                img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(numeric.Min(v, a)))
+                img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(numeric.Min(v, a)))
             }
-            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), a)
+            img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), a)
             i = values.AddU64(i, 1)
         }
     }), 8)
@@ -446,8 +473,10 @@ fn Quantize(img rasters.FloatImage, bitDepth i32) void {
 fn MixInto(dst rasters.FloatImage, src rasters.FloatImage, t f64) void {
     const n = values.MulU64(dst.PixelCount(), 4)
     var i u64 = 0
+    const dstData = dst.Data()
+    const srcData = src.Data()
     while i < n {
-        dst.Data().Set(values.IntOfU64(i), values.Single(dst.Data().At(values.IntOfU64(i)) + values.Single(values.Single(src.Data().At(values.IntOfU64(i)) - dst.Data().At(values.IntOfU64(i))) * t)))
+        dstData.Set(values.IntOfU64(i), values.Single(dstData.At(values.IntOfU64(i)) + values.Single(values.Single(srcData.At(values.IntOfU64(i)) - dstData.At(values.IntOfU64(i))) * t)))
         i = values.AddU64(i, 1)
     }
 }
@@ -455,8 +484,10 @@ fn MixInto(dst rasters.FloatImage, src rasters.FloatImage, t f64) void {
 fn Accumulate(dst rasters.FloatImage, src rasters.FloatImage, w f64) void {
     const n = values.MulU64(dst.PixelCount(), 4)
     var i u64 = 0
+    const dstData = dst.Data()
+    const srcData = src.Data()
     while i < n {
-        dst.Data().Set(values.IntOfU64(i), values.Single(dst.Data().At(values.IntOfU64(i)) + values.Single(src.Data().At(values.IntOfU64(i)) * w)))
+        dstData.Set(values.IntOfU64(i), values.Single(dstData.At(values.IntOfU64(i)) + values.Single(srcData.At(values.IntOfU64(i)) * w)))
         i = values.AddU64(i, 1)
     }
 }
@@ -476,16 +507,19 @@ fn ToDisplayTextureManaged(premul rasters.FloatImage, working String, display St
     const w = lin.Width()
     const h = lin.Height()
     const flat = rasters.NewFloatImage(w, h)
+    const flatData = flat.Data()
+    const linData = lin.Data()
+    const linWidth = lin.Width()
     for y in range(0, h, 1) {
         for x in range(0, w, 1) {
-            const i = lin.Offset(x, y)
-            const a = numeric.Clamp(lin.Data().At(values.IntOfU64(values.AddU64(i, 3))), 0.0, 1.0)
+            const i = values.UlongOfI32((y * linWidth + x) * 4)
+            const a = numeric.Clamp(linData.At(values.IntOfU64(values.AddU64(i, 3))), 0.0, 1.0)
             const light = (x / 8 + y / 8) % 2 == 0
             const bg = rasters.SrgbToLinear(0.41999998688697815 if light else 0.27000001072883606) if checker else 0.0
             for c in range(0, 3, 1) {
-                flat.Data().Set(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))), values.Single(lin.Data().At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c)))) + values.Single(bg * values.Single(1.0 - a))))
+                flatData.Set(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))), values.Single(linData.At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c)))) + values.Single(bg * values.Single(1.0 - a))))
             }
-            flat.Data().Set(values.IntOfU64(values.AddU64(i, 3)), 1.0)
+            flatData.Set(values.IntOfU64(values.AddU64(i, 3)), 1.0)
         }
     }
     Convert(flat, "linear-srgb", display)
@@ -493,7 +527,7 @@ fn ToDisplayTextureManaged(premul rasters.FloatImage, working String, display St
     var i u64 = 0
     while i < values.MulU64(values.UlongOfI32(w), values.UlongOfI32(h)) {
         for c in range(0, 3, 1) {
-            px.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.ByteOfF64(values.Single(values.Single(numeric.Clamp(flat.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))), 0.0, 1.0) * 255.0) + 0.5)))
+            px.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.ByteOfF64(values.Single(values.Single(numeric.Clamp(flatData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))), 0.0, 1.0) * 255.0) + 0.5)))
         }
         px.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), 255)
         i = values.AddU64(i, 1)
@@ -509,10 +543,12 @@ fn ToDisplayTexture(premul rasters.FloatImage, background samples.Doubles, check
     const background2 = background.Clone()
     const px2 = px.Clone()
     rasters.Range(h, rasters.NewRangeFunc(fn(s i32, e i32) void capture(w, $premul2, $background2, checker, $px2) {
+        const premul2Data = premul2.Data()
+        const premul2Width = premul2.Width()
         for y in range(s, e, 1) {
             for x in range(0, w, 1) {
-                const i = premul2.Offset(x, y)
-                const a = numeric.Clamp(premul2.Data().At(values.IntOfU64(values.AddU64(i, 3))), 0.0, 1.0)
+                const i = values.UlongOfI32((y * premul2Width + x) * 4)
+                const a = numeric.Clamp(premul2Data.At(values.IntOfU64(values.AddU64(i, 3))), 0.0, 1.0)
                 var br = 0.0
                 var bg = 0.0
                 var bb = 0.0
@@ -526,9 +562,9 @@ fn ToDisplayTexture(premul rasters.FloatImage, background samples.Doubles, check
                     bg = bb
                     br = bg
                 }
-                const r = values.Single(premul2.Data().At(values.IntOfU64(i)) + values.Single(br * values.Single(1.0 - a)))
-                const g = values.Single(premul2.Data().At(values.IntOfU64(values.AddU64(i, 1))) + values.Single(bg * values.Single(1.0 - a)))
-                const b = values.Single(premul2.Data().At(values.IntOfU64(values.AddU64(i, 2))) + values.Single(bb * values.Single(1.0 - a)))
+                const r = values.Single(premul2Data.At(values.IntOfU64(i)) + values.Single(br * values.Single(1.0 - a)))
+                const g = values.Single(premul2Data.At(values.IntOfU64(values.AddU64(i, 1))) + values.Single(bg * values.Single(1.0 - a)))
+                const b = values.Single(premul2Data.At(values.IntOfU64(values.AddU64(i, 2))) + values.Single(bb * values.Single(1.0 - a)))
                 const o = values.MulU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(w)), values.UlongOfI32(x)), 4)
                 px2.Set(values.IntOfU64(o), rasters.EncodeByte(r))
                 px2.Set(values.IntOfU64(values.AddU64(o, 1)), rasters.EncodeByte(g))

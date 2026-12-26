@@ -7,6 +7,7 @@ import sinty.samples
 import sinty.scan
 import sinty.values
 import std.format
+import std.shared
 import std.text as strings
 
 enum JsKind {
@@ -243,7 +244,7 @@ fn CompletionOf(value i32) Completion {
 }
 
 struct jsNativeData {
-    run fn(Interpreter, JsValue, cells.List<JsValue>) Result<JsValue, values.Fault>
+    run shared.Shared<fn(Interpreter, JsValue, cells.List<JsValue>) Result<JsValue, values.Fault>>
 }
 
 struct JsNative implements cells.Handle<JsNative> {
@@ -257,17 +258,21 @@ struct JsNative implements cells.Handle<JsNative> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> { cells.Read(self.cell, fn(data jsNativeData) Result<JsValue, values.Fault> capture(it, selfValue, args) { runJsNative(data.run, it, selfValue, args) }) }
+    fn Call(self, it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> {
+        const held = cells.Read(self.cell, fn(data jsNativeData) shared.Shared<fn(Interpreter, JsValue, cells.List<JsValue>) Result<JsValue, values.Fault>> { data.run.Clone() })
+        var given Option<Result<JsValue, values.Fault>> = .None
+        held.With(fn(run fn(Interpreter, JsValue, cells.List<JsValue>) Result<JsValue, values.Fault>) void capture(it, selfValue, args, &given) { given = .Some(run(it, selfValue, args)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoJsNative() JsNative { JsNative { cell = cells.NullCell<jsNativeData>() } }
 
-fn NewJsNative($run fn(Interpreter, JsValue, cells.List<JsValue>) Result<JsValue, values.Fault>) JsNative { JsNative { cell = cells.NewCell<jsNativeData>(jsNativeData { run = run }) } }
-
-fn runJsNative(call fn(Interpreter, JsValue, cells.List<JsValue>) Result<JsValue, values.Fault>, it Interpreter, selfValue JsValue, args cells.List<JsValue>) Result<JsValue, values.Fault> { call(it, selfValue, args) }
+fn NewJsNative($run fn(Interpreter, JsValue, cells.List<JsValue>) Result<JsValue, values.Fault>) JsNative { JsNative { cell = cells.NewCell<jsNativeData>(jsNativeData { run = shared.New<fn(Interpreter, JsValue, cells.List<JsValue>) Result<JsValue, values.Fault>>($run) }) } }
 
 struct jsGetterData {
-    run fn(String) Result<JsValue, values.Fault>
+    run shared.Shared<fn(String) Result<JsValue, values.Fault>>
 }
 
 struct JsGetter implements cells.Handle<JsGetter> {
@@ -281,17 +286,21 @@ struct JsGetter implements cells.Handle<JsGetter> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, name String) Result<JsValue, values.Fault> { cells.Read(self.cell, fn(data jsGetterData) Result<JsValue, values.Fault> capture(name) { runJsGetter(data.run, name) }) }
+    fn Call(self, name String) Result<JsValue, values.Fault> {
+        const held = cells.Read(self.cell, fn(data jsGetterData) shared.Shared<fn(String) Result<JsValue, values.Fault>> { data.run.Clone() })
+        var given Option<Result<JsValue, values.Fault>> = .None
+        held.With(fn(run fn(String) Result<JsValue, values.Fault>) void capture(name, &given) { given = .Some(run(name)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoJsGetter() JsGetter { JsGetter { cell = cells.NullCell<jsGetterData>() } }
 
-fn NewJsGetter($run fn(String) Result<JsValue, values.Fault>) JsGetter { JsGetter { cell = cells.NewCell<jsGetterData>(jsGetterData { run = run }) } }
-
-fn runJsGetter(call fn(String) Result<JsValue, values.Fault>, name String) Result<JsValue, values.Fault> { call(name) }
+fn NewJsGetter($run fn(String) Result<JsValue, values.Fault>) JsGetter { JsGetter { cell = cells.NewCell<jsGetterData>(jsGetterData { run = shared.New<fn(String) Result<JsValue, values.Fault>>($run) }) } }
 
 struct jsSetterData {
-    run fn(String, JsValue) Result<bool, values.Fault>
+    run shared.Shared<fn(String, JsValue) Result<bool, values.Fault>>
 }
 
 struct JsSetter implements cells.Handle<JsSetter> {
@@ -305,17 +314,21 @@ struct JsSetter implements cells.Handle<JsSetter> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, name String, v JsValue) Result<bool, values.Fault> { cells.Read(self.cell, fn(data jsSetterData) Result<bool, values.Fault> capture(name, v) { runJsSetter(data.run, name, v) }) }
+    fn Call(self, name String, v JsValue) Result<bool, values.Fault> {
+        const held = cells.Read(self.cell, fn(data jsSetterData) shared.Shared<fn(String, JsValue) Result<bool, values.Fault>> { data.run.Clone() })
+        var given Option<Result<bool, values.Fault>> = .None
+        held.With(fn(run fn(String, JsValue) Result<bool, values.Fault>) void capture(name, v, &given) { given = .Some(run(name, v)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoJsSetter() JsSetter { JsSetter { cell = cells.NullCell<jsSetterData>() } }
 
-fn NewJsSetter($run fn(String, JsValue) Result<bool, values.Fault>) JsSetter { JsSetter { cell = cells.NewCell<jsSetterData>(jsSetterData { run = run }) } }
-
-fn runJsSetter(call fn(String, JsValue) Result<bool, values.Fault>, name String, v JsValue) Result<bool, values.Fault> { call(name, v) }
+fn NewJsSetter($run fn(String, JsValue) Result<bool, values.Fault>) JsSetter { JsSetter { cell = cells.NewCell<jsSetterData>(jsSetterData { run = shared.New<fn(String, JsValue) Result<bool, values.Fault>>($run) }) } }
 
 struct jsValueOfData {
-    run fn() Result<JsValue, values.Fault>
+    run shared.Shared<fn() Result<JsValue, values.Fault>>
 }
 
 struct JsValueOf implements cells.Handle<JsValueOf> {
@@ -329,17 +342,21 @@ struct JsValueOf implements cells.Handle<JsValueOf> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) Result<JsValue, values.Fault> { cells.Read(self.cell, fn(data jsValueOfData) Result<JsValue, values.Fault> { runJsValueOf(data.run) }) }
+    fn Call(self) Result<JsValue, values.Fault> {
+        const held = cells.Read(self.cell, fn(data jsValueOfData) shared.Shared<fn() Result<JsValue, values.Fault>> { data.run.Clone() })
+        var given Option<Result<JsValue, values.Fault>> = .None
+        held.With(fn(run fn() Result<JsValue, values.Fault>) void capture(&given) { given = .Some(run()) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoJsValueOf() JsValueOf { JsValueOf { cell = cells.NullCell<jsValueOfData>() } }
 
-fn NewJsValueOf($run fn() Result<JsValue, values.Fault>) JsValueOf { JsValueOf { cell = cells.NewCell<jsValueOfData>(jsValueOfData { run = run }) } }
-
-fn runJsValueOf(call fn() Result<JsValue, values.Fault>) Result<JsValue, values.Fault> { call() }
+fn NewJsValueOf($run fn() Result<JsValue, values.Fault>) JsValueOf { JsValueOf { cell = cells.NewCell<jsValueOfData>(jsValueOfData { run = shared.New<fn() Result<JsValue, values.Fault>>($run) }) } }
 
 struct jsFallbackData {
-    run fn(String) Result<JsValue, values.Fault>
+    run shared.Shared<fn(String) Result<JsValue, values.Fault>>
 }
 
 struct JsFallback implements cells.Handle<JsFallback> {
@@ -353,14 +370,18 @@ struct JsFallback implements cells.Handle<JsFallback> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, name String) Result<JsValue, values.Fault> { cells.Read(self.cell, fn(data jsFallbackData) Result<JsValue, values.Fault> capture(name) { runJsFallback(data.run, name) }) }
+    fn Call(self, name String) Result<JsValue, values.Fault> {
+        const held = cells.Read(self.cell, fn(data jsFallbackData) shared.Shared<fn(String) Result<JsValue, values.Fault>> { data.run.Clone() })
+        var given Option<Result<JsValue, values.Fault>> = .None
+        held.With(fn(run fn(String) Result<JsValue, values.Fault>) void capture(name, &given) { given = .Some(run(name)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoJsFallback() JsFallback { JsFallback { cell = cells.NullCell<jsFallbackData>() } }
 
-fn NewJsFallback($run fn(String) Result<JsValue, values.Fault>) JsFallback { JsFallback { cell = cells.NewCell<jsFallbackData>(jsFallbackData { run = run }) } }
-
-fn runJsFallback(call fn(String) Result<JsValue, values.Fault>, name String) Result<JsValue, values.Fault> { call(name) }
+fn NewJsFallback($run fn(String) Result<JsValue, values.Fault>) JsFallback { JsFallback { cell = cells.NewCell<jsFallbackData>(jsFallbackData { run = shared.New<fn(String) Result<JsValue, values.Fault>>($run) }) } }
 
 struct jsValueData {
     kind JsKind
@@ -2846,7 +2867,7 @@ struct Interpreter implements cells.Handle<Interpreter> {
             return .Ok(got.Clone())
         }
         self.SetDepth(self.Depth() + 1)
-        if self.Depth() > self.DepthLimit() {
+        if self.Depth() > self.DepthLimit() || !StackHasRoom() {
             self.SetDepth(0)
             return .Err(values.NewFault("Singularity.Apps.Keyframe.ExprError.LIMIT", "Too much recursion"))
         }
@@ -3594,7 +3615,7 @@ fn InterpreterNumberToString(d f64) String {
 }
 
 struct math1Data {
-    run fn(f64) f64
+    run shared.Shared<fn(f64) f64>
 }
 
 struct Math1 implements cells.Handle<Math1> {
@@ -3608,14 +3629,18 @@ struct Math1 implements cells.Handle<Math1> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, x f64) f64 { cells.Read(self.cell, fn(data math1Data) f64 capture(x) { runMath1(data.run, x) }) }
+    fn Call(self, x f64) f64 {
+        const held = cells.Read(self.cell, fn(data math1Data) shared.Shared<fn(f64) f64> { data.run.Clone() })
+        var given Option<f64> = .None
+        held.With(fn(run fn(f64) f64) void capture(x, &given) { given = .Some(run(x)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoMath1() Math1 { Math1 { cell = cells.NullCell<math1Data>() } }
 
-fn NewMath1($run fn(f64) f64) Math1 { Math1 { cell = cells.NewCell<math1Data>(math1Data { run = run }) } }
-
-fn runMath1(call fn(f64) f64, x f64) f64 { call(x) }
+fn NewMath1($run fn(f64) f64) Math1 { Math1 { cell = cells.NewCell<math1Data>(math1Data { run = shared.New<fn(f64) f64>($run) }) } }
 
 fn ArgNum(it Interpreter, args cells.List<JsValue>, i i32, fallback f64) f64 {
     if i >= args.Size() || args.At(i).Kind() == JsKind.Undefined return fallback

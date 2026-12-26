@@ -664,6 +664,8 @@ fn RenderParticles(ctx EffectContext, fx PropGroup, t f64, s ParticleState) void
         }
     }
     var i = 0
+    const genData = gen.Data()
+    const genWidth = gen.Width()
     while i < s.Count() {
         const f = numeric.Clamp(s.Age().At(i) / s.Life().At(i), 0.0, 1.0) if s.Life().At(i) > 0.0 else 1.0
         const size = ctx.Px(bs + (ds - bs) * f)
@@ -736,12 +738,12 @@ fn RenderParticles(ctx EffectContext, fx PropGroup, t f64, s ParticleState) void
                     x += 1
                     continue
                 }
-                const o = gen.Offset(x, y)
+                const o = values.UlongOfI32((y * genWidth + x) * 4)
                 const inv = values.Single(1.0 - k)
-                gen.Data().Set(values.IntOfU64(o), values.Single(values.Single(cr * k) + values.Single(gen.Data().At(values.IntOfU64(o)) * inv)))
-                gen.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(values.Single(cg * k) + values.Single(gen.Data().At(values.IntOfU64(values.AddU64(o, 1))) * inv)))
-                gen.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(values.Single(cb * k) + values.Single(gen.Data().At(values.IntOfU64(values.AddU64(o, 2))) * inv)))
-                gen.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(values.Single(k) + values.Single(gen.Data().At(values.IntOfU64(values.AddU64(o, 3))) * inv)))
+                genData.Set(values.IntOfU64(o), values.Single(values.Single(cr * k) + values.Single(genData.At(values.IntOfU64(o)) * inv)))
+                genData.Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(values.Single(cg * k) + values.Single(genData.At(values.IntOfU64(values.AddU64(o, 1))) * inv)))
+                genData.Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(values.Single(cb * k) + values.Single(genData.At(values.IntOfU64(values.AddU64(o, 2))) * inv)))
+                genData.Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(values.Single(k) + values.Single(genData.At(values.IntOfU64(values.AddU64(o, 3))) * inv)))
                 x += 1
             }
             y += 1

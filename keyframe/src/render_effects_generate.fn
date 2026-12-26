@@ -20,8 +20,10 @@ fn Compose(ctx EffectContext, gen rasters.FloatImage, opacity f64, mode i32) voi
     if mode == 0 {
         const n = values.MulU64(orig.PixelCount(), 4)
         var i u64 = 0
+        const genData = gen.Data()
+        const origData = orig.Data()
         while i < n {
-            gen.Data().Set(values.IntOfU64(i), values.Single(values.Single(gen.Data().At(values.IntOfU64(i)) * op) + values.Single(orig.Data().At(values.IntOfU64(i)) * values.Single(1.0 - op))))
+            genData.Set(values.IntOfU64(i), values.Single(values.Single(genData.At(values.IntOfU64(i)) * op) + values.Single(origData.At(values.IntOfU64(i)) * values.Single(1.0 - op))))
             i = values.AddU64(i, 1)
         }
         ctx.Buf().SetImg(gen.Clone())
@@ -30,10 +32,12 @@ fn Compose(ctx EffectContext, gen rasters.FloatImage, opacity f64, mode i32) voi
     if mode == 7 {
         const n = orig.PixelCount()
         var i u64 = 0
+        const genData = gen.Data()
+        const origData = orig.Data()
         while i < n {
-            const a = orig.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+            const a = origData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
             for c in range(0, 4, 1) {
-                gen.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(values.Single(values.Single(gen.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * a) * op) + values.Single(orig.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * values.Single(1.0 - op))))
+                genData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(values.Single(values.Single(genData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * a) * op) + values.Single(origData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * values.Single(1.0 - op))))
             }
             i = values.AddU64(i, 1)
         }
@@ -64,10 +68,11 @@ fn Compose(ctx EffectContext, gen rasters.FloatImage, opacity f64, mode i32) voi
 }
 
 fn SetPremul(img rasters.FloatImage, i u64, r f64, g f64, b f64, a f64) void {
-    img.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r * a))
-    img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g * a))
-    img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b * a))
-    img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(a))
+    const data = img.Data()
+    data.Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r * a))
+    data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g * a))
+    data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b * a))
+    data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(a))
 }
 
 fn Smoothstep(e0 f64, e1 f64, x f64) f64 {
@@ -221,6 +226,8 @@ fn EffectsGenerateRegister() void {
         const src2 = src.Clone()
         const rays2 = rays.Clone()
         rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, steps, reach, $c2, $src2, $rays2, inten, warm) {
+            const rays2Data = rays2.Data()
+            const rays2Width = rays2.Width()
             for y in range(s, e, 1) {
                 var x = 0
                 while x < img2.Width() {
@@ -242,12 +249,12 @@ fn EffectsGenerateRegister() void {
                         b = values.Single(b + pb)
                         a = values.Single(a + pa)
                     }
-                    const o = rays2.Offset(x, y)
+                    const o = values.UlongOfI32((y * rays2Width + x) * 4)
                     const k2 = values.Single(inten / f64.From(steps))
-                    rays2.Data().Set(values.IntOfU64(o), values.Single(values.Single(r * k2) * values.Single(1.0 + warm * 0.2)))
-                    rays2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(values.Single(g2 * k2) * values.Single(1.0 - warm * 0.1)))
-                    rays2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(values.Single(b * k2) * values.Single(1.0 - warm * 0.4)))
-                    rays2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), numeric.Clamp(values.Single(a * k2), 0.0, 1.0))
+                    rays2Data.Set(values.IntOfU64(o), values.Single(values.Single(r * k2) * values.Single(1.0 + warm * 0.2)))
+                    rays2Data.Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(values.Single(g2 * k2) * values.Single(1.0 - warm * 0.1)))
+                    rays2Data.Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(values.Single(b * k2) * values.Single(1.0 - warm * 0.4)))
+                    rays2Data.Set(values.IntOfU64(values.AddU64(o, 3)), numeric.Clamp(values.Single(a * k2), 0.0, 1.0))
                     x += 1
                 }
             }
@@ -255,12 +262,14 @@ fn EffectsGenerateRegister() void {
         if add {
             const n = img.PixelCount()
             var i u64 = 0
+            const imgData = img.Data()
+            const raysData = rays.Data()
             while i < n {
                 for ch in range(0, 3, 1) {
-                    img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(ch))), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(ch)))) + rays.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(ch))))))
+                    imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(ch))), values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(ch)))) + raysData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(ch))))))
                 }
-                const ra = rays.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
-                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) + ra) - values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * ra)))
+                const ra = raysData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+                imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) + ra) - values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * ra)))
                 i = values.AddU64(i, 1)
             }
         } else {
@@ -308,6 +317,7 @@ fn EffectsGenerateRegister() void {
         const gen = rasters.NewFloatImage(img.Width(), img.Height())
         const n = gen.PixelCount()
         var i u64 = 0
+        const genData = gen.Data()
         while i < n {
             const ga = numeric.Min(1.0, values.Single(glow.At(values.IntOfU64(i)) * 3.0))
             const ca = core.At(values.IntOfU64(i))
@@ -315,10 +325,10 @@ fn EffectsGenerateRegister() void {
             const g2 = gc.At(1) * ga * (1.0 - ca) + cc.At(1) * ca
             const b = gc.At(2) * ga * (1.0 - ca) + cc.At(2) * ca
             const a = numeric.Min(1.0, ca + ga * (1.0 - ca))
-            gen.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r))
-            gen.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g2))
-            gen.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b))
-            gen.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(a))
+            genData.Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r))
+            genData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g2))
+            genData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b))
+            genData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(a))
             i = values.AddU64(i, 1)
         }
         if fx.Toggle("composite", t) {

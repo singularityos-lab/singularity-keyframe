@@ -407,8 +407,9 @@ struct SequenceSink implements cells.Handle<SequenceSink> {
             img = premul.Copy()
             const n = img.PixelCount()
             var i u64 = 0
+            const imgData = img.Data()
             while i < n {
-                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), 1.0)
+                imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), 1.0)
                 i = values.AddU64(i, 1)
             }
         }
@@ -772,18 +773,20 @@ struct FfmpegSink implements cells.Handle<FfmpegSink> {
         const img = Unpremultiplied(premul)
         const data = values.NewOctets(values.IntOfU64(values.MulU64(values.MulU64(values.UlongOfI32(self.Base.Width()), values.UlongOfI32(self.Base.Height())), 8)))
         var y = 0
+        const imgData = img.Data()
+        const imgWidth = img.Width()
         while y < self.Base.Height() {
             var x = 0
             while x < self.Base.Width() {
-                const i = img.Offset(x, y)
+                const i = values.UlongOfI32((y * imgWidth + x) * 4)
                 const o = values.MulU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(self.Base.Width())), values.UlongOfI32(x)), 8)
-                const a = numeric.Clamp(img.Data().At(values.IntOfU64(values.AddU64(i, 3))), 0.0, 1.0)
+                const a = numeric.Clamp(imgData.At(values.IntOfU64(values.AddU64(i, 3))), 0.0, 1.0)
                 for c in range(0, 4, 1) {
                     var v = 0.0
                     if c == 3 {
                         v = a if alpha else 1.0
                     } else {
-                        v = img.Data().At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))))
+                        v = imgData.At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))))
                         if !alpha {
                             v = values.Single(v * a)
                         }
@@ -1548,17 +1551,20 @@ fn Rgba8(premul rasters.FloatImage, alpha bool, padW i32, padH i32) values.Octet
     const w = padW if padW > 0 else img.Width()
     const h = padH if padH > 0 else img.Height()
     const outPx = values.NewOctets(values.IntOfU64(values.MulU64(values.MulU64(values.UlongOfI32(w), values.UlongOfI32(h)), 4)))
+    const imgData = img.Data()
+    const imgWidth = img.Width()
+    const imgHeight = img.Height()
     for y in range(0, h, 1) {
         for x in range(0, w, 1) {
             const o = values.MulU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(w)), values.UlongOfI32(x)), 4)
-            if x >= img.Width() || y >= img.Height() {
+            if x >= imgWidth || y >= imgHeight {
                 outPx.Set(values.IntOfU64(values.AddU64(o, 3)), 0 if alpha else 255)
                 continue
             }
-            const i = img.Offset(x, y)
-            const a = numeric.Clamp(img.Data().At(values.IntOfU64(values.AddU64(i, 3))), 0.0, 1.0)
+            const i = values.UlongOfI32((y * imgWidth + x) * 4)
+            const a = numeric.Clamp(imgData.At(values.IntOfU64(values.AddU64(i, 3))), 0.0, 1.0)
             for c in range(0, 3, 1) {
-                var v = img.Data().At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))))
+                var v = imgData.At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))))
                 if !alpha {
                     v = values.Single(v * a)
                 }

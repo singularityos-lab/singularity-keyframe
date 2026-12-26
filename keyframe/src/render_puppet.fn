@@ -108,8 +108,9 @@ fn BuildMesh(buf LayerBuffer, triangles i32, expansionUnits f64) PuppetMesh {
     const h = img.Height()
     var opaque = 0
     var i u64 = 0
+    const imgData = img.Data()
     while i < img.PixelCount() {
-        if img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) > 0.009999999776482582 {
+        if imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) > 0.009999999776482582 {
             opaque += 1
         }
         i = values.AddU64(i, 1)
@@ -122,6 +123,7 @@ fn BuildMesh(buf LayerBuffer, triangles i32, expansionUnits f64) PuppetMesh {
     const expPx = expansionUnits * buf.Scale()
     const used = values.FlagsFilled((cols + 1) * (rows + 1), false)
     const cellOn = values.FlagsFilled(cols * rows, false)
+    const imgWidth = img.Width()
     for r in range(0, rows, 1) {
         for c in range(0, cols, 1) {
             const x0 = values.IntOfF64(numeric.Floor(f64.From(c) * step - expPx))
@@ -133,7 +135,7 @@ fn BuildMesh(buf LayerBuffer, triangles i32, expansionUnits f64) PuppetMesh {
             while y < numeric.MinInt(h, y1) && !on {
                 var x = numeric.MaxInt(0, x0)
                 while x < numeric.MinInt(w, x1) {
-                    if img.Data().At(values.IntOfU64(values.AddU64(img.Offset(x, y), 3))) > 0.009999999776482582 {
+                    if imgData.At(values.IntOfU64(values.AddU64(values.UlongOfI32((y * imgWidth + x) * 4), 3))) > 0.009999999776482582 {
                         on = true
                         break
                     }
@@ -255,6 +257,8 @@ fn RasterTriangle(src rasters.FloatImage, dst rasters.FloatImage, d samples.Doub
     const y1 = numeric.MinInt(dst.Height() - 1, values.IntOfF64(numeric.Ceil(maxy)))
     const den = (d.At(3) - d.At(5)) * (d.At(0) - d.At(4)) + (d.At(4) - d.At(2)) * (d.At(1) - d.At(5))
     if numeric.Abs(den) < 1e-12 return
+    const dstData = dst.Data()
+    const dstWidth = dst.Width()
     for y in range(y0, y1 + 1, 1) {
         for x in range(x0, x1 + 1, 1) {
             const px = f64.From(x) + 0.5
@@ -270,11 +274,11 @@ fn RasterTriangle(src rasters.FloatImage, dst rasters.FloatImage, d samples.Doub
             var b = 0.0
             var a = 0.0
             SamplePremul(src, sx, sy, &r, &g, &b, &a)
-            const o = dst.Offset(x, y)
-            dst.Data().Set(values.IntOfU64(o), r)
-            dst.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
-            dst.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
-            dst.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+            const o = values.UlongOfI32((y * dstWidth + x) * 4)
+            dstData.Set(values.IntOfU64(o), r)
+            dstData.Set(values.IntOfU64(values.AddU64(o, 1)), g)
+            dstData.Set(values.IntOfU64(values.AddU64(o, 2)), b)
+            dstData.Set(values.IntOfU64(values.AddU64(o, 3)), a)
         }
     }
 }

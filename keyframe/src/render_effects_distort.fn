@@ -7,9 +7,10 @@ import sinty.rasters
 import sinty.samples
 import sinty.values
 import std.format
+import std.shared
 
 struct warpFuncData {
-    run fn(f64, f64, &f64, &f64) bool
+    run shared.Shared<fn(f64, f64, &f64, &f64) bool>
 }
 
 struct WarpFunc implements cells.Handle<WarpFunc> {
@@ -23,14 +24,18 @@ struct WarpFunc implements cells.Handle<WarpFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, x f64, y f64, &sx f64, &sy f64) bool { cells.Read(self.cell, fn(data warpFuncData) bool capture(x, y, &sx, &sy) { runWarpFunc(data.run, x, y, &sx, &sy) }) }
+    fn Call(self, x f64, y f64, &sx f64, &sy f64) bool {
+        const held = cells.Read(self.cell, fn(data warpFuncData) shared.Shared<fn(f64, f64, &f64, &f64) bool> { data.run.Clone() })
+        var given Option<bool> = .None
+        held.With(fn(run fn(f64, f64, &f64, &f64) bool) void capture(x, y, &sx, &sy, &given) { given = .Some(run(x, y, &sx, &sy)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoWarpFunc() WarpFunc { WarpFunc { cell = cells.NullCell<warpFuncData>() } }
 
-fn NewWarpFunc($run fn(f64, f64, &f64, &f64) bool) WarpFunc { WarpFunc { cell = cells.NewCell<warpFuncData>(warpFuncData { run = run }) } }
-
-fn runWarpFunc(call fn(f64, f64, &f64, &f64) bool, x f64, y f64, &sx f64, &sy f64) bool { call(x, y, &sx, &sy) }
+fn NewWarpFunc($run fn(f64, f64, &f64, &f64) bool) WarpFunc { WarpFunc { cell = cells.NewCell<warpFuncData>(warpFuncData { run = shared.New<fn(f64, f64, &f64, &f64) bool>($run) }) } }
 
 fn Warp(src rasters.FloatImage, f WarpFunc) rasters.FloatImage {
     const dst = rasters.NewFloatImage(src.Width(), src.Height())
@@ -38,9 +43,11 @@ fn Warp(src rasters.FloatImage, f WarpFunc) rasters.FloatImage {
     const f2 = f.Clone()
     const src2 = src.Clone()
     rasters.Range(dst.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($dst2, $f2, $src2) {
+        const dst2Data = dst2.Data()
+        const dst2Width = dst2.Width()
         for y in range(s, e, 1) {
             var x = 0
-            while x < dst2.Width() {
+            while x < dst2Width {
                 var sx = 0.0
                 var sy = 0.0
                 if !f2.Call(f64.From(x) + 0.5, f64.From(y) + 0.5, &sx, &sy) {
@@ -52,11 +59,11 @@ fn Warp(src rasters.FloatImage, f WarpFunc) rasters.FloatImage {
                 var b = 0.0
                 var a = 0.0
                 SamplePremul(src2, sx, sy, &r, &g, &b, &a)
-                const o = dst2.Offset(x, y)
-                dst2.Data().Set(values.IntOfU64(o), r)
-                dst2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
-                dst2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
-                dst2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                const o = values.UlongOfI32((y * dst2Width + x) * 4)
+                dst2Data.Set(values.IntOfU64(o), r)
+                dst2Data.Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                dst2Data.Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                dst2Data.Set(values.IntOfU64(values.AddU64(o, 3)), a)
                 x += 1
             }
         }
@@ -66,12 +73,13 @@ fn Warp(src rasters.FloatImage, f WarpFunc) rasters.FloatImage {
 
 fn ChannelValue(map rasters.FloatImage, x i32, y i32, channel i32) f64 {
     const o = map.Offset(numeric.ClampInt(x, 0, map.Width() - 1), numeric.ClampInt(y, 0, map.Height() - 1))
-    const a = map.Data().At(values.IntOfU64(values.AddU64(o, 3)))
+    const data = map.Data()
+    const a = data.At(values.IntOfU64(values.AddU64(o, 3)))
     if channel == 4 return a
     if a <= 9.999999974752427e-07 return 0.5
-    const r = values.Single(map.Data().At(values.IntOfU64(o)) / a)
-    const g = values.Single(map.Data().At(values.IntOfU64(values.AddU64(o, 1))) / a)
-    const b = values.Single(map.Data().At(values.IntOfU64(values.AddU64(o, 2))) / a)
+    const r = values.Single(data.At(values.IntOfU64(o)) / a)
+    const g = values.Single(data.At(values.IntOfU64(values.AddU64(o, 1))) / a)
+    const b = values.Single(data.At(values.IntOfU64(values.AddU64(o, 2))) / a)
     if channel == 0 return rasters.LinearToSrgb(numeric.Clamp(r, 0.0, 1.0))
     if channel == 1 return rasters.LinearToSrgb(numeric.Clamp(g, 0.0, 1.0))
     if channel == 2 return rasters.LinearToSrgb(numeric.Clamp(b, 0.0, 1.0))

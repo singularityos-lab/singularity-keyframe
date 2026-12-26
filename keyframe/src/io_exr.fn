@@ -286,6 +286,8 @@ fn ExrDecode(data values.Octets) Result<rasters.FloatImage, values.Fault> {
     if !hasAlpha {
         img.Fill(0.0, 0.0, 0.0, 1.0)
     }
+    const imgData = img.Data()
+    const imgWidth = img.Width()
     for b in range(0, blocks, 1) {
         const done = r.Seek(offsets.At(b)) else fault { return .Err(fault) }
         discard done
@@ -337,14 +339,14 @@ fn ExrDecode(data values.Octets) Result<rasters.FloatImage, values.Fault> {
                             p = values.AddU64(p, 4)
                         }
                     }
-                    const o = img.Offset(x, y + ly)
+                    const o = values.UlongOfI32(((y + ly) * imgWidth + x) * 4)
                     if ch == 4 {
-                        img.Data().Set(values.IntOfU64(values.AddU64(o, 2)), v)
-                        img.Data().Set(values.IntOfU64(values.AddU64(o, 1)), img.Data().At(values.IntOfU64(values.AddU64(o, 2))))
-                        img.Data().Set(values.IntOfU64(o), img.Data().At(values.IntOfU64(values.AddU64(o, 1))))
+                        imgData.Set(values.IntOfU64(values.AddU64(o, 2)), v)
+                        imgData.Set(values.IntOfU64(values.AddU64(o, 1)), imgData.At(values.IntOfU64(values.AddU64(o, 2))))
+                        imgData.Set(values.IntOfU64(o), imgData.At(values.IntOfU64(values.AddU64(o, 1))))
                     } else {
                         if ch >= 0 {
-                            img.Data().Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(ch))), v)
+                            imgData.Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(ch))), v)
                         }
                     }
                 }
@@ -478,6 +480,8 @@ fn ExrEncode(premul rasters.FloatImage, half bool, zip bool, alpha bool) Result<
     items.Resize(blocks, 0)
     const offsets = items.Clone()
     const bps = 2 if half else 4
+    const premulData = premul.Data()
+    const premulWidth = premul.Width()
     for blk in range(0, blocks, 1) {
         const y0 = blk * lines
         const n2 = numeric.MinInt(lines, h - y0)
@@ -486,7 +490,7 @@ fn ExrEncode(premul rasters.FloatImage, half bool, zip bool, alpha bool) Result<
         for ly in range(0, n2, 1) {
             for c in range(0, names.Size(), 1) {
                 for x in range(0, w, 1) {
-                    const v = premul.Data().At(values.IntOfU64(values.AddU64(premul.Offset(x, y0 + ly), values.UlongOfI32(idx.At(c)))))
+                    const v = premulData.At(values.IntOfU64(values.AddU64(values.UlongOfI32(((y0 + ly) * premulWidth + x) * 4), values.UlongOfI32(idx.At(c)))))
                     if half {
                         const hv = FromFloat(v)
                         const before = p

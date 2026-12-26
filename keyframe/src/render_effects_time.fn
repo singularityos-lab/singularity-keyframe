@@ -14,9 +14,11 @@ fn Align(src LayerBuffer, target LayerBuffer) rasters.FloatImage {
     const target2 = target.Clone()
     const src2 = src.Clone()
     rasters.Range(outImg.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($outImg2, $target2, $src2) {
+        const outImg2Data = outImg2.Data()
+        const outImg2Width = outImg2.Width()
         for y in range(s, e, 1) {
             var x = 0
-            while x < outImg2.Width() {
+            while x < outImg2Width {
                 var lx = 0.0
                 var ly = 0.0
                 var px = 0.0
@@ -28,11 +30,11 @@ fn Align(src LayerBuffer, target LayerBuffer) rasters.FloatImage {
                 var b = 0.0
                 var a = 0.0
                 SamplePremul(src2.Img(), px, py, &r, &g, &b, &a)
-                const o = outImg2.Offset(x, y)
-                outImg2.Data().Set(values.IntOfU64(o), r)
-                outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
-                outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
-                outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                const o = values.UlongOfI32((y * outImg2Width + x) * 4)
+                outImg2Data.Set(values.IntOfU64(o), r)
+                outImg2Data.Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                outImg2Data.Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                outImg2Data.Set(values.IntOfU64(values.AddU64(o, 3)), a)
                 x += 1
             }
         }
@@ -76,14 +78,17 @@ fn EffectsTimeRegister() void {
         }
         const outImg = rasters.NewFloatImage(cur.Img().Width(), cur.Img().Height())
         var y = 0
-        while y < outImg.Height() {
+        const outImgData = outImg.Data()
+        const outImgWidth = outImg.Width()
+        const outImgHeight = outImg.Height()
+        while y < outImgHeight {
             var x = 0
-            while x < outImg.Width() {
+            while x < outImgWidth {
                 const v = ChannelValue(map, x, y, 3)
                 const idx = numeric.ClampInt(values.IntOfF64(numeric.Round(values.Single(v * f64.From(levels - 1)))), 0, levels - 1)
-                const o = outImg.Offset(x, y)
+                const o = values.UlongOfI32((y * outImgWidth + x) * 4)
                 for c in range(0, 4, 1) {
-                    outImg.Data().Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))), slices.At(idx).Data().At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c)))))
+                    outImgData.Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))), slices.At(idx).Data().At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c)))))
                 }
                 x += 1
             }
@@ -119,6 +124,7 @@ fn EchoDef() EffectDef {
         const count = outImg.PixelCount()
         if op == 0 || op == 1 || op == 2 || op == 3 || op == 6 {
             var i u64 = 0
+            const outImgData = outImg.Data()
             while i < count {
                 var acc = samples.SinglesOf([0.0, 0.0, 0.0, 0.0])
                 if op == 2 {
@@ -152,28 +158,29 @@ fn EchoDef() EffectDef {
                     if c == 3 {
                         v = numeric.Clamp(v, 0.0, 1.0)
                     }
-                    outImg.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), v)
+                    outImgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), v)
                 }
                 i = values.AddU64(i, 1)
             }
         } else {
             const front = op == 5
+            const outImgData = outImg.Data()
             for step in range(0, frames.Size(), 1) {
                 const k = step if front else frames.Size() - 1 - step
                 const w = values.Single(start * values.Single(numeric.Pow(decay, f64.From(k))))
-                const src = frames.At(k)
+                const srcData = frames.At(k).Data()
                 var i u64 = 0
                 while i < count {
-                    const sa = values.Single(src.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * w)
+                    const sa = values.Single(srcData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * w)
                     if sa <= 0.0 {
                         i = values.AddU64(i, 1)
                         continue
                     }
                     const inv = values.Single(1.0 - sa)
                     for c in range(0, 3, 1) {
-                        outImg.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(values.Single(src.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * w) + values.Single(outImg.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * inv)))
+                        outImgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(values.Single(srcData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * w) + values.Single(outImgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * inv)))
                     }
-                    outImg.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(sa + values.Single(outImg.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * inv)))
+                    outImgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(sa + values.Single(outImgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * inv)))
                     i = values.AddU64(i, 1)
                 }
             }

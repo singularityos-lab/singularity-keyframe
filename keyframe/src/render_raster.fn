@@ -300,12 +300,13 @@ fn ShadeSolid(dst rasters.FloatImage, cov samples.Singles, color samples.Doubles
         const tmp = rasters.NewFloatImage(dst.Width(), dst.Height())
         const n = tmp.PixelCount()
         var i u64 = 0
+        const tmpData = tmp.Data()
         while i < n {
             const k = values.Single(cov.At(values.IntOfU64(i)) * a)
-            tmp.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r * k))
-            tmp.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g * k))
-            tmp.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b * k))
-            tmp.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), k)
+            tmpData.Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r * k))
+            tmpData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g * k))
+            tmpData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b * k))
+            tmpData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), k)
             i = values.AddU64(i, 1)
         }
         Blend(dst, NewCompImage(tmp, 0, 0), mode, true, false)
@@ -315,17 +316,19 @@ fn ShadeSolid(dst rasters.FloatImage, cov samples.Singles, color samples.Doubles
     const cov2 = cov.Clone()
     rasters.Range(dst.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($dst2, $cov2, a, r, g, b) {
         var i = values.MulU64(values.UlongOfI32(s), values.UlongOfI32(dst2.Width()))
-        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(dst2.Width())) {
+        const dst2Data = dst2.Data()
+        const dst2Width = dst2.Width()
+        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(dst2Width)) {
             const k = values.Single(cov2.At(values.IntOfU64(i)) * a)
             if k <= 0.0 {
                 i = values.AddU64(i, 1)
                 continue
             }
             const inv = values.Single(1.0 - k)
-            dst2.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(values.Single(r * k) + values.Single(dst2.Data().At(values.IntOfU64(values.MulU64(i, 4))) * inv)))
-            dst2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(values.Single(g * k) + values.Single(dst2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) * inv)))
-            dst2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(values.Single(b * k) + values.Single(dst2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) * inv)))
-            dst2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(k + values.Single(dst2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * inv)))
+            dst2Data.Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(values.Single(r * k) + values.Single(dst2Data.At(values.IntOfU64(values.MulU64(i, 4))) * inv)))
+            dst2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(values.Single(g * k) + values.Single(dst2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) * inv)))
+            dst2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(values.Single(b * k) + values.Single(dst2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) * inv)))
+            dst2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(k + values.Single(dst2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))) * inv)))
             i = values.AddU64(i, 1)
         }
     }), 8)
@@ -339,6 +342,7 @@ fn ShadeGradient(dst rasters.FloatImage, cov samples.Singles, grad GradientSpec,
     const grad2 = grad.Clone()
     const tmp2 = tmp.Clone()
     rasters.Range(dst.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($dst2, $cov2, $pxToSpace2, $grad2, opacity, $tmp2) {
+        const tmp2Data = tmp2.Data()
         for y in range(s, e, 1) {
             var x = 0
             while x < dst2.Width() {
@@ -355,10 +359,10 @@ fn ShadeGradient(dst rasters.FloatImage, cov samples.Singles, grad GradientSpec,
                 var a = 0.0
                 grad2.ColorAt(grad2.ParamAt(sp.X, sp.Y), &r, &g, &b, &a)
                 const k = values.Single(values.Single(c * a) * values.Single(opacity))
-                tmp2.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r * k))
-                tmp2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g * k))
-                tmp2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b * k))
-                tmp2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), k)
+                tmp2Data.Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(r * k))
+                tmp2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(g * k))
+                tmp2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(b * k))
+                tmp2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), k)
                 x += 1
             }
         }

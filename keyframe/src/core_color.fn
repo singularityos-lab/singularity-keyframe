@@ -45,9 +45,13 @@ struct Lut3D implements cells.Handle<Lut3D> {
         const c = samples.DoublesOf([(r * 1.0), (g * 1.0), (b * 1.0)])
         const f = samples.NewDoubles(3)
         const i0 = values.IntsFilled(3, 0)
+        const lowest = self.DomainMin()
+        const highest = self.DomainMax()
+        const size = self.Size()
+        const table = self.Data()
         for k in range(0, 3, 1) {
-            const u = numeric.Clamp((c.At(k) - self.DomainMin().At(k)) / (self.DomainMax().At(k) - self.DomainMin().At(k)), 0.0, 1.0) * f64.From(self.Size() - 1)
-            i0.Set(k, numeric.MinInt(values.IntOfF64(u), self.Size() - 2))
+            const u = numeric.Clamp((c.At(k) - lowest.At(k)) / (highest.At(k) - lowest.At(k)), 0.0, 1.0) * f64.From(size - 1)
+            i0.Set(k, numeric.MinInt(values.IntOfF64(u), size - 2))
             f.Set(k, u - f64.From(i0.At(k)))
         }
         const res = samples.SinglesOf([0.0, 0.0, 0.0])
@@ -55,9 +59,9 @@ struct Lut3D implements cells.Handle<Lut3D> {
             for dy in range(0, 2, 1) {
                 for dx in range(0, 2, 1) {
                     const w = (f.At(0) if dx == 1 else 1.0 - f.At(0)) * (f.At(1) if dy == 1 else 1.0 - f.At(1)) * (f.At(2) if dz == 1 else 1.0 - f.At(2))
-                    const idx = ((i0.At(2) + dz) * self.Size() * self.Size() + (i0.At(1) + dy) * self.Size() + (i0.At(0) + dx)) * 3
+                    const idx = ((i0.At(2) + dz) * size * size + (i0.At(1) + dy) * size + (i0.At(0) + dx)) * 3
                     for k in range(0, 3, 1) {
-                        res.Set(k, values.Single(res.At(k) + values.Single(self.Data().At(idx + k) * w)))
+                        res.Set(k, values.Single(res.At(k) + values.Single(table.At(idx + k) * w)))
                     }
                 }
             }
@@ -129,8 +133,9 @@ fn Lut3DParseCube(text String) Result<Lut3D, values.Fault> {
         return .Err(values.NewFault("Singularity.Apps.Keyframe.ImageError.FORMAT", "Bad cube LUT"))
     }
     lut.SetData(samples.NewSingles(valuesValue.Size()))
+    const lutData = lut.Data()
     for i in range(0, valuesValue.Size(), 1) {
-        lut.Data().Set(i, valuesValue.At(i))
+        lutData.Set(i, valuesValue.At(i))
     }
     return .Ok(lut)
 }
@@ -616,10 +621,12 @@ fn Convert(img rasters.FloatImage, from String, to String) void {
     const to2 = strings.Copy(to)
     rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, $ofrom2, $from2, $samePrimaries2, $oto2, $m2, tonemap, $to2) {
         var i = values.MulU64(values.UlongOfI32(s), values.UlongOfI32(img2.Width()))
-        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2.Width())) {
-            var r = img2.Data().At(values.IntOfU64(values.MulU64(i, 4)))
-            var g = img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)))
-            var b = img2.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))
+        const img2Data = img2.Data()
+        const img2Width = img2.Width()
+        while i < values.MulU64(values.UlongOfI32(e), values.UlongOfI32(img2Width)) {
+            var r = img2Data.At(values.IntOfU64(values.MulU64(i, 4)))
+            var g = img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)))
+            var b = img2Data.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))
             if !ofrom2.IsNull() {
                 if ofrom2.ToReference().Size() > 0 {
                     ApplyOcioSteps(ofrom2.ToReference(), &r, &g, &b, false)
@@ -651,9 +658,9 @@ fn Convert(img rasters.FloatImage, from String, to String) void {
                     b = ColorManagementEncode(to2, b)
                 }
             }
-            img2.Data().Set(values.IntOfU64(values.MulU64(i, 4)), r)
-            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), g)
-            img2.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), b)
+            img2Data.Set(values.IntOfU64(values.MulU64(i, 4)), r)
+            img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), g)
+            img2Data.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), b)
             i = values.AddU64(i, 1)
         }
     }), 8)

@@ -700,6 +700,8 @@ fn ModelRenderRender(r KeyframeRenderer, l KeyframeLayer, t f64, s RenderSetting
     var y0 = ch
     var x1 = -1
     var y1 = -1
+    const colorData = color.Data()
+    const colorWidth = color.Width()
     for mesh in model.Meshes().Items() {
         const nv = mesh.Pos().Size() / 3
         const sx = samples.NewDoubles(nv)
@@ -819,11 +821,11 @@ fn ModelRenderRender(r KeyframeRenderer, l KeyframeLayer, t f64, s RenderSetting
                         }
                     }
                     depth.Set(values.IntOfU64(di), z)
-                    const o = color.Offset(x, y)
-                    color.Data().Set(values.IntOfU64(o), values.Single(r0 * al))
-                    color.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g0 * al))
-                    color.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b0 * al))
-                    color.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(al))
+                    const o = values.UlongOfI32((y * colorWidth + x) * 4)
+                    colorData.Set(values.IntOfU64(o), values.Single(r0 * al))
+                    colorData.Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g0 * al))
+                    colorData.Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b0 * al))
+                    colorData.Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(al))
                     x0 = numeric.MinInt(x0, x)
                     y0 = numeric.MinInt(y0, y)
                     x1 = numeric.MaxInt(x1, x)

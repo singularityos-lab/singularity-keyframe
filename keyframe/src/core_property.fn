@@ -8,6 +8,7 @@ import sinty.samples
 import sinty.shapes
 import sinty.values
 import std.format
+import std.shared
 import std.text as strings
 
 enum Interp {
@@ -157,7 +158,7 @@ fn PropKindFromId(s Option<String>) PropKind {
 }
 
 struct expressionHookData {
-    run fn(Property, f64, samples.Doubles) samples.Doubles
+    run shared.Shared<fn(Property, f64, samples.Doubles) samples.Doubles>
 }
 
 struct ExpressionHook implements cells.Handle<ExpressionHook> {
@@ -171,17 +172,21 @@ struct ExpressionHook implements cells.Handle<ExpressionHook> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, prop Property, time f64, pre samples.Doubles) samples.Doubles { cells.Read(self.cell, fn(data expressionHookData) samples.Doubles capture(prop, time, pre) { runExpressionHook(data.run, prop, time, pre) }) }
+    fn Call(self, prop Property, time f64, pre samples.Doubles) samples.Doubles {
+        const held = cells.Read(self.cell, fn(data expressionHookData) shared.Shared<fn(Property, f64, samples.Doubles) samples.Doubles> { data.run.Clone() })
+        var given Option<samples.Doubles> = .None
+        held.With(fn(run fn(Property, f64, samples.Doubles) samples.Doubles) void capture(prop, time, pre, &given) { given = .Some(run(prop, time, pre)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoExpressionHook() ExpressionHook { ExpressionHook { cell = cells.NullCell<expressionHookData>() } }
 
-fn NewExpressionHook($run fn(Property, f64, samples.Doubles) samples.Doubles) ExpressionHook { ExpressionHook { cell = cells.NewCell<expressionHookData>(expressionHookData { run = run }) } }
-
-fn runExpressionHook(call fn(Property, f64, samples.Doubles) samples.Doubles, prop Property, time f64, pre samples.Doubles) samples.Doubles { call(prop, time, pre) }
+fn NewExpressionHook($run fn(Property, f64, samples.Doubles) samples.Doubles) ExpressionHook { ExpressionHook { cell = cells.NewCell<expressionHookData>(expressionHookData { run = shared.New<fn(Property, f64, samples.Doubles) samples.Doubles>($run) }) } }
 
 struct pathExpressionHookData {
-    run fn(Property, f64, BezPath) BezPath
+    run shared.Shared<fn(Property, f64, BezPath) BezPath>
 }
 
 struct PathExpressionHook implements cells.Handle<PathExpressionHook> {
@@ -195,17 +200,21 @@ struct PathExpressionHook implements cells.Handle<PathExpressionHook> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, prop Property, time f64, pre BezPath) BezPath { cells.Read(self.cell, fn(data pathExpressionHookData) BezPath capture(prop, time, pre) { runPathExpressionHook(data.run, prop, time, pre) }) }
+    fn Call(self, prop Property, time f64, pre BezPath) BezPath {
+        const held = cells.Read(self.cell, fn(data pathExpressionHookData) shared.Shared<fn(Property, f64, BezPath) BezPath> { data.run.Clone() })
+        var given Option<BezPath> = .None
+        held.With(fn(run fn(Property, f64, BezPath) BezPath) void capture(prop, time, pre, &given) { given = .Some(run(prop, time, pre)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoPathExpressionHook() PathExpressionHook { PathExpressionHook { cell = cells.NullCell<pathExpressionHookData>() } }
 
-fn NewPathExpressionHook($run fn(Property, f64, BezPath) BezPath) PathExpressionHook { PathExpressionHook { cell = cells.NewCell<pathExpressionHookData>(pathExpressionHookData { run = run }) } }
-
-fn runPathExpressionHook(call fn(Property, f64, BezPath) BezPath, prop Property, time f64, pre BezPath) BezPath { call(prop, time, pre) }
+fn NewPathExpressionHook($run fn(Property, f64, BezPath) BezPath) PathExpressionHook { PathExpressionHook { cell = cells.NewCell<pathExpressionHookData>(pathExpressionHookData { run = shared.New<fn(Property, f64, BezPath) BezPath>($run) }) } }
 
 struct textExpressionHookData {
-    run fn(Property, f64) Option<String>
+    run shared.Shared<fn(Property, f64) Option<String>>
 }
 
 struct TextExpressionHook implements cells.Handle<TextExpressionHook> {
@@ -219,14 +228,18 @@ struct TextExpressionHook implements cells.Handle<TextExpressionHook> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, prop Property, time f64) Option<String> { cells.Read(self.cell, fn(data textExpressionHookData) Option<String> capture(prop, time) { runTextExpressionHook(data.run, prop, time) }) }
+    fn Call(self, prop Property, time f64) Option<String> {
+        const held = cells.Read(self.cell, fn(data textExpressionHookData) shared.Shared<fn(Property, f64) Option<String>> { data.run.Clone() })
+        var given Option<Option<String>> = .None
+        held.With(fn(run fn(Property, f64) Option<String>) void capture(prop, time, &given) { given = .Some(run(prop, time)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoTextExpressionHook() TextExpressionHook { TextExpressionHook { cell = cells.NullCell<textExpressionHookData>() } }
 
-fn NewTextExpressionHook($run fn(Property, f64) Option<String>) TextExpressionHook { TextExpressionHook { cell = cells.NewCell<textExpressionHookData>(textExpressionHookData { run = run }) } }
-
-fn runTextExpressionHook(call fn(Property, f64) Option<String>, prop Property, time f64) Option<String> { call(prop, time) }
+fn NewTextExpressionHook($run fn(Property, f64) Option<String>) TextExpressionHook { TextExpressionHook { cell = cells.NewCell<textExpressionHookData>(textExpressionHookData { run = shared.New<fn(Property, f64) Option<String>>($run) }) } }
 
 struct keyframeData {
     time f64

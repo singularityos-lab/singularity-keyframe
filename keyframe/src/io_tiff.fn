@@ -277,6 +277,8 @@ fn TiffDecode(data values.Octets) Result<rasters.FloatImage, values.Fault> {
     const img = rasters.NewFloatImage(values.IntOfU32(width), values.IntOfU32(height))
     SetLastWasFloat(sampleFormat == 3)
     var y u32 = 0
+    const imgData = img.Data()
+    const imgWidth = img.Width()
     while y < height {
         var x u32 = 0
         while x < width {
@@ -299,18 +301,18 @@ fn TiffDecode(data values.Octets) Result<rasters.FloatImage, values.Fault> {
                 c.Set(k, v)
                 k += 1
             }
-            const o = img.Offset(values.IntOfU32(x), values.IntOfU32(y))
+            const o = values.UlongOfI32(((values.IntOfU32(y)) * imgWidth + (values.IntOfU32(x))) * 4)
             if spp < 3 {
                 const g = values.Single(1.0 - c.At(0)) if photometric == 0 else c.At(0)
-                img.Data().Set(values.IntOfU64(values.AddU64(o, 2)), g)
-                img.Data().Set(values.IntOfU64(values.AddU64(o, 1)), img.Data().At(values.IntOfU64(values.AddU64(o, 2))))
-                img.Data().Set(values.IntOfU64(o), img.Data().At(values.IntOfU64(values.AddU64(o, 1))))
-                img.Data().Set(values.IntOfU64(values.AddU64(o, 3)), c.At(1) if spp == 2 else 1.0)
+                imgData.Set(values.IntOfU64(values.AddU64(o, 2)), g)
+                imgData.Set(values.IntOfU64(values.AddU64(o, 1)), imgData.At(values.IntOfU64(values.AddU64(o, 2))))
+                imgData.Set(values.IntOfU64(o), imgData.At(values.IntOfU64(values.AddU64(o, 1))))
+                imgData.Set(values.IntOfU64(values.AddU64(o, 3)), c.At(1) if spp == 2 else 1.0)
             } else {
-                img.Data().Set(values.IntOfU64(o), c.At(0))
-                img.Data().Set(values.IntOfU64(values.AddU64(o, 1)), c.At(1))
-                img.Data().Set(values.IntOfU64(values.AddU64(o, 2)), c.At(2))
-                img.Data().Set(values.IntOfU64(values.AddU64(o, 3)), c.At(3) if spp >= 4 else 1.0)
+                imgData.Set(values.IntOfU64(o), c.At(0))
+                imgData.Set(values.IntOfU64(values.AddU64(o, 1)), c.At(1))
+                imgData.Set(values.IntOfU64(values.AddU64(o, 2)), c.At(2))
+                imgData.Set(values.IntOfU64(values.AddU64(o, 3)), c.At(3) if spp >= 4 else 1.0)
             }
             x = values.AddU32(x, 1)
         }
@@ -432,11 +434,13 @@ fn TiffEncode(premul rasters.FloatImage, bitDepth i32, alpha bool, deflate bool)
     const bytes = 4 if bitDepth >= 32 else (2 if bitDepth >= 16 else 1)
     const raw = values.NewOctets(values.IntOfU64(values.MulU64(values.MulU64(values.MulU64(values.UlongOfI32(w), values.UlongOfI32(h)), values.UlongOfI32(spp)), values.UlongOfI32(bytes))))
     var p u64 = 0
+    const imgData = img.Data()
+    const imgWidth = img.Width()
     for y in range(0, h, 1) {
         for x in range(0, w, 1) {
-            const i = img.Offset(x, y)
+            const i = values.UlongOfI32((y * imgWidth + x) * 4)
             for c in range(0, spp, 1) {
-                var v = img.Data().At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))))
+                var v = imgData.At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))))
                 if bytes == 4 {
                     const u = singleBits(v)
                     const before = p

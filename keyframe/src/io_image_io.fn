@@ -1,7 +1,6 @@
 package keyframe
 
 import std.format
-import sit
 import sinty.imaging
 import sinty.numeric
 import sinty.rasters
@@ -44,9 +43,9 @@ fn ImageIOLoad(path String, colorSpace String) Result<rasters.FloatImage, values
             return .Ok(img.Clone())
         }
     }
-    const loaded = sit.NewTextureFromFilename(path) else problem { return .Err(values.NewFault("GdkPixbufError", problem.Message)) }
-    img = rasters.FloatImageFromTexture(loaded, colorSpace == "srgb")
-    sit.ReleasePaintable(loaded)
+    const file = values.ReadFile(path) else fault { return .Err(fault) }
+    const loaded = imaging.FromData(plainOctets(file), colorSpace == "srgb") else { return .Err(values.NewFault("GdkPixbufError", path)) }
+    img = rasters.FloatImageOf(loaded)
     if colorSpace != "srgb" && colorSpace != "linear" {
         ToWorking(img, colorSpace, "linear-srgb")
     }
@@ -56,9 +55,10 @@ fn ImageIOLoad(path String, colorSpace String) Result<rasters.FloatImage, values
 fn Linearize(img rasters.FloatImage) void {
     const n = img.PixelCount()
     var i u64 = 0
+    const imgData = img.Data()
     while i < n {
         for c in range(0, 3, 1) {
-            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), rasters.SrgbToLinear(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))))))
+            imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), rasters.SrgbToLinear(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))))))
         }
         i = values.AddU64(i, 1)
     }
@@ -115,12 +115,14 @@ fn EncodePng(premul rasters.FloatImage, bitDepth i32, alpha bool, encodeSrgb boo
     const bps = 2 if bitDepth >= 16 else 1
     const row = 1 + w * channels * bps
     const raw = values.NewOctets(values.IntOfU64(values.MulU64(values.UlongOfI32(row), values.UlongOfI32(h))))
+    const imgData = img.Data()
+    const imgWidth = img.Width()
     for y in range(0, h, 1) {
         raw.Set(values.IntOfU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(row))), 0)
         for x in range(0, w, 1) {
-            const i = img.Offset(x, y)
+            const i = values.UlongOfI32((y * imgWidth + x) * 4)
             for c in range(0, channels, 1) {
-                var v = img.Data().At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))))
+                var v = imgData.At(values.IntOfU64(values.AddU64(i, values.UlongOfI32(c))))
                 if c < 3 && encodeSrgb {
                     v = rasters.LinearToSrgb(numeric.Clamp(v, 0.0, 1.0))
                 }

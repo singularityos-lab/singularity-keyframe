@@ -12,6 +12,7 @@ import sinty.samples
 import sinty.values
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 @threadlocal
@@ -240,7 +241,7 @@ fn ImportInto(w KeyframeWindow, f keyframe.Footage) void {
 }
 
 struct exportFuncData {
-    run fn(String) Result<bool, values.Fault>
+    run shared.Shared<fn(String) Result<bool, values.Fault>>
 }
 
 struct ExportFunc implements cells.Handle<ExportFunc> {
@@ -254,14 +255,18 @@ struct ExportFunc implements cells.Handle<ExportFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, path String) Result<bool, values.Fault> { cells.Read(self.cell, fn(data exportFuncData) Result<bool, values.Fault> capture(path) { runExportFunc(data.run, path) }) }
+    fn Call(self, path String) Result<bool, values.Fault> {
+        const held = cells.Read(self.cell, fn(data exportFuncData) shared.Shared<fn(String) Result<bool, values.Fault>> { data.run.Clone() })
+        var given Option<Result<bool, values.Fault>> = .None
+        held.With(fn(run fn(String) Result<bool, values.Fault>) void capture(path, &given) { given = .Some(run(path)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoExportFunc() ExportFunc { ExportFunc { cell = cells.NullCell<exportFuncData>() } }
 
-fn NewExportFunc($run fn(String) Result<bool, values.Fault>) ExportFunc { ExportFunc { cell = cells.NewCell<exportFuncData>(exportFuncData { run = run }) } }
-
-fn runExportFunc(call fn(String) Result<bool, values.Fault>, path String) Result<bool, values.Fault> { call(path) }
+fn NewExportFunc($run fn(String) Result<bool, values.Fault>) ExportFunc { ExportFunc { cell = cells.NewCell<exportFuncData>(exportFuncData { run = shared.New<fn(String) Result<bool, values.Fault>>($run) }) } }
 
 fn IsLottie(path String) bool {
     var failure Option<values.Fault> = .None

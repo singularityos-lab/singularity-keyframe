@@ -5,10 +5,11 @@ import sinty.numeric
 import sinty.rasters
 import sinty.samples
 import sinty.values
+import std.shared
 import std.text as strings
 
 struct trackProgressData {
-    run fn(f64) bool
+    run shared.Shared<fn(f64) bool>
 }
 
 struct TrackProgress implements cells.Handle<TrackProgress> {
@@ -22,14 +23,18 @@ struct TrackProgress implements cells.Handle<TrackProgress> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, fraction f64) bool { cells.Read(self.cell, fn(data trackProgressData) bool capture(fraction) { runTrackProgress(data.run, fraction) }) }
+    fn Call(self, fraction f64) bool {
+        const held = cells.Read(self.cell, fn(data trackProgressData) shared.Shared<fn(f64) bool> { data.run.Clone() })
+        var given Option<bool> = .None
+        held.With(fn(run fn(f64) bool) void capture(fraction, &given) { given = .Some(run(fraction)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoTrackProgress() TrackProgress { TrackProgress { cell = cells.NullCell<trackProgressData>() } }
 
-fn NewTrackProgress($run fn(f64) bool) TrackProgress { TrackProgress { cell = cells.NewCell<trackProgressData>(trackProgressData { run = run }) } }
-
-fn runTrackProgress(call fn(f64) bool, fraction f64) bool { call(fraction) }
+fn NewTrackProgress($run fn(f64) bool) TrackProgress { TrackProgress { cell = cells.NewCell<trackProgressData>(trackProgressData { run = shared.New<fn(f64) bool>($run) }) } }
 
 struct trackSourceData {
     renderer KeyframeRenderer

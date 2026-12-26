@@ -12,6 +12,7 @@ import sinty.samples
 import sinty.values
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 struct inspectorRequestAddEffect {
@@ -20,7 +21,7 @@ struct inspectorRequestAddEffect {
 }
 
 struct boolSetterData {
-    run fn(bool) void
+    run shared.Shared<fn(bool) void>
 }
 
 struct BoolSetter implements cells.Handle<BoolSetter> {
@@ -34,17 +35,18 @@ struct BoolSetter implements cells.Handle<BoolSetter> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, v bool) void { self.cell.With(fn(data boolSetterData) void capture(v) { runBoolSetter(data.run, v) }) }
+    fn Call(self, v bool) void {
+        const held = cells.Read(self.cell, fn(data boolSetterData) shared.Shared<fn(bool) void> { data.run.Clone() })
+        held.With(fn(run fn(bool) void) void capture(v) { run(v) })
+    }
 }
 
 fn NoBoolSetter() BoolSetter { BoolSetter { cell = cells.NullCell<boolSetterData>() } }
 
-fn NewBoolSetter($run fn(bool) void) BoolSetter { BoolSetter { cell = cells.NewCell<boolSetterData>(boolSetterData { run = run }) } }
-
-fn runBoolSetter(call fn(bool) void, v bool) void { call(v) }
+fn NewBoolSetter($run fn(bool) void) BoolSetter { BoolSetter { cell = cells.NewCell<boolSetterData>(boolSetterData { run = shared.New<fn(bool) void>($run) }) } }
 
 struct docEditData {
-    run fn(keyframe.TextDocument) void
+    run shared.Shared<fn(keyframe.TextDocument) void>
 }
 
 struct DocEdit implements cells.Handle<DocEdit> {
@@ -58,17 +60,18 @@ struct DocEdit implements cells.Handle<DocEdit> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, d keyframe.TextDocument) void { self.cell.With(fn(data docEditData) void capture(d) { runDocEdit(data.run, d) }) }
+    fn Call(self, d keyframe.TextDocument) void {
+        const held = cells.Read(self.cell, fn(data docEditData) shared.Shared<fn(keyframe.TextDocument) void> { data.run.Clone() })
+        held.With(fn(run fn(keyframe.TextDocument) void) void capture(d) { run(d) })
+    }
 }
 
 fn NoDocEdit() DocEdit { DocEdit { cell = cells.NullCell<docEditData>() } }
 
-fn NewDocEdit($run fn(keyframe.TextDocument) void) DocEdit { DocEdit { cell = cells.NewCell<docEditData>(docEditData { run = run }) } }
-
-fn runDocEdit(call fn(keyframe.TextDocument) void, d keyframe.TextDocument) void { call(d) }
+fn NewDocEdit($run fn(keyframe.TextDocument) void) DocEdit { DocEdit { cell = cells.NewCell<docEditData>(docEditData { run = shared.New<fn(keyframe.TextDocument) void>($run) }) } }
 
 struct docNumData {
-    run fn(keyframe.TextDocument, f64) void
+    run shared.Shared<fn(keyframe.TextDocument, f64) void>
 }
 
 struct DocNum implements cells.Handle<DocNum> {
@@ -82,17 +85,18 @@ struct DocNum implements cells.Handle<DocNum> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, d keyframe.TextDocument, v f64) void { self.cell.With(fn(data docNumData) void capture(d, v) { runDocNum(data.run, d, v) }) }
+    fn Call(self, d keyframe.TextDocument, v f64) void {
+        const held = cells.Read(self.cell, fn(data docNumData) shared.Shared<fn(keyframe.TextDocument, f64) void> { data.run.Clone() })
+        held.With(fn(run fn(keyframe.TextDocument, f64) void) void capture(d, v) { run(d, v) })
+    }
 }
 
 fn NoDocNum() DocNum { DocNum { cell = cells.NullCell<docNumData>() } }
 
-fn NewDocNum($run fn(keyframe.TextDocument, f64) void) DocNum { DocNum { cell = cells.NewCell<docNumData>(docNumData { run = run }) } }
-
-fn runDocNum(call fn(keyframe.TextDocument, f64) void, d keyframe.TextDocument, v f64) void { call(d, v) }
+fn NewDocNum($run fn(keyframe.TextDocument, f64) void) DocNum { DocNum { cell = cells.NewCell<docNumData>(docNumData { run = shared.New<fn(keyframe.TextDocument, f64) void>($run) }) } }
 
 struct docColorData {
-    run fn(keyframe.TextDocument, samples.Doubles) void
+    run shared.Shared<fn(keyframe.TextDocument, samples.Doubles) void>
 }
 
 struct DocColor implements cells.Handle<DocColor> {
@@ -106,17 +110,18 @@ struct DocColor implements cells.Handle<DocColor> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, d keyframe.TextDocument, c samples.Doubles) void { self.cell.With(fn(data docColorData) void capture(d, c) { runDocColor(data.run, d, c) }) }
+    fn Call(self, d keyframe.TextDocument, c samples.Doubles) void {
+        const held = cells.Read(self.cell, fn(data docColorData) shared.Shared<fn(keyframe.TextDocument, samples.Doubles) void> { data.run.Clone() })
+        held.With(fn(run fn(keyframe.TextDocument, samples.Doubles) void) void capture(d, c) { run(d, c) })
+    }
 }
 
 fn NoDocColor() DocColor { DocColor { cell = cells.NullCell<docColorData>() } }
 
-fn NewDocColor($run fn(keyframe.TextDocument, samples.Doubles) void) DocColor { DocColor { cell = cells.NewCell<docColorData>(docColorData { run = run }) } }
-
-fn runDocColor(call fn(keyframe.TextDocument, samples.Doubles) void, d keyframe.TextDocument, c samples.Doubles) void { call(d, c) }
+fn NewDocColor($run fn(keyframe.TextDocument, samples.Doubles) void) DocColor { DocColor { cell = cells.NewCell<docColorData>(docColorData { run = shared.New<fn(keyframe.TextDocument, samples.Doubles) void>($run) }) } }
 
 struct docBoolData {
-    run fn(keyframe.TextDocument, bool) void
+    run shared.Shared<fn(keyframe.TextDocument, bool) void>
 }
 
 struct DocBool implements cells.Handle<DocBool> {
@@ -130,14 +135,15 @@ struct DocBool implements cells.Handle<DocBool> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, d keyframe.TextDocument, v bool) void { self.cell.With(fn(data docBoolData) void capture(d, v) { runDocBool(data.run, d, v) }) }
+    fn Call(self, d keyframe.TextDocument, v bool) void {
+        const held = cells.Read(self.cell, fn(data docBoolData) shared.Shared<fn(keyframe.TextDocument, bool) void> { data.run.Clone() })
+        held.With(fn(run fn(keyframe.TextDocument, bool) void) void capture(d, v) { run(d, v) })
+    }
 }
 
 fn NoDocBool() DocBool { DocBool { cell = cells.NullCell<docBoolData>() } }
 
-fn NewDocBool($run fn(keyframe.TextDocument, bool) void) DocBool { DocBool { cell = cells.NewCell<docBoolData>(docBoolData { run = run }) } }
-
-fn runDocBool(call fn(keyframe.TextDocument, bool) void, d keyframe.TextDocument, v bool) void { call(d, v) }
+fn NewDocBool($run fn(keyframe.TextDocument, bool) void) DocBool { DocBool { cell = cells.NewCell<docBoolData>(docBoolData { run = shared.New<fn(keyframe.TextDocument, bool) void>($run) }) } }
 
 struct inspectorData {
     doc KeyframeDocument

@@ -48,9 +48,11 @@ fn EffectsBasicRegister() void {
         const k = values.Single(fx.Num("amount", t) / 100.0)
         const n = img.PixelCount()
         var i u64 = 0
+        const blurredData = blurred.Data()
+        const imgData = img.Data()
         while i < n {
             for c in range(0, 3, 1) {
-                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(numeric.Max(0.0, values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) + values.Single(values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) - blurred.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))))) * k)))))
+                imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(numeric.Max(0.0, values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) + values.Single(values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) - blurredData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))))) * k)))))
             }
             i = values.AddU64(i, 1)
         }
@@ -72,15 +74,17 @@ fn EffectsBasicRegister() void {
         const cb = fx.Vec("color-b", t)
         const n = img.PixelCount()
         var i u64 = 0
+        const brightData = bright.Data()
+        const imgData = img.Data()
         while i < n {
-            const a = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+            const a = imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
             if a <= 0.0 {
                 i = values.AddU64(i, 1)
                 continue
             }
-            var r = values.Single(img.Data().At(values.IntOfU64(values.MulU64(i, 4))) / a)
-            var g = values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) / a)
-            var b = values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) / a)
+            var r = values.Single(imgData.At(values.IntOfU64(values.MulU64(i, 4))) / a)
+            var g = values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) / a)
+            var b = values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) / a)
             const l = rasters.LinearToSrgb(numeric.Clamp(Luma(r, g, b), 0.0, 1.0))
             const k = 0.0 if th >= 1.0 else numeric.Clamp(values.Single(values.Single(l - th) / values.Single(1.0 - th)), 0.0, 1.0)
             if k <= 0.0 {
@@ -92,10 +96,10 @@ fn EffectsBasicRegister() void {
                 g = values.Single(cb.At(1) + (ca.At(1) - cb.At(1)) * l)
                 b = values.Single(cb.At(2) + (ca.At(2) - cb.At(2)) * l)
             }
-            bright.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(values.Single(r * k) * a))
-            bright.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(values.Single(g * k) * a))
-            bright.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(values.Single(b * k) * a))
-            bright.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(k * a))
+            brightData.Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(values.Single(r * k) * a))
+            brightData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(values.Single(g * k) * a))
+            brightData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(values.Single(b * k) * a))
+            brightData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(k * a))
             i = values.AddU64(i, 1)
         }
         const s = ctx.Px(fx.Num("radius", t)) / 2.0
@@ -105,12 +109,12 @@ fn EffectsBasicRegister() void {
         var i2 u64 = 0
         while i2 < n {
             for c in range(0, 3, 1) {
-                const add = values.Single(bright.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c)))) * inten)
-                const baseV = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c))))
-                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c))), values.Single(values.Single(baseV + add) - values.Single(baseV * numeric.Clamp(add, 0.0, 1.0))) if screen else values.Single(baseV + add))
+                const add = values.Single(brightData.At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c)))) * inten)
+                const baseV = imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c))))
+                imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c))), values.Single(values.Single(baseV + add) - values.Single(baseV * numeric.Clamp(add, 0.0, 1.0))) if screen else values.Single(baseV + add))
             }
-            const ga = numeric.Clamp(values.Single(bright.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3))) * inten), 0.0, 1.0)
-            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3)), values.Single(values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3))) + ga) - values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3))) * ga)))
+            const ga = numeric.Clamp(values.Single(brightData.At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3))) * inten), 0.0, 1.0)
+            imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3)), values.Single(values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3))) + ga) - values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3))) * ga)))
             i2 = values.AddU64(i2, 1)
         }
     }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
@@ -133,21 +137,26 @@ fn EffectsBasicRegister() void {
         const dy = values.IntOfF64(numeric.Round(numeric.Sin(ang) * dist))
         const shadow = rasters.NewFloatImage(img.Width(), img.Height())
         var y = 0
-        while y < img.Height() {
+        const imgData = img.Data()
+        const imgWidth = img.Width()
+        const imgHeight = img.Height()
+        const shadowData = shadow.Data()
+        const shadowWidth = shadow.Width()
+        while y < imgHeight {
             var x = 0
-            while x < img.Width() {
+            while x < imgWidth {
                 const sx = x - dx
                 const sy = y - dy
-                if sx < 0 || sy < 0 || sx >= img.Width() || sy >= img.Height() {
+                if sx < 0 || sy < 0 || sx >= imgWidth || sy >= imgHeight {
                     x += 1
                     continue
                 }
-                const a = values.Single(img.Data().At(values.IntOfU64(values.AddU64(img.Offset(sx, sy), 3))) * op)
-                const o = shadow.Offset(x, y)
-                shadow.Data().Set(values.IntOfU64(o), values.Single(values.Single(colValue.At(0)) * a))
-                shadow.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(values.Single(colValue.At(1)) * a))
-                shadow.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(values.Single(colValue.At(2)) * a))
-                shadow.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                const a = values.Single(imgData.At(values.IntOfU64(values.AddU64(values.UlongOfI32((sy * imgWidth + sx) * 4), 3))) * op)
+                const o = values.UlongOfI32((y * shadowWidth + x) * 4)
+                shadowData.Set(values.IntOfU64(o), values.Single(values.Single(colValue.At(0)) * a))
+                shadowData.Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(values.Single(colValue.At(1)) * a))
+                shadowData.Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(values.Single(colValue.At(2)) * a))
+                shadowData.Set(values.IntOfU64(values.AddU64(o, 3)), a)
                 x += 1
             }
             y += 1
@@ -175,17 +184,18 @@ fn EffectsBasicRegister() void {
         const inv = fx.Toggle("invert", t)
         const n = img.PixelCount()
         var i u64 = 0
+        const imgData = img.Data()
         while i < n {
-            const a = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+            const a = imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
             const cover = values.Single(1.0 - a) if inv else a
             const r = values.Single(values.Single(colValue.At(0)) * cover)
             const g = values.Single(values.Single(colValue.At(1)) * cover)
             const b = values.Single(values.Single(colValue.At(2)) * cover)
-            img.Data().Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(img.Data().At(values.IntOfU64(values.MulU64(i, 4))) + values.Single(values.Single(r - img.Data().At(values.IntOfU64(values.MulU64(i, 4)))) * op)))
-            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) + values.Single(values.Single(g - img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)))) * op)))
-            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) + values.Single(values.Single(b - img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))) * op)))
+            imgData.Set(values.IntOfU64(values.MulU64(i, 4)), values.Single(imgData.At(values.IntOfU64(values.MulU64(i, 4))) + values.Single(values.Single(r - imgData.At(values.IntOfU64(values.MulU64(i, 4)))) * op)))
+            imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)), values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))) + values.Single(values.Single(g - imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)))) * op)))
+            imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)), values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2))) + values.Single(values.Single(b - imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))) * op)))
             if inv {
-                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(a + values.Single(values.Single(cover - a) * op)))
+                imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), values.Single(a + values.Single(values.Single(cover - a) * op)))
             }
             i = values.AddU64(i, 1)
         }
@@ -216,11 +226,13 @@ fn EffectsBasicRegister() void {
         const img2 = img.Clone()
         const gs2 = gs.Clone()
         rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, $gs2, scatter) {
+            const img2Data = img2.Data()
+            const img2Width = img2.Width()
             for y in range(s, e, 1) {
                 var x = 0
-                while x < img2.Width() {
-                    const o = img2.Offset(x, y)
-                    const a = img2.Data().At(values.IntOfU64(values.AddU64(o, 3)))
+                while x < img2Width {
+                    const o = values.UlongOfI32((y * img2Width + x) * 4)
+                    const a = img2Data.At(values.IntOfU64(values.AddU64(o, 3)))
                     var p = gs2.ParamAt(f64.From(x) + 0.5, f64.From(y) + 0.5)
                     if scatter > 0.0 {
                         p += (Hash01(x, y, 3) - 0.5) * scatter
@@ -230,9 +242,9 @@ fn EffectsBasicRegister() void {
                     var b = 0.0
                     var ga = 0.0
                     gs2.ColorAt(p, &r, &g, &b, &ga)
-                    img2.Data().Set(values.IntOfU64(o), values.Single(r * a))
-                    img2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g * a))
-                    img2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b * a))
+                    img2Data.Set(values.IntOfU64(o), values.Single(r * a))
+                    img2Data.Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g * a))
+                    img2Data.Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b * a))
                     x += 1
                 }
             }
@@ -249,14 +261,15 @@ fn EffectsBasicRegister() void {
         if ch == 4 {
             const n = img.PixelCount()
             var i u64 = 0
+            const imgData = img.Data()
             while i < n {
-                const a = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+                const a = imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
                 const na = values.Single(1.0 - a)
                 const k = values.Single(na / a) if a > 9.999999974752427e-07 else 0.0
                 for c in range(0, 3, 1) {
-                    img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * k))
+                    imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * k))
                 }
-                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), na)
+                imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), na)
                 i = values.AddU64(i, 1)
             }
         } else {
@@ -301,12 +314,15 @@ fn EffectsBasicRegister() void {
         const by = numeric.MaxInt(1, values.IntOfF64(fx.Num("vertical", t)))
         const cw = f64.From(img.Width()) / f64.From(bx)
         const ch = f64.From(img.Height()) / f64.From(by)
+        const imgData = img.Data()
+        const imgWidth = img.Width()
+        const imgHeight = img.Height()
         for j in range(0, by, 1) {
             for i in range(0, bx, 1) {
                 const x0 = values.IntOfF64(f64.From(i) * cw)
-                const x1 = numeric.MinInt(img.Width(), values.IntOfF64(f64.From(i + 1) * cw))
+                const x1 = numeric.MinInt(imgWidth, values.IntOfF64(f64.From(i + 1) * cw))
                 const y0 = values.IntOfF64(f64.From(j) * ch)
-                const y1 = numeric.MinInt(img.Height(), values.IntOfF64(f64.From(j + 1) * ch))
+                const y1 = numeric.MinInt(imgHeight, values.IntOfF64(f64.From(j + 1) * ch))
                 var r = 0.0
                 var g = 0.0
                 var b = 0.0
@@ -314,22 +330,22 @@ fn EffectsBasicRegister() void {
                 var cnt = 0
                 for y in range(y0, y1, 1) {
                     for x in range(x0, x1, 1) {
-                        const o = img.Offset(x, y)
-                        r = values.Single(r + img.Data().At(values.IntOfU64(o)))
-                        g = values.Single(g + img.Data().At(values.IntOfU64(values.AddU64(o, 1))))
-                        b = values.Single(b + img.Data().At(values.IntOfU64(values.AddU64(o, 2))))
-                        a = values.Single(a + img.Data().At(values.IntOfU64(values.AddU64(o, 3))))
+                        const o = values.UlongOfI32((y * imgWidth + x) * 4)
+                        r = values.Single(r + imgData.At(values.IntOfU64(o)))
+                        g = values.Single(g + imgData.At(values.IntOfU64(values.AddU64(o, 1))))
+                        b = values.Single(b + imgData.At(values.IntOfU64(values.AddU64(o, 2))))
+                        a = values.Single(a + imgData.At(values.IntOfU64(values.AddU64(o, 3))))
                         cnt += 1
                     }
                 }
                 if cnt == 0 continue
                 for y in range(y0, y1, 1) {
                     for x in range(x0, x1, 1) {
-                        const o = img.Offset(x, y)
-                        img.Data().Set(values.IntOfU64(o), values.Single(r / f64.From(cnt)))
-                        img.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g / f64.From(cnt)))
-                        img.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b / f64.From(cnt)))
-                        img.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(a / f64.From(cnt)))
+                        const o = values.UlongOfI32((y * imgWidth + x) * 4)
+                        imgData.Set(values.IntOfU64(o), values.Single(r / f64.From(cnt)))
+                        imgData.Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g / f64.From(cnt)))
+                        imgData.Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b / f64.From(cnt)))
+                        imgData.Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(a / f64.From(cnt)))
                     }
                 }
             }
@@ -353,25 +369,29 @@ fn EffectsBasicRegister() void {
         const orig = img.Copy()
         const lum = samples.NewSingles(values.IntOfU64(img.PixelCount()))
         var i u64 = 0
+        const origData = orig.Data()
         while i < values.UlongOfI32(lum.Size()) {
-            lum.Set(values.IntOfU64(i), rasters.LinearToSrgb(numeric.Clamp(Luma(orig.Data().At(values.IntOfU64(values.MulU64(i, 4))), orig.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))), orig.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))), 0.0, 1.0)))
+            lum.Set(values.IntOfU64(i), rasters.LinearToSrgb(numeric.Clamp(Luma(origData.At(values.IntOfU64(values.MulU64(i, 4))), origData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))), origData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))), 0.0, 1.0)))
             i = values.AddU64(i, 1)
         }
         const inv = fx.Toggle("invert", t)
         var y = 0
-        while y < img.Height() {
+        const imgData = img.Data()
+        const imgWidth = img.Width()
+        const imgHeight = img.Height()
+        while y < imgHeight {
             var x = 0
-            while x < img.Width() {
-                const gx = values.Single(lum.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(img.Width())), values.UlongOfI32(numeric.MinInt(x + 1, img.Width() - 1))))) - lum.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(img.Width())), values.UlongOfI32(numeric.MaxInt(x - 1, 0))))))
-                const gy = values.Single(lum.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(numeric.MinInt(y + 1, img.Height() - 1)), values.UlongOfI32(img.Width())), values.UlongOfI32(x)))) - lum.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(numeric.MaxInt(y - 1, 0)), values.UlongOfI32(img.Width())), values.UlongOfI32(x)))))
+            while x < imgWidth {
+                const gx = values.Single(lum.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(imgWidth)), values.UlongOfI32(numeric.MinInt(x + 1, imgWidth - 1))))) - lum.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(y), values.UlongOfI32(imgWidth)), values.UlongOfI32(numeric.MaxInt(x - 1, 0))))))
+                const gy = values.Single(lum.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(numeric.MinInt(y + 1, imgHeight - 1)), values.UlongOfI32(imgWidth)), values.UlongOfI32(x)))) - lum.At(values.IntOfU64(values.AddU64(values.MulU64(values.UlongOfI32(numeric.MaxInt(y - 1, 0)), values.UlongOfI32(imgWidth)), values.UlongOfI32(x)))))
                 const e = values.Single(numeric.Min(1.0, values.Single(values.Single(numeric.Sqrt(values.Single(values.Single(gx * gx) + values.Single(gy * gy)))) * 2.0)))
                 const v = e if inv else values.Single(1.0 - e)
                 const lin = rasters.SrgbToLinear(v)
-                const o = img.Offset(x, y)
-                const a = orig.Data().At(values.IntOfU64(values.AddU64(o, 3)))
-                img.Data().Set(values.IntOfU64(o), values.Single(lin * a))
-                img.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(lin * a))
-                img.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(lin * a))
+                const o = values.UlongOfI32((y * imgWidth + x) * 4)
+                const a = origData.At(values.IntOfU64(values.AddU64(o, 3)))
+                imgData.Set(values.IntOfU64(o), values.Single(lin * a))
+                imgData.Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(lin * a))
+                imgData.Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(lin * a))
                 x += 1
             }
             y += 1
@@ -389,19 +409,21 @@ fn EffectsBasicRegister() void {
         const frame = values.IntOfF64(ctx.CompTime() * ctx.Comp().Fps()) if fx.Toggle("animated", t) else 0
         const img2 = img.Clone()
         rasters.Range(img.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($img2, colour, frame, amt) {
+            const img2Data = img2.Data()
+            const img2Width = img2.Width()
             for y in range(s, e, 1) {
                 var x = 0
-                while x < img2.Width() {
-                    const o = img2.Offset(x, y)
-                    const a = img2.Data().At(values.IntOfU64(values.AddU64(o, 3)))
+                while x < img2Width {
+                    const o = values.UlongOfI32((y * img2Width + x) * 4)
+                    const a = img2Data.At(values.IntOfU64(values.AddU64(o, 3)))
                     if a <= 0.0 {
                         x += 1
                         continue
                     }
                     for c in range(0, 3, 1) {
                         const n = values.Single(values.Single(Hash01(x, y * 3 + (c if colour else 0), frame * 7 + 1) - 0.5) * amt)
-                        const v = values.Single(rasters.LinearToSrgb(numeric.Clamp(values.Single(img2.Data().At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c)))) / a), 0.0, 1.0)) + n)
-                        img2.Data().Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))), values.Single(rasters.SrgbToLinear(numeric.Clamp(v, 0.0, 1.0)) * a))
+                        const v = values.Single(rasters.LinearToSrgb(numeric.Clamp(values.Single(img2Data.At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c)))) / a), 0.0, 1.0)) + n)
+                        img2Data.Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))), values.Single(rasters.SrgbToLinear(numeric.Clamp(v, 0.0, 1.0)) * a))
                     }
                     x += 1
                 }
@@ -429,20 +451,22 @@ fn EffectsBasicRegister() void {
         const inv2 = inv.Clone()
         const src2 = src.Clone()
         rasters.Range(dst.Height(), rasters.NewRangeFunc(fn(s i32, e i32) void capture($dst2, $inv2, $src2, op) {
+            const dst2Data = dst2.Data()
+            const dst2Width = dst2.Width()
             for y in range(s, e, 1) {
                 var x = 0
-                while x < dst2.Width() {
+                while x < dst2Width {
                     const p = inv2.TransformPoint(NewVec3(f64.From(x) + 0.5, f64.From(y) + 0.5, 0.0))
                     var r = 0.0
                     var g = 0.0
                     var b = 0.0
                     var a = 0.0
                     SamplePremul(src2, p.X, p.Y, &r, &g, &b, &a)
-                    const o = dst2.Offset(x, y)
-                    dst2.Data().Set(values.IntOfU64(o), values.Single(r * op))
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g * op))
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b * op))
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(a * op))
+                    const o = values.UlongOfI32((y * dst2Width + x) * 4)
+                    dst2Data.Set(values.IntOfU64(o), values.Single(r * op))
+                    dst2Data.Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(g * op))
+                    dst2Data.Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(b * op))
+                    dst2Data.Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(a * op))
                     x += 1
                 }
             }
@@ -493,6 +517,8 @@ fn EffectsBasicRegister() void {
         const ctx2 = ctx.Clone()
         const dst2 = dst.Clone()
         rasters.Range(nh, rasters.NewRangeFunc(fn(s i32, e i32) void capture(nw, $minx2, sc, $miny2, $hm2, $src2, $ctx2, $dst2) {
+            const dst2Data = dst2.Data()
+            const dst2Width = dst2.Width()
             for y in range(s, e, 1) {
                 for x in range(0, nw, 1) {
                     const lx = minx2.Get() + (f64.From(x) + 0.5) / sc
@@ -505,11 +531,11 @@ fn EffectsBasicRegister() void {
                     var b = 0.0
                     var a = 0.0
                     SamplePremul(src2, (ux - ctx2.Buf().X0()) * sc, (uy - ctx2.Buf().Y0()) * sc, &r, &g, &b, &a)
-                    const o = dst2.Offset(x, y)
-                    dst2.Data().Set(values.IntOfU64(o), r)
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
-                    dst2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                    const o = values.UlongOfI32((y * dst2Width + x) * 4)
+                    dst2Data.Set(values.IntOfU64(o), r)
+                    dst2Data.Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                    dst2Data.Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                    dst2Data.Set(values.IntOfU64(values.AddU64(o, 3)), a)
                 }
             }
         }), 8)
@@ -529,20 +555,22 @@ fn EffectsBasicRegister() void {
         const img = ctx.Buf().Img()
         const n = img.PixelCount()
         var i u64 = 0
+        const imgData = img.Data()
+        const mData = m.Data()
         while i < n {
-            const a = m.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+            const a = mData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
             var v = 0.0
             if ch == 1 {
-                v = numeric.Clamp(Luma(m.Data().At(values.IntOfU64(values.MulU64(i, 4))), m.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))), m.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))), 0.0, 1.0) if a > 0.0 else 0.0
+                v = numeric.Clamp(Luma(mData.At(values.IntOfU64(values.MulU64(i, 4))), mData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1))), mData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))), 0.0, 1.0) if a > 0.0 else 0.0
             }
             if ch == 2 {
-                v = m.Data().At(values.IntOfU64(values.MulU64(i, 4)))
+                v = mData.At(values.IntOfU64(values.MulU64(i, 4)))
             }
             if ch == 3 {
-                v = m.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)))
+                v = mData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 1)))
             }
             if ch == 4 {
-                v = m.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))
+                v = mData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 2)))
             }
             if ch != 1 && ch != 2 && ch != 3 && ch != 4 {
                 v = a
@@ -551,7 +579,7 @@ fn EffectsBasicRegister() void {
                 v = values.Single(1.0 - v)
             }
             for c in range(0, 4, 1) {
-                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * numeric.Clamp(v, 0.0, 1.0)))
+                imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) * numeric.Clamp(v, 0.0, 1.0)))
             }
             i = values.AddU64(i, 1)
         }
@@ -564,14 +592,15 @@ fn EffectsBasicRegister() void {
         if numeric.Abs(choke) < 0.01 return
         const mask = samples.NewSingles(values.IntOfU64(img.PixelCount()))
         var i u64 = 0
+        const imgData = img.Data()
         while i < values.UlongOfI32(mask.Size()) {
-            mask.Set(values.IntOfU64(i), img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))))
+            mask.Set(values.IntOfU64(i), imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3))))
             i = values.AddU64(i, 1)
         }
         const sd = SignedDistance(mask, img.Width(), img.Height())
         var i2 u64 = 0
         while i2 < values.UlongOfI32(mask.Size()) {
-            const a = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3)))
+            const a = imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3)))
             var na = numeric.Clamp(values.Single(values.Single(sd.At(values.IntOfU64(i2)) - choke) + 0.5), 0.0, 1.0)
             if choke < 0.0 {
                 na = values.Single(numeric.Max(a, na))
@@ -580,9 +609,9 @@ fn EffectsBasicRegister() void {
             }
             const k = values.Single(na / a) if a > 9.999999974752427e-07 else 0.0
             for c in range(0, 3, 1) {
-                img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c))), values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c)))) * k))
+                imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c))), values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), values.UlongOfI32(c)))) * k))
             }
-            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3)), na)
+            imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3)), na)
             i2 = values.AddU64(i2, 1)
         }
     }), NewEffectMargin(fn(fx PropGroup, t f64) f64 {
@@ -594,13 +623,19 @@ fn RepeatEdgesBlur(img rasters.FloatImage, sx f64, sy f64) void {
     const pad = values.IntOfF64(numeric.Ceil(numeric.Max(sx, sy) * 3.0)) + 1
     const big = rasters.NewFloatImage(img.Width() + pad * 2, img.Height() + pad * 2)
     var y = 0
-    while y < big.Height() {
+    const bigData = big.Data()
+    const bigWidth = big.Width()
+    const bigHeight = big.Height()
+    const imgData = img.Data()
+    const imgWidth = img.Width()
+    const imgHeight = img.Height()
+    while y < bigHeight {
         var x = 0
-        while x < big.Width() {
-            const s = img.Offset(numeric.ClampInt(x - pad, 0, img.Width() - 1), numeric.ClampInt(y - pad, 0, img.Height() - 1))
-            const d = big.Offset(x, y)
+        while x < bigWidth {
+            const s = values.UlongOfI32(((numeric.ClampInt(y - pad, 0, imgHeight - 1)) * imgWidth + (numeric.ClampInt(x - pad, 0, imgWidth - 1))) * 4)
+            const d = values.UlongOfI32((y * bigWidth + x) * 4)
             for c in range(0, 4, 1) {
-                big.Data().Set(values.IntOfU64(values.AddU64(d, values.UlongOfI32(c))), img.Data().At(values.IntOfU64(values.AddU64(s, values.UlongOfI32(c)))))
+                bigData.Set(values.IntOfU64(values.AddU64(d, values.UlongOfI32(c))), imgData.At(values.IntOfU64(values.AddU64(s, values.UlongOfI32(c)))))
             }
             x += 1
         }
@@ -608,8 +643,8 @@ fn RepeatEdgesBlur(img rasters.FloatImage, sx f64, sy f64) void {
     }
     Gaussian(big, sx, sy)
     var y2 = 0
-    while y2 < img.Height() {
-        img.Data().Set(values.IntOfU64(img.Offset(0, y2)), big.Data().At(values.IntOfU64(big.Offset(pad, y2 + pad))))
+    while y2 < imgHeight {
+        imgData.Write(y2 * imgWidth * 4, bigData, ((y2 + pad) * bigWidth + pad) * 4, imgWidth * 4)
         y2 += 1
     }
 }

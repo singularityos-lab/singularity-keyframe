@@ -7,6 +7,7 @@ import sinty.samples
 import sinty.shapes
 import sinty.values
 import std.format
+import std.shared
 
 struct renderSettingsData {
     downsample i32
@@ -298,7 +299,7 @@ fn NewLightInfo() LightInfo {
 }
 
 struct vectorDrawData {
-    run fn(LayerBuffer) void
+    run shared.Shared<fn(LayerBuffer) void>
 }
 
 struct VectorDraw implements cells.Handle<VectorDraw> {
@@ -312,14 +313,15 @@ struct VectorDraw implements cells.Handle<VectorDraw> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, buf LayerBuffer) void { self.cell.With(fn(data vectorDrawData) void capture(buf) { runVectorDraw(data.run, buf) }) }
+    fn Call(self, buf LayerBuffer) void {
+        const held = cells.Read(self.cell, fn(data vectorDrawData) shared.Shared<fn(LayerBuffer) void> { data.run.Clone() })
+        held.With(fn(run fn(LayerBuffer) void) void capture(buf) { run(buf) })
+    }
 }
 
 fn NoVectorDraw() VectorDraw { VectorDraw { cell = cells.NullCell<vectorDrawData>() } }
 
-fn NewVectorDraw($run fn(LayerBuffer) void) VectorDraw { VectorDraw { cell = cells.NewCell<vectorDrawData>(vectorDrawData { run = run }) } }
-
-fn runVectorDraw(call fn(LayerBuffer) void, buf LayerBuffer) void { call(buf) }
+fn NewVectorDraw($run fn(LayerBuffer) void) VectorDraw { VectorDraw { cell = cells.NewCell<vectorDrawData>(vectorDrawData { run = shared.New<fn(LayerBuffer) void>($run) }) } }
 
 struct keyframeRendererData {
     project Project
@@ -472,9 +474,12 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
         const luma = mode == MatteMode.Luma || mode == MatteMode.LumaInverted
         const img = ci.Img()
         var y = 0
-        while y < img.Height() {
+        const imgData = img.Data()
+        const imgWidth = img.Width()
+        const imgHeight = img.Height()
+        while y < imgHeight {
             var x = 0
-            while x < img.Width() {
+            while x < imgWidth {
                 var r = 0.0
                 var g = 0.0
                 var b = 0.0
@@ -489,11 +494,11 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
                 if inv {
                     v = values.Single(1.0 - v)
                 }
-                const o = img.Offset(x, y)
-                img.Data().Set(values.IntOfU64(o), values.Single(img.Data().At(values.IntOfU64(o)) * v))
-                img.Data().Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(img.Data().At(values.IntOfU64(values.AddU64(o, 1))) * v))
-                img.Data().Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(img.Data().At(values.IntOfU64(values.AddU64(o, 2))) * v))
-                img.Data().Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(img.Data().At(values.IntOfU64(values.AddU64(o, 3))) * v))
+                const o = values.UlongOfI32((y * imgWidth + x) * 4)
+                imgData.Set(values.IntOfU64(o), values.Single(imgData.At(values.IntOfU64(o)) * v))
+                imgData.Set(values.IntOfU64(values.AddU64(o, 1)), values.Single(imgData.At(values.IntOfU64(values.AddU64(o, 1))) * v))
+                imgData.Set(values.IntOfU64(values.AddU64(o, 2)), values.Single(imgData.At(values.IntOfU64(values.AddU64(o, 2))) * v))
+                imgData.Set(values.IntOfU64(values.AddU64(o, 3)), values.Single(imgData.At(values.IntOfU64(values.AddU64(o, 3))) * v))
                 x += 1
             }
             y += 1
@@ -522,6 +527,8 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
         var adjusted = buf.Img()
         if adjusted.Width() != w || adjusted.Height() != h || buf.X0() != (s.RoiX() if s.Roi() else 0.0) {
             const aligned = rasters.NewFloatImage(w, h)
+            const alignedData = aligned.Data()
+            const alignedWidth = aligned.Width()
             for y in range(0, h, 1) {
                 for x in range(0, w, 1) {
                     const lx = (s.RoiX() if s.Roi() else 0.0) + (f64.From(x) + 0.5) * ds
@@ -534,15 +541,18 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
                     var b = 0.0
                     var a = 0.0
                     SamplePremul(adjusted, px, py, &r, &g, &b, &a)
-                    const o = aligned.Offset(x, y)
-                    aligned.Data().Set(values.IntOfU64(o), r)
-                    aligned.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
-                    aligned.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
-                    aligned.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                    const o = values.UlongOfI32((y * alignedWidth + x) * 4)
+                    alignedData.Set(values.IntOfU64(o), r)
+                    alignedData.Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                    alignedData.Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                    alignedData.Set(values.IntOfU64(values.AddU64(o, 3)), a)
                 }
             }
             adjusted = aligned.Clone()
         }
+        const adjustedData = adjusted.Data()
+        const canvasData = canvas.Data()
+        const canvasWidth = canvas.Width()
         for y in range(0, h, 1) {
             for x in range(0, w, 1) {
                 var cr = 0.0
@@ -551,9 +561,9 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
                 var ca = 0.0
                 cover.GetPixelAt(x, y, &cr, &cg, &cb, &ca)
                 if ca <= 0.0 continue
-                const o = canvas.Offset(x, y)
+                const o = values.UlongOfI32((y * canvasWidth + x) * 4)
                 for c in range(0, 4, 1) {
-                    canvas.Data().Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))), values.Single(canvas.Data().At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c)))) + values.Single(values.Single(adjusted.Data().At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c)))) - canvas.Data().At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))))) * ca)))
+                    canvasData.Set(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))), values.Single(canvasData.At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c)))) + values.Single(values.Single(adjustedData.At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c)))) - canvasData.At(values.IntOfU64(values.AddU64(o, values.UlongOfI32(c))))) * ca)))
                 }
             }
         }
@@ -598,6 +608,8 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
         const h = self.CanvasHeight(comp, s)
         const acc = rasters.NewFloatImage(w, h)
         const wgt = values.Single(1.0 / f64.From(n))
+        const accData = acc.Data()
+        const accWidth = acc.Width()
         for k in range(0, n, 1) {
             const tk = open + span * (f64.From(k) + 0.5) / f64.From(n)
             const ck = self.CameraInfo(comp, tk, s)
@@ -618,9 +630,9 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
                         continue
                     }
                     const so = ci.Img().Offset(x, y)
-                    const d = acc.Offset(cx, cy)
+                    const d = values.UlongOfI32((cy * accWidth + cx) * 4)
                     for ch in range(0, 4, 1) {
-                        acc.Data().Set(values.IntOfU64(values.AddU64(d, values.UlongOfI32(ch))), values.Single(acc.Data().At(values.IntOfU64(values.AddU64(d, values.UlongOfI32(ch)))) + values.Single(ci.Img().Data().At(values.IntOfU64(values.AddU64(so, values.UlongOfI32(ch)))) * wgt)))
+                        accData.Set(values.IntOfU64(values.AddU64(d, values.UlongOfI32(ch))), values.Single(accData.At(values.IntOfU64(values.AddU64(d, values.UlongOfI32(ch)))) + values.Single(ci.Img().Data().At(values.IntOfU64(values.AddU64(so, values.UlongOfI32(ch)))) * wgt)))
                     }
                     x += 1
                 }
@@ -636,10 +648,13 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
         var x1 = -1
         var y1 = -1
         var y = 0
-        while y < img.Height() {
+        const imgData = img.Data()
+        const imgWidth = img.Width()
+        const imgHeight = img.Height()
+        while y < imgHeight {
             var x = 0
-            while x < img.Width() {
-                if img.Data().At(values.IntOfU64(values.AddU64(img.Offset(x, y), 3))) > 0.0 {
+            while x < imgWidth {
+                if imgData.At(values.IntOfU64(values.AddU64(values.UlongOfI32((y * imgWidth + x) * 4), 3))) > 0.0 {
                     if x < x0 {
                         x0 = x
                     }
@@ -911,22 +926,26 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
         const src2 = src.Clone()
         const inv2 = inv.Clone()
         rasters.Range(outImg.Height(), rasters.NewRangeFunc(fn(st i32, en i32) void capture($outImg2, integerShift, x0, sxOff, y0, syOff, $src2, $inv2) {
+            const src2Image = src2.Get()
+            const src2Data = src2Image.Data()
+            const outImg2Data = outImg2.Data()
+            const outImg2Width = outImg2.Width()
             for y in range(st, en, 1) {
                 var x = 0
-                while x < outImg2.Width() {
-                    const o = outImg2.Offset(x, y)
+                while x < outImg2Width {
+                    const o = values.UlongOfI32((y * outImg2Width + x) * 4)
                     if integerShift {
                         const sx = x + x0 - sxOff
                         const sy = y + y0 - syOff
-                        if sx < 0 || sy < 0 || sx >= src2.Get().Width() || sy >= src2.Get().Height() {
+                        if sx < 0 || sy < 0 || sx >= src2Image.Width() || sy >= src2Image.Height() {
                             x += 1
                             continue
                         }
-                        const so = src2.Get().Offset(sx, sy)
-                        outImg2.Data().Set(values.IntOfU64(o), src2.Get().Data().At(values.IntOfU64(so)))
-                        outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), src2.Get().Data().At(values.IntOfU64(values.AddU64(so, 1))))
-                        outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), src2.Get().Data().At(values.IntOfU64(values.AddU64(so, 2))))
-                        outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), src2.Get().Data().At(values.IntOfU64(values.AddU64(so, 3))))
+                        const so = src2Image.Offset(sx, sy)
+                        outImg2Data.Set(values.IntOfU64(o), src2Data.At(values.IntOfU64(so)))
+                        outImg2Data.Set(values.IntOfU64(values.AddU64(o, 1)), src2Data.At(values.IntOfU64(values.AddU64(so, 1))))
+                        outImg2Data.Set(values.IntOfU64(values.AddU64(o, 2)), src2Data.At(values.IntOfU64(values.AddU64(so, 2))))
+                        outImg2Data.Set(values.IntOfU64(values.AddU64(o, 3)), src2Data.At(values.IntOfU64(values.AddU64(so, 3))))
                         x += 1
                         continue
                     }
@@ -936,10 +955,10 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
                     var b = 0.0
                     var a = 0.0
                     SamplePremul(src2.Get(), p.X, p.Y, &r, &g, &b, &a)
-                    outImg2.Data().Set(values.IntOfU64(o), r)
-                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
-                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
-                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                    outImg2Data.Set(values.IntOfU64(o), r)
+                    outImg2Data.Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                    outImg2Data.Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                    outImg2Data.Set(values.IntOfU64(values.AddU64(o, 3)), a)
                     x += 1
                 }
             }
@@ -1058,9 +1077,11 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
         const cam2 = cam.Clone()
         const lights2 = lights.Clone()
         rasters.Range(outImg.Height(), rasters.NewRangeFunc(fn(st i32, en i32) void capture($outImg2, $inv2, x0, y0, $hm2, $src2, lit, $b2l2, $world2, $owner, normal, $cam2, $lights2, ambK, difK, specK, shin) {
+            const outImg2Data = outImg2.Data()
+            const outImg2Width = outImg2.Width()
             for y in range(st, en, 1) {
                 var x = 0
-                while x < outImg2.Width() {
+                while x < outImg2Width {
                     var u = 0.0
                     var v = 0.0
                     inv2.Apply(f64.From(x + x0) + 0.5, f64.From(y + y0) + 0.5, &u, &v)
@@ -1096,11 +1117,11 @@ struct KeyframeRenderer implements cells.Handle<KeyframeRenderer> {
                         g = values.Single(g * sg + spg * a)
                         b = values.Single(b * sb + spb * a)
                     }
-                    const o = outImg2.Offset(x, y)
-                    outImg2.Data().Set(values.IntOfU64(o), r)
-                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 1)), g)
-                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 2)), b)
-                    outImg2.Data().Set(values.IntOfU64(values.AddU64(o, 3)), a)
+                    const o = values.UlongOfI32((y * outImg2Width + x) * 4)
+                    outImg2Data.Set(values.IntOfU64(o), r)
+                    outImg2Data.Set(values.IntOfU64(values.AddU64(o, 1)), g)
+                    outImg2Data.Set(values.IntOfU64(values.AddU64(o, 2)), b)
+                    outImg2Data.Set(values.IntOfU64(values.AddU64(o, 3)), a)
                     x += 1
                 }
             }
@@ -1292,10 +1313,11 @@ fn NewKeyframeRenderer(project Project) KeyframeRenderer {
     made.SetCache(NewFrameCache(512))
     const cache = made.Cache()
     const cache2 = cache.Clone()
-    const project2 = project.Clone()
-    discard project.OnChanged(fn(c Composition, l KeyframeLayer) void capture($project2, $cache) {
-        if !c.IsNull() {
-            cache.Invalidate(project2, c, l)
+    const owner = project.cell.Weak()
+    discard project.OnChanged(fn(c Composition, l KeyframeLayer) void capture($owner, $cache) {
+        const changed = Project { cell = owner.Get() }
+        if !c.IsNull() && !changed.IsNull() {
+            cache.Invalidate(changed, c, l)
         }
     })
     discard project.OnStructureChanged(fn() void capture($cache2) {

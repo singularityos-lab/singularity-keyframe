@@ -10,6 +10,7 @@ import sinty.rasters
 import sinty.values
 import sit
 import sit.gio as gio
+import std.shared
 import std.text as strings
 import texts
 
@@ -368,7 +369,7 @@ fn NewRenderService(source keyframe.Project) RenderService {
 }
 
 struct documentCallbackData {
-    run fn() void
+    run shared.Shared<fn() void>
 }
 
 struct DocumentCallback implements cells.Handle<DocumentCallback> {
@@ -382,14 +383,15 @@ struct DocumentCallback implements cells.Handle<DocumentCallback> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data documentCallbackData) void { runDocumentCallback(data.run) }) }
+    fn Call(self) void {
+        const held = cells.Read(self.cell, fn(data documentCallbackData) shared.Shared<fn() void> { data.run.Clone() })
+        held.With(fn(run fn() void) void { run() })
+    }
 }
 
 fn NoDocumentCallback() DocumentCallback { DocumentCallback { cell = cells.NullCell<documentCallbackData>() } }
 
-fn NewDocumentCallback($run fn() void) DocumentCallback { DocumentCallback { cell = cells.NewCell<documentCallbackData>(documentCallbackData { run = run }) } }
-
-fn runDocumentCallback(call fn() void) void { call() }
+fn NewDocumentCallback($run fn() void) DocumentCallback { DocumentCallback { cell = cells.NewCell<documentCallbackData>(documentCallbackData { run = shared.New<fn() void>($run) }) } }
 
 struct keyframeDocumentData {
     shared live.SharedDocument
@@ -615,13 +617,15 @@ struct KeyframeDocument implements cells.Handle<KeyframeDocument> {
             self.Service().Stop()
         }
         self.SetService(NewRenderService(p))
-        const owner = self.Clone()
+        const owner = self.cell.Weak()
         discard p.OnChanged(fn(c keyframe.Composition, l keyframe.KeyframeLayer) void capture($owner) {
-            owner.EmitContentChanged()
+            const doc = KeyframeDocument { cell = owner.Get() }
+            if !doc.IsNull() { doc.EmitContentChanged() }
         })
-        const owner2 = self.Clone()
+        const owner2 = self.cell.Weak()
         discard p.OnStructureChanged(fn() void capture($owner2) {
-            owner2.EmitStructureChanged()
+            const doc = KeyframeDocument { cell = owner2.Get() }
+            if !doc.IsNull() { doc.EmitStructureChanged() }
         })
         self.EmitServiceChanged()
     }

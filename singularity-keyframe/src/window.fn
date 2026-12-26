@@ -16,10 +16,11 @@ import sinty.samples
 import sinty.values
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 struct sourceFuncData {
-    run fn() bool
+    run shared.Shared<fn() bool>
 }
 
 struct SourceFunc implements cells.Handle<SourceFunc> {
@@ -33,17 +34,21 @@ struct SourceFunc implements cells.Handle<SourceFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) bool { cells.Read(self.cell, fn(data sourceFuncData) bool { runSourceFunc(data.run) }) }
+    fn Call(self) bool {
+        const held = cells.Read(self.cell, fn(data sourceFuncData) shared.Shared<fn() bool> { data.run.Clone() })
+        var given Option<bool> = .None
+        held.With(fn(run fn() bool) void capture(&given) { given = .Some(run()) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullCell<sourceFuncData>() } }
 
-fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = run }) } }
-
-fn runSourceFunc(call fn() bool) bool { call() }
+fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = shared.New<fn() bool>($run) }) } }
 
 struct actData {
-    run fn() void
+    run shared.Shared<fn() void>
 }
 
 struct Act implements cells.Handle<Act> {
@@ -57,14 +62,15 @@ struct Act implements cells.Handle<Act> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data actData) void { runAct(data.run) }) }
+    fn Call(self) void {
+        const held = cells.Read(self.cell, fn(data actData) shared.Shared<fn() void> { data.run.Clone() })
+        held.With(fn(run fn() void) void { run() })
+    }
 }
 
 fn NoAct() Act { Act { cell = cells.NullCell<actData>() } }
 
-fn NewAct($run fn() void) Act { Act { cell = cells.NewCell<actData>(actData { run = run }) } }
-
-fn runAct(call fn() void) void { call() }
+fn NewAct($run fn() void) Act { Act { cell = cells.NewCell<actData>(actData { run = shared.New<fn() void>($run) }) } }
 
 struct keyframeWindowData {
     app Option<KeyframeApp>
@@ -2177,7 +2183,7 @@ fn NewKeyframeWindow(app KeyframeApp) KeyframeWindow {
 }
 
 struct docKeyFuncData {
-    run fn(keyframe.Property, keyframe.Keyframe) void
+    run shared.Shared<fn(keyframe.Property, keyframe.Keyframe) void>
 }
 
 struct DocKeyFunc implements cells.Handle<DocKeyFunc> {
@@ -2191,11 +2197,13 @@ struct DocKeyFunc implements cells.Handle<DocKeyFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, p keyframe.Property, k keyframe.Keyframe) void { self.cell.With(fn(data docKeyFuncData) void capture(p, k) { runDocKeyFunc(data.run, p, k) }) }
+    fn Call(self, p keyframe.Property, k keyframe.Keyframe) void {
+        const held = cells.Read(self.cell, fn(data docKeyFuncData) shared.Shared<fn(keyframe.Property, keyframe.Keyframe) void> { data.run.Clone() })
+        held.With(fn(run fn(keyframe.Property, keyframe.Keyframe) void) void capture(p, k) { run(p, k) })
+    }
 }
 
 fn NoDocKeyFunc() DocKeyFunc { DocKeyFunc { cell = cells.NullCell<docKeyFuncData>() } }
 
-fn NewDocKeyFunc($run fn(keyframe.Property, keyframe.Keyframe) void) DocKeyFunc { DocKeyFunc { cell = cells.NewCell<docKeyFuncData>(docKeyFuncData { run = run }) } }
+fn NewDocKeyFunc($run fn(keyframe.Property, keyframe.Keyframe) void) DocKeyFunc { DocKeyFunc { cell = cells.NewCell<docKeyFuncData>(docKeyFuncData { run = shared.New<fn(keyframe.Property, keyframe.Keyframe) void>($run) }) } }
 
-fn runDocKeyFunc(call fn(keyframe.Property, keyframe.Keyframe) void, p keyframe.Property, k keyframe.Keyframe) void { call(p, k) }

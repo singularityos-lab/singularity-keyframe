@@ -28,20 +28,23 @@ keyframe_effect_open (const char *path)
 const char *
 keyframe_effect_text (uint64_t module)
 {
-  describe_function describe = (describe_function) dlsym ((void *) (uintptr_t) module, "keyframe_effect_describe");
+  describe_function describe;
+  *(void **) &describe = dlsym ((void *) (uintptr_t) module, "keyframe_effect_describe");
   return describe ();
 }
 
 double
 keyframe_effect_space (uint64_t module, const double *values, int32_t count)
 {
-  margin_function margin = (margin_function) dlsym ((void *) (uintptr_t) module, "keyframe_effect_margin");
+  margin_function margin;
+  *(void **) &margin = dlsym ((void *) (uintptr_t) module, "keyframe_effect_margin");
   return margin (values, count);
 }
 
 void
 keyframe_effect_draw (uint64_t module, float *pixels, int32_t width, int32_t height, double scale, const double *values, int32_t count)
 {
-  render_function render = (render_function) dlsym ((void *) (uintptr_t) module, "keyframe_effect_render");
+  render_function render;
+  *(void **) &render = dlsym ((void *) (uintptr_t) module, "keyframe_effect_render");
   render (pixels, width, height, scale, values, count);
 }

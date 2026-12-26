@@ -10,15 +10,16 @@ fn StraightDisplay(img rasters.FloatImage) samples.Singles {
     const n = img.PixelCount()
     const outPx = samples.NewSingles(values.IntOfU64(values.MulU64(n, 4)))
     var i u64 = 0
+    const imgData = img.Data()
     while i < n {
-        const a = img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
+        const a = imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)))
         outPx.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), a)
         if a <= 9.999999974752427e-07 {
             i = values.AddU64(i, 1)
             continue
         }
         for c in range(0, 3, 1) {
-            outPx.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), rasters.LinearToSrgb(numeric.Clamp(values.Single(img.Data().At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) / a), 0.0, 1.0)))
+            outPx.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), rasters.LinearToSrgb(numeric.Clamp(values.Single(imgData.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))) / a), 0.0, 1.0)))
         }
         i = values.AddU64(i, 1)
     }
@@ -28,12 +29,13 @@ fn StraightDisplay(img rasters.FloatImage) samples.Singles {
 fn WriteBack(img rasters.FloatImage, disp samples.Singles, alpha samples.Singles) void {
     const n = img.PixelCount()
     var i u64 = 0
+    const imgData = img.Data()
     while i < n {
         const a = numeric.Clamp(alpha.At(values.IntOfU64(i)), 0.0, 1.0)
         for c in range(0, 3, 1) {
-            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(rasters.SrgbToLinear(numeric.Clamp(disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))), 0.0, 1.0)) * a))
+            imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c))), values.Single(rasters.SrgbToLinear(numeric.Clamp(disp.At(values.IntOfU64(values.AddU64(values.MulU64(i, 4), values.UlongOfI32(c)))), 0.0, 1.0)) * a))
         }
-        img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), a)
+        imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i, 4), 3)), a)
         i = values.AddU64(i, 1)
     }
 }
@@ -253,6 +255,7 @@ fn EffectsKeyingRegister() void {
             return
         }
         var i2 u64 = 0
+        const imgData = img.Data()
         while i2 < n {
             var v = 0.0
             if viewValue == 1 {
@@ -265,10 +268,10 @@ fn EffectsKeyingRegister() void {
                 }
             }
             const lin = rasters.SrgbToLinear(v)
-            img.Data().Set(values.IntOfU64(values.MulU64(i2, 4)), lin)
-            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 1)), lin)
-            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 2)), lin)
-            img.Data().Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3)), 1.0)
+            imgData.Set(values.IntOfU64(values.MulU64(i2, 4)), lin)
+            imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 1)), lin)
+            imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 2)), lin)
+            imgData.Set(values.IntOfU64(values.AddU64(values.MulU64(i2, 4), 3)), 1.0)
             i2 = values.AddU64(i2, 1)
         }
     }), NoEffectMargin()))

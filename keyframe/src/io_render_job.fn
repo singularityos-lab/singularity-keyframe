@@ -6,10 +6,11 @@ import sinty.numeric
 import sinty.samples
 import sinty.streams
 import sinty.values
+import std.shared
 import std.text as strings
 
 struct renderProgressData {
-    run fn(f64, i32) void
+    run shared.Shared<fn(f64, i32) void>
 }
 
 struct RenderProgress implements cells.Handle<RenderProgress> {
@@ -23,14 +24,15 @@ struct RenderProgress implements cells.Handle<RenderProgress> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, fraction f64, frame i32) void { self.cell.With(fn(data renderProgressData) void capture(fraction, frame) { runRenderProgress(data.run, fraction, frame) }) }
+    fn Call(self, fraction f64, frame i32) void {
+        const held = cells.Read(self.cell, fn(data renderProgressData) shared.Shared<fn(f64, i32) void> { data.run.Clone() })
+        held.With(fn(run fn(f64, i32) void) void capture(fraction, frame) { run(fraction, frame) })
+    }
 }
 
 fn NoRenderProgress() RenderProgress { RenderProgress { cell = cells.NullCell<renderProgressData>() } }
 
-fn NewRenderProgress($run fn(f64, i32) void) RenderProgress { RenderProgress { cell = cells.NewCell<renderProgressData>(renderProgressData { run = run }) } }
-
-fn runRenderProgress(call fn(f64, i32) void, fraction f64, frame i32) void { call(fraction, frame) }
+fn NewRenderProgress($run fn(f64, i32) void) RenderProgress { RenderProgress { cell = cells.NewCell<renderProgressData>(renderProgressData { run = shared.New<fn(f64, i32) void>($run) }) } }
 
 fn TimeSpan(comp Composition, item RenderItem, &start f64, &end f64) void {
     if item.End() > item.Start() {
