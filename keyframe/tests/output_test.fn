@@ -367,7 +367,9 @@ fn TestFormats() void {
         }
         const gpb = got11.Clone()
         Check(gpb.Width() == 64, "gif has the size of the composition")
-        RedAt(gpb.Load().Flattened(), 64, 8, 24, "gif")
+        const seen = gpb.Load().Flattened()
+        const spot = (24 * 64 + 8) * 3
+        Check(i32.From(seen.At(spot)) > 200 && i32.From(seen.At(spot + 1)) < 60 && i32.From(seen.At(spot + 2)) < 60, "gif red pixel")
         var gd = values.NoOctets()
         const gifData = values.ReadFile(gif) else fault {
             failure = .Some(fault)

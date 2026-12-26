@@ -10,6 +10,7 @@ import std.text as strings
 
 fn ScriptingRun(project Project, code String, &output String) bool {
     const it = Interpreter()
+    const mark = it.ScopeMark()
     const c = NewExprContext()
     c.SetProject(project.Clone())
     c.SetMutable(true)
@@ -60,6 +61,9 @@ fn ScriptingRun(project Project, code String, &output String) bool {
     }
     it.SetStepLimit(oldLimit)
     Pop()
+    it.SetLastValue(JsValueUndefined())
+    it.SetRetValue(JsValueUndefined())
+    it.ReleaseScopes(mark)
     output = c.Output().Text()
     return ok
 }

@@ -677,6 +677,10 @@ struct Env implements cells.Handle<Env> {
     }
 }
 
+fn newScopes() cells.List<cells.Weak<envData>> {
+    cells.NewList<cells.Weak<envData>>(fn(value cells.Weak<envData>) cells.Weak<envData> { value.Clone() }, fn(left cells.Weak<envData>, right cells.Weak<envData>) bool { false })
+}
+
 fn NoEnv() Env { Env { cell = cells.NullCell<envData>() } }
 
 fn envFields() envData {
@@ -2162,6 +2166,8 @@ struct interpreterData {
     cacheErrors cells.Map<String, String>
     prototypesString cells.Map<String, JsValue>
     randomState u32
+    scopes cells.List<cells.Weak<envData>>
+    scopeLimit i32
 }
 
 struct Interpreter implements cells.Handle<Interpreter> {
@@ -2227,6 +2233,46 @@ struct Interpreter implements cells.Handle<Interpreter> {
 
     fn SetRandomState(self, value u32) void { self.cell.Edit(fn(&data interpreterData) void capture(value) { data.randomState = value }) }
 
+    fn Scopes(self) cells.List<cells.Weak<envData>> { cells.Read(self.cell, fn(data interpreterData) cells.List<cells.Weak<envData>> { data.scopes.Clone() }) }
+
+    /// Remembers a scope that a function closes over, since the two may hold each other.
+    fn KeepScope(self, scope Env) void {
+        const scopes = self.Scopes()
+        const limit = cells.Read(self.cell, fn(data interpreterData) i32 { data.scopeLimit })
+        if scopes.Size() >= limit {
+            const alive = newScopes()
+            for held in scopes.Items() {
+                if !held.Get().IsNull() { alive.Add(held.Clone()) }
+            }
+            const next = numeric.MaxInt(1024, alive.Size() * 2)
+            self.cell.Edit(fn(&data interpreterData) void capture(alive, next) {
+                data.scopes = alive.Clone()
+                data.scopeLimit = next
+            })
+        }
+        self.Scopes().Add(scope.cell.Weak())
+    }
+
+    /// Lets go of every scope: a function has been stored where later expressions find it.
+    fn ForgetScopes(self) void { self.Scopes().Clear() }
+
+    fn ScopeMark(self) i32 { self.Scopes().Size() }
+
+    /// Empties the scopes remembered since a mark, so that they and their functions are freed.
+    fn ReleaseScopes(self, mark i32) void {
+        const scopes = self.Scopes()
+        const globals = self.Globals()
+        while scopes.Size() > mark {
+            var scope = Env { cell = scopes.At(scopes.Size() - 1).Get() }
+            discard scopes.RemoveAt(scopes.Size() - 1)
+            while !scope.IsNull() && !scope.Same(globals) {
+                const parent = scope.Parent()
+                scope.Vars().Clear()
+                scope = parent.Clone()
+            }
+        }
+    }
+
     fn Compile(self, code String) Result<KeyframeNode, values.Fault> {
         if self.Cache().Has(code) return .Ok(values.ValueOr<KeyframeNode>(self.Cache().Get(code), NoKeyframeNode()))
         if self.CacheErrors().Has(code) {
@@ -2266,9 +2312,13 @@ struct Interpreter implements cells.Handle<Interpreter> {
     fn Run(self, code String, scope Env) Result<JsValue, values.Fault> {
         const got = self.Compile(code) else fault { return .Err(fault) }
         const prog = got.Clone()
-        const found = scope.Clone()
-        const got2 = self.RunNode(prog, found.Clone() if !found.IsNull() else NewEnv(self.Globals())) else fault { return .Err(fault) }
-        return .Ok(got2.Clone())
+        if !scope.IsNull() { return self.RunNode(prog, scope) }
+        const mark = self.ScopeMark()
+        const made = self.RunNode(prog, NewEnv(self.Globals()))
+        self.SetLastValue(JsValueUndefined())
+        self.SetRetValue(JsValueUndefined())
+        self.ReleaseScopes(mark)
+        return made
     }
 
     fn RunNode(self, prog KeyframeNode, env Env) Result<JsValue, values.Fault> {
@@ -2316,6 +2366,7 @@ struct Interpreter implements cells.Handle<Interpreter> {
         f.SetBody(n.A())
         f.SetArrow(n.Num() == 1.0)
         f.SetClosure(env.Clone())
+        self.KeepScope(env)
         if n.Op() == "rest" {
             f.SetName(f.Name())
         }
@@ -2597,6 +2648,7 @@ struct Interpreter implements cells.Handle<Interpreter> {
             e.Vars().Set(strings.Copy(name), v.Clone())
         } else {
             self.Globals().Define(name, v)
+            if v.Kind() == JsKind.Function || v.Kind() == JsKind.Object || v.Kind() == JsKind.Array { self.ForgetScopes() }
         }
     }
 
@@ -2671,6 +2723,7 @@ struct Interpreter implements cells.Handle<Interpreter> {
                 const named = NewEnv(env)
                 named.Define(n.Str(), fv)
                 fv.Fn().SetClosure(named.Clone())
+                self.KeepScope(named)
             }
             return .Ok(fv)
         }
@@ -3539,6 +3592,8 @@ fn interpreterFields() interpreterData {
         cacheErrors = cells.TextTable()
         prototypesString = cells.TextMap<JsValue>(fn(value JsValue) JsValue { value.Clone() })
         randomState = 12345
+        scopes = newScopes()
+        scopeLimit = 1024
     }
 }
 

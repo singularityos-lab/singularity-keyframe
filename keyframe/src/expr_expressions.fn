@@ -236,6 +236,8 @@ fn LayerTimeOf(c ExprContext) f64 {
 
 fn RunExpression(prop Property, time f64, c ExprContext) JsValue {
     const it = Interpreter()
+    if Current().IsNull() { it.ReleaseScopes(0) }
+    const mark = it.ScopeMark()
     Push(c)
     var result = NoJsValue()
     const savedSteps = it.Steps()
@@ -268,6 +270,9 @@ fn RunExpression(prop Property, time f64, c ExprContext) JsValue {
     }
     it.SetSteps(savedSteps)
     Pop()
+    it.SetLastValue(JsValueUndefined())
+    it.SetRetValue(JsValueUndefined())
+    if result.IsNull() || result.Kind() != JsKind.Object { it.ReleaseScopes(mark) }
     return result
 }
 
@@ -1369,14 +1374,16 @@ fn PropObject(p Property, ctx ExprContext) JsValue {
         return .Ok(PropValueAt(p2, c.CompTime() if !c.IsNull() else 0.0))
     }))
     const ctx4 = ctx.Clone()
-    const o2 = o.Clone()
+    const o2 = o.cell.Weak()
     const p4 = p.Clone()
     o.SetGetter(NewJsGetter(fn(name String) Result<JsValue, values.Fault> capture($ctx4, $o2, $p4) {
         const found = Current()
         const c = found.Clone() if !found.IsNull() else ctx4.Clone()
         const ct = c.CompTime() if !c.IsNull() else 0.0
         if name == "value" {
-            const got = o2.ValueOf().Call() else fault { return .Err(fault) }
+            const held = JsObject { cell = o2.Get() }
+            if held.IsNull() return .Ok(JsValueUndefined())
+            const got = held.ValueOf().Call() else fault { return .Err(fault) }
             return .Ok(got.Clone())
         }
         if name == "name" return .Ok(JsValueStringValue(p4.Base.Name()))

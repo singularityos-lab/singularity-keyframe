@@ -550,9 +550,6 @@ struct GstVideoSink implements cells.Handle<GstVideoSink> {
         }
         if subject == "prores-422-mov" return "videoconvert ! avenc_prores_ks profile=3 ! mux."
         if subject == "prores-4444-mov" return "videoconvert ! avenc_prores_ks profile=4 ! mux."
-        if subject == "dnxhr-mov" {
-            return "videoconvert ! video/x-raw,format=Y42B ! avenc_dnxhd profile=dnxhr-hq ! mux."
-        }
         return ""
     }
 
@@ -1412,7 +1409,7 @@ fn Formats() cells.List<OutputFormat> {
     AddGst(NewOutputFormat("png-mov", Tr("QuickTime PNG (with alpha)"), "mov", false, true, cells.IntsOf([8])), cells.TextsOf(["pngenc", "qtmux"]))
     AddPro(NewOutputFormat("prores-422-mov", Tr("Apple ProRes 422 HQ"), "mov", false, false, cells.IntsOf([10])), "avenc_prores_ks", "prores_ks")
     AddPro(NewOutputFormat("prores-4444-mov", Tr("Apple ProRes 4444 (with alpha)"), "mov", false, true, cells.IntsOf([10])), "avenc_prores_ks", "prores_ks")
-    AddPro(NewOutputFormat("dnxhr-mov", Tr("Avid DNxHR HQ"), "mov", false, false, cells.IntsOf([8])), "avenc_dnxhd", "dnxhd")
+    AddPro(NewOutputFormat("dnxhr-mov", Tr("Avid DNxHR HQ"), "mov", false, false, cells.IntsOf([8])), "", "dnxhd")
     const wav = NewOutputFormat("wav", Tr("WAV Audio"), "wav", false, false, cells.IntsOf([16]))
     wav.SetAudioOnly(true)
     wav.SetVideo(false)
@@ -1446,7 +1443,7 @@ fn AddGst(f OutputFormat, elements cells.List<String>) void {
 }
 
 fn AddPro(f OutputFormat, gstElement String, ffmpegCodec String) void {
-    if HasElement(gstElement) && HasElement("qtmux") {
+    if gstElement != "" && HasElement(gstElement) && HasElement("qtmux") {
         f.SetBackend("gstreamer")
     } else {
         if !FfmpegPath().IsNone() {
