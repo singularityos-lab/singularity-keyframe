@@ -1085,7 +1085,7 @@ msgid "Fit Curve"
 msgstr "Adatta curva"
 
 msgid "Flat"
-msgstr "Piatto"
+msgstr "Piatta"
 
 msgid "Floor Collision"
 msgstr "Collisione con il pavimento"
@@ -1272,7 +1272,7 @@ msgid "Highlight Red Balance"
 msgstr "Bilanciamento rosso alte luci"
 
 msgid "Highlights"
-msgstr "Evidenziazioni"
+msgstr "Alte luci"
 
 msgid "Hold"
 msgstr "Mantieni"
@@ -1518,7 +1518,7 @@ msgid "Library"
 msgstr "Libreria"
 
 msgid "Light"
-msgstr "Chiaro"
+msgstr "Leggero"
 
 msgid "Light Options"
 msgstr "Opzioni luce"
@@ -1533,7 +1533,7 @@ msgid "Lighten"
 msgstr "Schiarisci"
 
 msgid "Line"
-msgstr "Riga"
+msgstr "Linea"
 
 msgid "Line Cap"
 msgstr "Estremità della linea"
@@ -1683,7 +1683,7 @@ msgid "Material Options"
 msgstr "Opzioni materiale"
 
 msgid "Matte"
-msgstr "Opaco"
+msgstr "Mascherino"
 
 msgid "Matte Layer"
 msgstr "Livello mascherino"
@@ -2096,7 +2096,7 @@ msgid "Particle World"
 msgstr "Mondo di particelle"
 
 msgid "Path"
-msgstr "Percorso"
+msgstr "Tracciato"
 
 msgid "Path Options"
 msgstr "Opzioni tracciato"
@@ -2417,7 +2417,7 @@ msgid "Rename Layer"
 msgstr "Rinomina livello"
 
 msgid "Render"
-msgstr "Applica definitivamente"
+msgstr "Avvia rendering"
 
 msgid "Render Only the Region of Interest"
 msgstr "Renderizza solo l'area di interesse"
@@ -2556,7 +2556,7 @@ msgid "Scale"
 msgstr "Scala"
 
 msgid "Screen"
-msgstr "Schermo"
+msgstr "Scolora"
 
 msgid "Screen Balance"
 msgstr "Bilanciamento dello schermo"
@@ -2667,7 +2667,7 @@ msgid "Set Out Point"
 msgstr "Imposta punto di stacco"
 
 msgid "Shading"
-msgstr "Sfondo"
+msgstr "Ombreggiatura"
 
 msgid "Shadow Blue Balance"
 msgstr "Bilanciamento blu ombre"
@@ -2870,7 +2870,7 @@ msgid "Starch %d"
 msgstr "Rigidità %d"
 
 msgid "Start"
-msgstr "Avvia"
+msgstr "Inizio"
 
 msgid "Start Color"
 msgstr "Colore iniziale"
@@ -3046,7 +3046,7 @@ msgid "Threshold"
 msgstr "Soglia"
 
 msgid "Time"
-msgstr "Ora"
+msgstr "Tempo"
 
 msgid "Time Displacement"
 msgstr "Spostamento temporale"
@@ -3074,7 +3074,7 @@ msgid "Time stretch may play differently in some Lottie players"
 msgstr "La dilatazione del tempo può apparire diversa in alcuni lettori Lottie"
 
 msgid "Timeline"
-msgstr "Cronologia"
+msgstr "Timeline"
 
 msgid "Timeline exported"
 msgstr "Timeline esportata"

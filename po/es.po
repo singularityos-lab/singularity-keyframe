@@ -148,7 +148,7 @@ msgid "Alignment"
 msgstr "Alineación"
 
 msgid "All"
-msgstr "Todo"
+msgstr "Todos"
 
 msgid "All Caps"
 msgstr "Todo en mayúsculas"
@@ -1272,7 +1272,7 @@ msgid "Highlight Red Balance"
 msgstr "Equilibrio de rojo en luces"
 
 msgid "Highlights"
-msgstr "Resaltados"
+msgstr "Altas luces"
 
 msgid "Hold"
 msgstr "Mantener"
@@ -1518,7 +1518,7 @@ msgid "Library"
 msgstr "Biblioteca"
 
 msgid "Light"
-msgstr "Claro"
+msgstr "Ligera"
 
 msgid "Light Options"
 msgstr "Opciones de luz"
@@ -1720,7 +1720,7 @@ msgid "Media “%s” could not be read"
 msgstr "No se ha podido leer el medio «%s»"
 
 msgid "Medium"
-msgstr "Medio"
+msgstr "Mediana"
 
 msgid "Menu"
 msgstr "Menú"
@@ -2096,13 +2096,13 @@ msgid "Particle World"
 msgstr "Mundo de partículas"
 
 msgid "Path"
-msgstr "Ruta"
+msgstr "Trazado"
 
 msgid "Path Options"
 msgstr "Opciones de trazado"
 
 msgid "Pen"
-msgstr "Lápiz"
+msgstr "Pluma"
 
 msgid "Pen (G)"
 msgstr "Pluma (G)"
@@ -2556,7 +2556,7 @@ msgid "Scale"
 msgstr "Escala"
 
 msgid "Screen"
-msgstr "Pantalla"
+msgstr "Trama"
 
 msgid "Screen Balance"
 msgstr "Equilibrio de la pantalla"
@@ -2870,7 +2870,7 @@ msgid "Starch %d"
 msgstr "Rigidez %d"
 
 msgid "Start"
-msgstr "Iniciar"
+msgstr "Inicio"
 
 msgid "Start Color"
 msgstr "Color inicial"
@@ -3046,7 +3046,7 @@ msgid "Threshold"
 msgstr "Umbral"
 
 msgid "Time"
-msgstr "Hora"
+msgstr "Tiempo"
 
 msgid "Time Displacement"
 msgstr "Desplazamiento temporal"
@@ -3074,7 +3074,7 @@ msgid "Time stretch may play differently in some Lottie players"
 msgstr "El estiramiento de tiempo puede verse distinto en algunos reproductores de Lottie"
 
 msgid "Timeline"
-msgstr "Cronología"
+msgstr "Línea de tiempo"
 
 msgid "Timeline exported"
 msgstr "Línea de tiempo exportada"
