@@ -1,7 +1,13 @@
 [Desktop Entry]
 Name=Keyframe
+Name[es]=Fotograma clave
+Name[it]=Fotogramma chiave
 GenericName=Motion Graphics and Compositing
+GenericName[es]=Gráficos animados y composición
+GenericName[it]=Grafica animata e compositing
 Comment=Animate titles, graphics and effects, and composite video
+Comment[es]=Anima títulos, gráficos y efectos, y compón vídeo
+Comment[it]=Anima titoli, grafica ed effetti, e componi video
 Exec=singularity-keyframe %U
 Icon=dev.sinty.keyframe
 Terminal=false
@@ -10,11 +16,15 @@ Categories=AudioVideo;Video;Graphics;2DGraphics;
 X-Sinty-FormFactors=desktop;tablet;phone
 MimeType=application/x-keyframe;
 Keywords=motion;animation;compositing;keyframe;lottie;titles;effects;tracking;vfx;
+Keywords[es]=animación;movimiento;composición;keyframe;lottie;títulos;efectos;seguimiento;vfx;
+Keywords[it]=animazione;movimento;compositing;keyframe;lottie;titoli;effetti;tracciamento;vfx;
 StartupWMClass=dev.sinty.keyframe
 X-Singularity-Dock-Recent=true
 Actions=new-project;
 
 [Desktop Action new-project]
 Name=New Project
+Name[es]=Proyecto nuevo
+Name[it]=Nuovo progetto
 Icon=document-new-symbolic
 Exec=singularity-keyframe

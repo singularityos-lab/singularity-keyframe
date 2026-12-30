@@ -1,0 +1,3447 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: singularity-keyframe\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#, c-format
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] "%d elemento"
+msgstr[1] "%d elementi"
+
+#, c-format
+msgid "%d mask key written"
+msgid_plural "%d mask keys written"
+msgstr[0] "%d fotogramma chiave della maschera scritto"
+msgstr[1] "%d fotogrammi chiave della maschera scritti"
+
+#, c-format
+msgid "%s (not available)"
+msgstr "%s (non disponibile)"
+
+msgid "0 uses the file's rate"
+msgstr "0 usa la frequenza del file"
+
+msgid "16 bits per channel"
+msgstr "16 bit per canale"
+
+msgid "32 bits per channel, floating point"
+msgstr "32 bit per canale, virgola mobile"
+
+msgid "3D Layer"
+msgstr "Livello 3D"
+
+msgid "3D Point"
+msgstr "Punto 3D"
+
+msgid "3D Point Control"
+msgstr "Controllo punto 3D"
+
+msgid "3D layers are exported flat; Lottie players ignore most 3D settings"
+msgstr "I livelli 3D si esportano piatti; i lettori Lottie ignorano quasi tutte le impostazioni 3D"
+
+msgid "4-Color Gradient"
+msgstr "Sfumatura a 4 colori"
+
+msgid "8 bits per channel"
+msgstr "8 bit per canale"
+
+msgid "A & B Colors"
+msgstr "Colori A e B"
+
+msgid "A .keyframe file whose exposed properties Montage can edit"
+msgstr "Un file .keyframe di cui Montage può modificare le proprietà esposte"
+
+msgid "AAC Audio (M4A)"
+msgstr "Audio AAC (M4A)"
+
+msgid "ACES 1.0 SDR Video"
+msgstr "Video ACES 1.0 SDR"
+
+msgid "ACES2065-1"
+msgstr "ACES2065-1"
+
+msgid "ACEScct"
+msgstr "ACEScct"
+
+msgid "ACEScg"
+msgstr "ACEScg"
+
+msgid "AV1 in MP4"
+msgstr "AV1 in MP4"
+
+msgid "AV1 in WebM"
+msgstr "AV1 in WebM"
+
+msgid "Above"
+msgstr "Sopra"
+
+msgid "Accepts Lights"
+msgstr "Riceve luci"
+
+msgid "Accepts Shadows"
+msgstr "Riceve ombre"
+
+msgid "Add"
+msgstr "Aggiungi"
+
+msgid "Add Animator Property"
+msgstr "Aggiungi proprietà dell'animatore"
+
+msgid "Add Current Composition"
+msgstr "Aggiungi composizione attuale"
+
+msgid "Add Effect"
+msgstr "Aggiungi effetto"
+
+msgid "Add Layer"
+msgstr "Aggiungi livello"
+
+msgid "Add Marker"
+msgstr "Aggiungi marcatore"
+
+msgid "Add Property"
+msgstr "Aggiungi proprietà"
+
+msgid "Add Selector"
+msgstr "Aggiungi selettore"
+
+msgid "Add Shape Item"
+msgstr "Aggiungi elemento forma"
+
+msgid "Add Text Animator"
+msgstr "Aggiungi animatore di testo"
+
+msgid "Add or Remove Keyframe at Current Time"
+msgstr "Aggiungi o rimuovi un fotogramma chiave al tempo attuale"
+
+msgid "Add the selection to the shared library"
+msgstr "Aggiungi la selezione alla libreria condivisa"
+
+msgid "Add to Composition"
+msgstr "Aggiungi alla composizione"
+
+msgid "Add to Current Composition"
+msgstr "Aggiungi alla composizione attuale"
+
+msgid "Add to Render Queue"
+msgstr "Aggiungi alla coda di rendering"
+
+msgid "Added to the library"
+msgstr "Aggiunto alla libreria"
+
+msgid "Adjustment Layer"
+msgstr "Livello di regolazione"
+
+#, c-format
+msgid "Adjustment layers are not supported by Lottie: “%s” was skipped"
+msgstr "Lottie non supporta i livelli di regolazione: “%s” è stato saltato"
+
+msgid "Advanced Lightning"
+msgstr "Fulmine avanzato"
+
+msgid "Alignment"
+msgstr "Allineamento"
+
+msgid "All"
+msgstr "Tutti"
+
+msgid "All Caps"
+msgstr "Tutte maiuscole"
+
+msgid "All Edges"
+msgstr "Tutti i bordi"
+
+msgid "Alpha"
+msgstr "Alfa"
+
+msgid "Alpha Bias"
+msgstr "Tendenza dell'alfa"
+
+msgid "Alpha Channel"
+msgstr "Canale alfa"
+
+msgid "Alpha Inv"
+msgstr "Alfa inv."
+
+msgid "Alpha Inverted Matte"
+msgstr "Mascherino alfa invertito"
+
+msgid "Alpha Matte"
+msgstr "Mascherino alfa"
+
+msgid "Ambient"
+msgstr "Ambiente"
+
+msgid "Ambient Light"
+msgstr "Luce ambiente"
+
+msgid "Amount"
+msgstr "Intensità"
+
+msgid "Amount of Noise"
+msgstr "Quantità di disturbo"
+
+msgid "Amount to Tint"
+msgstr "Quantità di tinta"
+
+msgid "Amplitude"
+msgstr "Ampiezza"
+
+msgid "Anchor"
+msgstr "Ancoraggio"
+
+msgid "Anchor Point"
+msgstr "Punto di ancoraggio"
+
+msgid "Anchor Point Grouping"
+msgstr "Raggruppamento punto di ancoraggio"
+
+msgid "Angle"
+msgstr "Angolo"
+
+msgid "Angle Control"
+msgstr "Controllo angolo"
+
+msgid "Animate"
+msgstr "Anima"
+
+msgid "Animate This Property"
+msgstr "Anima questa proprietà"
+
+msgid "Animate titles, graphics and effects, and composite video"
+msgstr "Anima titoli, grafica ed effetti, e componi video"
+
+msgid "Animated"
+msgstr "Animato"
+
+msgid "Animated GIF"
+msgstr "GIF animata"
+
+msgid "Animated Only"
+msgstr "Solo animate"
+
+msgid "Animated Properties"
+msgstr "Proprietà animate"
+
+msgid "Animated gradient colours are exported as their first value"
+msgstr "I colori animati delle sfumature si esportano con il loro primo valore"
+
+msgid "Animated gradient colours were imported as their first value"
+msgstr "I colori animati delle sfumature sono stati importati con il loro primo valore"
+
+msgid "Animation"
+msgstr "Animazione"
+
+msgid "Animation tokens exported"
+msgstr "Token di animazione esportati"
+
+msgid "Animator"
+msgstr "Animatore"
+
+#, c-format
+msgid "Animator %d"
+msgstr "Animatore %d"
+
+msgid "Animators"
+msgstr "Animatori"
+
+msgid "Another timeline in this project"
+msgstr "Un'altra timeline in questo progetto"
+
+msgid "Anticipate"
+msgstr "Anticipa"
+
+msgid "Aperture"
+msgstr "Apertura"
+
+msgid "Apple ProRes 422 HQ"
+msgstr "Apple ProRes 422 HQ"
+
+msgid "Apple ProRes 4444 (with alpha)"
+msgstr "Apple ProRes 4444 (con alfa)"
+
+msgid "Apply"
+msgstr "Applica"
+
+msgid "Apply Color"
+msgstr "Applica colore"
+
+msgid "Apply Color LUT"
+msgstr "Applica LUT colore"
+
+msgid "Apply the text to the layer"
+msgstr "Applica il testo al livello"
+
+msgid "Assume Frame Rate"
+msgstr "Imponi frequenza fotogrammi"
+
+msgid "Audio"
+msgstr "Audio"
+
+msgid "Audio Levels"
+msgstr "Livelli audio"
+
+#, c-format
+msgid "Audio, %.1f s"
+msgstr "Audio, %.1f s"
+
+msgid "Auto"
+msgstr "Automatico"
+
+msgid "Auto Bezier"
+msgstr "Bezier automatico"
+
+msgid "Auto Resolution"
+msgstr "Risoluzione automatica"
+
+msgid "Auto-Orient"
+msgstr "Orientamento automatico"
+
+msgid "Avid DNxHR HQ"
+msgstr "Avid DNxHR HQ"
+
+msgid "Background Color"
+msgstr "Colore di sfondo"
+
+msgid "Based On"
+msgstr "Basato su"
+
+msgid "Baseline Shift"
+msgstr "Spostamento linea di base"
+
+msgid "Basic"
+msgstr "Base"
+
+msgid "Below"
+msgstr "Sotto"
+
+msgid "Bevel Join"
+msgstr "Giunzione smussata"
+
+msgid "Birth Color"
+msgstr "Colore alla nascita"
+
+msgid "Birth Rate"
+msgstr "Frequenza di nascita"
+
+msgid "Birth Size"
+msgstr "Dimensione alla nascita"
+
+msgid "Black"
+msgstr "Nero"
+
+msgid "Black & White"
+msgstr "Bianco e nero"
+
+msgid "Blend"
+msgstr "Fusione"
+
+msgid "Blend With Original"
+msgstr "Fondi con l'originale"
+
+msgid "Blend in Linear Light"
+msgstr "Fondi in luce lineare"
+
+#, c-format
+msgid "Blend mode “%s” is not available in Lottie and was exported as Normal"
+msgstr "Il metodo di fusione “%s” non esiste in Lottie ed è stato esportato come Normale"
+
+msgid "Blending Mode"
+msgstr "Metodo di fusione"
+
+msgid "Blue"
+msgstr "Blu"
+
+msgid "Blue-Blue"
+msgstr "Blu-Blu"
+
+msgid "Blue-Green"
+msgstr "Blu-Verde"
+
+msgid "Blue-Red"
+msgstr "Blu-Rosso"
+
+msgid "Blur"
+msgstr "Sfocatura"
+
+msgid "Blur & Sharpen"
+msgstr "Sfocatura e nitidezza"
+
+msgid "Blur Dimensions"
+msgstr "Dimensioni sfocatura"
+
+msgid "Blur Length"
+msgstr "Lunghezza sfocatura"
+
+msgid "Blur Level"
+msgstr "Livello di sfocatura"
+
+msgid "Blurriness"
+msgstr "Livello di sfocatura"
+
+msgid "Bold"
+msgstr "Grassetto"
+
+msgid "Border"
+msgstr "Bordo"
+
+msgid "Bottom Edge"
+msgstr "Bordo inferiore"
+
+msgid "Bounciness"
+msgstr "Rimbalzo"
+
+msgid "Box Height"
+msgstr "Altezza riquadro"
+
+msgid "Box Width"
+msgstr "Larghezza riquadro"
+
+msgid "Branching"
+msgstr "Ramificazione"
+
+msgid "Brightness"
+msgstr "Luminosità"
+
+msgid "Brightness & Contrast"
+msgstr "Luminosità e contrasto"
+
+msgid "Bring in video, audio, pictures or vector art to animate in your compositions."
+msgstr "Importa video, audio, immagini o grafica vettoriale da animare nelle tue composizioni."
+
+msgid "Bubbles"
+msgstr "Bolle"
+
+msgid "Built-in color spaces"
+msgstr "Spazi colore integrati"
+
+msgid "Bulge"
+msgstr "Rigonfiamento"
+
+msgid "Bulge Center"
+msgstr "Centro del rigonfiamento"
+
+msgid "Bulge Height"
+msgstr "Altezza del rigonfiamento"
+
+msgid "Butt Cap"
+msgstr "Estremità piatta"
+
+msgid "Camera"
+msgstr "Fotocamera"
+
+msgid "Camera Options"
+msgstr "Opzioni videocamera"
+
+#, c-format
+msgid "Camera solved, reprojection error %.2f px"
+msgstr "Videocamera calcolata, errore di riproiezione %.2f px"
+
+#, c-format
+msgid "Cameras and lights are not supported by Lottie players: “%s” was skipped"
+msgstr "I lettori Lottie non supportano videocamere e luci: “%s” è stato saltato"
+
+#, c-format
+msgid "Can't import %s: %s"
+msgstr "Impossibile importare %s: %s"
+
+#, c-format
+msgid "Can't import the animation: %s"
+msgstr "Impossibile importare l'animazione: %s"
+
+#, c-format
+msgid "Can't import the artwork: %s"
+msgstr "Impossibile importare la grafica: %s"
+
+#, c-format
+msgid "Can't import the timeline: %s"
+msgstr "Impossibile importare la timeline: %s"
+
+#, c-format
+msgid "Can't open the project: %s"
+msgstr "Impossibile aprire il progetto: %s"
+
+#, c-format
+msgid "Can't read the configuration: %s"
+msgstr "Impossibile leggere la configurazione: %s"
+
+#, c-format
+msgid "Can't save the frame: %s"
+msgstr "Impossibile salvare il fotogramma: %s"
+
+#, c-format
+msgid "Can't save: %s"
+msgstr "Impossibile salvare: %s"
+
+msgid "Cannot build the encoder"
+msgstr "Impossibile creare il codificatore"
+
+msgid "Carry the selected mask through the shot"
+msgstr "Porta la maschera selezionata lungo l'inquadratura"
+
+msgid "Casts Shadows"
+msgstr "Proietta ombre"
+
+msgid "Cell Pattern"
+msgstr "Motivo a celle"
+
+msgid "Center"
+msgstr "Centro"
+
+msgid "Center of Sphere"
+msgstr "Centro della sfera"
+
+msgid "Change Value"
+msgstr "Cambia valore"
+
+msgid "Change the interpolation of the selected keyframes"
+msgstr "Cambia l'interpolazione dei fotogrammi chiave selezionati"
+
+msgid "Channel"
+msgstr "Canale"
+
+msgid "Channel Mixer"
+msgstr "Miscelatore canali"
+
+msgid "Character"
+msgstr "Carattere"
+
+msgid "Character Offset"
+msgstr "Scostamento caratteri"
+
+msgid "Characters"
+msgstr "Caratteri"
+
+msgid "Characters Excluding Spaces"
+msgstr "Caratteri senza spazi"
+
+msgid "Checkbox"
+msgstr "Casella"
+
+msgid "Checkbox Control"
+msgstr "Controllo casella"
+
+msgid "Checkerboard"
+msgstr "Scacchiera"
+
+msgid "Choke"
+msgstr "Restringi"
+
+msgid "Choke Matte"
+msgstr "Contrai mascherino"
+
+msgid "Choose"
+msgstr "Scegli"
+
+msgid "Choose a Cube LUT"
+msgstr "Scegli una LUT Cube"
+
+msgid "Choose a property to reference with a pick whip"
+msgstr "Scegli una proprietà a cui collegarti"
+
+msgid "Choose an OpenColorIO Configuration"
+msgstr "Scegli una configurazione OpenColorIO"
+
+msgid "Choose where to render first"
+msgstr "Scegli prima dove renderizzare"
+
+msgid "Chromatic Aberration"
+msgstr "Aberrazione cromatica"
+
+msgid "Circle"
+msgstr "Cerchio"
+
+msgid "Clip"
+msgstr "Clip"
+
+msgid "Clip Black"
+msgstr "Taglia il nero"
+
+msgid "Clip White"
+msgstr "Taglia il bianco"
+
+msgid "Close Project"
+msgstr "Chiudi progetto"
+
+msgid "Close Project (Ctrl+W)"
+msgstr "Chiudi progetto (Ctrl+W)"
+
+msgid "Color"
+msgstr "Colore"
+
+msgid "Color 1"
+msgstr "Colore 1"
+
+msgid "Color 2"
+msgstr "Colore 2"
+
+msgid "Color 3"
+msgstr "Colore 3"
+
+msgid "Color 4"
+msgstr "Colore 4"
+
+msgid "Color A"
+msgstr "Colore A"
+
+msgid "Color B"
+msgstr "Colore B"
+
+msgid "Color Balance"
+msgstr "Bilanciamento colore"
+
+msgid "Color Control"
+msgstr "Controllo colore"
+
+msgid "Color Correction"
+msgstr "Correzione colore"
+
+msgid "Color Key"
+msgstr "Chiave colore"
+
+msgid "Color Space Transform"
+msgstr "Trasformazione spazio colore"
+
+msgid "Color To Suppress"
+msgstr "Colore da rimuovere"
+
+msgid "Color Tolerance"
+msgstr "Tolleranza colore"
+
+msgid "Colorize"
+msgstr "Colora"
+
+msgid "Colorize Hue"
+msgstr "Tonalità di colorazione"
+
+msgid "Colorize Saturation"
+msgstr "Saturazione di colorazione"
+
+msgid "Colors"
+msgstr "Colori"
+
+msgid "Combined Matte"
+msgstr "Mascherino combinato"
+
+msgid "Complexity"
+msgstr "Complessità"
+
+msgid "Composite"
+msgstr "Composito"
+
+msgid "Composite In Back"
+msgstr "Componi dietro"
+
+msgid "Composite In Front"
+msgstr "Componi davanti"
+
+msgid "Composite On Original"
+msgstr "Componi sull'originale"
+
+msgid "Composite on Original"
+msgstr "Componi sull'originale"
+
+msgid "Composition"
+msgstr "Composizione"
+
+#, c-format
+msgid "Composition %d"
+msgstr "Composizione %d"
+
+msgid "Composition 1"
+msgstr "Composizione 1"
+
+msgid "Composition Settings"
+msgstr "Impostazioni composizione"
+
+msgid "Composition Settings…"
+msgstr "Impostazioni composizione…"
+
+msgid "Composition not found"
+msgstr "Composizione non trovata"
+
+#, c-format
+msgid "Composition “%s” is not in this project"
+msgstr "La composizione “%s” non è in questo progetto"
+
+msgid "Compositions"
+msgstr "Composizioni"
+
+msgid "Conductivity State"
+msgstr "Stato di conduttività"
+
+msgid "Cone Angle"
+msgstr "Angolo del cono"
+
+msgid "Cone Feather"
+msgstr "Sfumatura del cono"
+
+msgid "Contents"
+msgstr "Contenuto"
+
+msgid "Contrast"
+msgstr "Contrasto"
+
+msgid "Copies"
+msgstr "Copie"
+
+msgid "Copy"
+msgstr "Copia"
+
+msgid "Core Color"
+msgstr "Colore del nucleo"
+
+msgid "Core Radius"
+msgstr "Raggio del nucleo"
+
+msgid "Corner"
+msgstr "Angolo"
+
+msgid "Corner Pin"
+msgstr "Fissa angoli"
+
+msgid "Corner pin a layer onto a flat surface"
+msgstr "Fissa gli angoli di un livello su una superficie piana"
+
+msgid "Correlation"
+msgstr "Correlazione"
+
+msgid "Create"
+msgstr "Crea"
+
+msgid "Crystals"
+msgstr "Cristalli"
+
+msgid "Cube LUT"
+msgstr "LUT Cube"
+
+msgid "Curves"
+msgstr "Curve"
+
+msgid "Custom"
+msgstr "Personalizzato"
+
+msgid "Cycle (in Revolutions)"
+msgstr "Ciclo (in giri)"
+
+msgid "Cycle Evolution"
+msgstr "Evoluzione ciclica"
+
+msgid "DNxHR needs frames of at least 256 by 120 pixels"
+msgstr "DNxHR richiede fotogrammi di almeno 256 per 120 pixel"
+
+msgid "Darken"
+msgstr "Scurisci"
+
+msgid "Dash"
+msgstr "Tratto"
+
+msgid "Death Color"
+msgstr "Colore alla morte"
+
+msgid "Death Size"
+msgstr "Dimensione alla morte"
+
+msgid "Decay"
+msgstr "Decadimento"
+
+msgid "Degrees"
+msgstr "Gradi"
+
+msgid "Delete"
+msgstr "Elimina"
+
+msgid "Delete Keyframes"
+msgstr "Elimina fotogrammi chiave"
+
+msgid "Delete Layers"
+msgstr "Elimina livelli"
+
+msgid "Depth"
+msgstr "Profondità"
+
+msgid "Depth of Field"
+msgstr "Profondità di campo"
+
+msgid "Desktop Emphasized"
+msgstr "Desktop enfatizzato"
+
+msgid "Desktop Enter"
+msgstr "Entrata desktop"
+
+msgid "Desktop Exit"
+msgstr "Uscita desktop"
+
+msgid "Desktop Standard"
+msgstr "Desktop standard"
+
+msgid "Despill"
+msgstr "Rimuovi riflesso"
+
+msgid "Despill Bias"
+msgstr "Tendenza della rimozione del riflesso"
+
+msgid "Detail"
+msgstr "Dettaglio"
+
+msgid "Difference"
+msgstr "Differenza"
+
+msgid "Diffuse"
+msgstr "Diffusione"
+
+msgid "Direction"
+msgstr "Direzione"
+
+msgid "Directional Blur"
+msgstr "Sfocatura direzionale"
+
+msgid "Discard"
+msgstr "Scarta"
+
+msgid "Disperse"
+msgstr "Dispersione"
+
+msgid "Displacement Map"
+msgstr "Mappa di spostamento"
+
+msgid "Displacement Map Layer"
+msgstr "Livello della mappa di spostamento"
+
+msgid "Display P3"
+msgstr "Display P3"
+
+msgid "Display Transform"
+msgstr "Trasformazione per lo schermo"
+
+msgid "Distance"
+msgstr "Distanza"
+
+msgid "Distort"
+msgstr "Distorsione"
+
+msgid "Distortion Mesh"
+msgstr "Trama di distorsione"
+
+msgid "Done"
+msgstr "Fatto"
+
+msgid "Dot"
+msgstr "Punto"
+
+msgid "Draw a mask on the layer first"
+msgstr "Disegna prima una maschera sul livello"
+
+msgid "Draw with the tools on the viewer, or start with a title or your footage."
+msgstr "Disegna con gli strumenti sul visore, oppure inizia con un titolo o un tuo filmato."
+
+msgid "Drop Shadow"
+msgstr "Ombra esterna"
+
+msgid "Dropdown Menu Control"
+msgstr "Controllo menu a discesa"
+
+msgid "Duplicate"
+msgstr "Duplica"
+
+msgid "Duration"
+msgstr "Durata"
+
+msgid "Ease High"
+msgstr "Andamento alto"
+
+msgid "Ease In Out Cubic"
+msgstr "Entrata e uscita cubica"
+
+msgid "Ease In Out Expo"
+msgstr "Entrata e uscita esponenziale"
+
+msgid "Ease In Quad"
+msgstr "Entrata quadratica"
+
+msgid "Ease Low"
+msgstr "Andamento basso"
+
+msgid "Ease Out Quad"
+msgstr "Uscita quadratica"
+
+msgid "Easy Ease"
+msgstr "Andamento morbido"
+
+msgid "Easy Ease In"
+msgstr "Andamento morbido in entrata"
+
+msgid "Easy Ease Out"
+msgstr "Andamento morbido in uscita"
+
+msgid "Echo"
+msgstr "Eco"
+
+msgid "Echo Operator"
+msgstr "Operatore dell'eco"
+
+msgid "Echo Time (seconds)"
+msgstr "Tempo dell'eco (secondi)"
+
+msgid "Edge"
+msgstr "Bordo"
+
+msgid "Edge Feather"
+msgstr "Sfumatura del bordo"
+
+msgid "Edge Thin"
+msgstr "Assottiglia bordo"
+
+msgid "Edit"
+msgstr "Modifica"
+
+msgid "Edit Easing"
+msgstr "Modifica andamento"
+
+msgid "Edit Layer Timing"
+msgstr "Modifica tempi del livello"
+
+msgid "Edit Mask"
+msgstr "Modifica maschera"
+
+msgid "Edit Motion Path"
+msgstr "Modifica tracciato del movimento"
+
+msgid "Edit Text"
+msgstr "Modifica testo"
+
+msgid "Edit in the viewer"
+msgstr "Modifica nel visore"
+
+#, c-format
+msgid "Effect “%s” on “%s” is not supported by Lottie and was skipped"
+msgstr "L'effetto “%s” su “%s” non è supportato da Lottie ed è stato saltato"
+
+msgid "Effects"
+msgstr "Effetti"
+
+msgid "Ellipse"
+msgstr "Ellisse"
+
+msgid "Ellipse Path"
+msgstr "Tracciato ellisse"
+
+msgid "Enabled"
+msgstr "Attivato"
+
+msgid "End"
+msgstr "Fine"
+
+msgid "End Color"
+msgstr "Colore finale"
+
+msgid "End Length"
+msgstr "Lunghezza finale"
+
+msgid "End Opacity"
+msgstr "Opacità finale"
+
+msgid "End Point"
+msgstr "Punto finale"
+
+msgid "End Width"
+msgstr "Larghezza finale"
+
+msgid "End of Ramp"
+msgstr "Fine della rampa"
+
+msgid "Essential"
+msgstr "Essenziali"
+
+msgid "Even-Odd"
+msgstr "Pari-dispari"
+
+msgid "Evolution"
+msgstr "Evoluzione"
+
+msgid "Exclude Intersections"
+msgstr "Escludi intersezioni"
+
+msgid "Expansion"
+msgstr "Espansione"
+
+msgid "Export Animation Tokens…"
+msgstr "Esporta token di animazione…"
+
+msgid "Export Lottie"
+msgstr "Esporta Lottie"
+
+msgid "Export Lottie…"
+msgstr "Esporta Lottie…"
+
+msgid "Export OpenTimelineIO"
+msgstr "Esporta OpenTimelineIO"
+
+msgid "Export OpenTimelineIO…"
+msgstr "Esporta OpenTimelineIO…"
+
+msgid "Expose Property"
+msgstr "Esponi proprietà"
+
+msgid "Expose at least one property in the Essential panel first"
+msgstr "Esponi prima almeno una proprietà nel pannello Essenziali"
+
+msgid "Expose the property selected in the timeline"
+msgstr "Esponi la proprietà selezionata nella timeline"
+
+msgid "Exposed Properties"
+msgstr "Proprietà esposte"
+
+msgid "Exposure"
+msgstr "Esposizione"
+
+msgid "Expression"
+msgstr "Espressione"
+
+msgid "Expression Controls"
+msgstr "Controlli per espressioni"
+
+msgid "Expression Selector"
+msgstr "Selettore espressione"
+
+#, c-format
+msgid "Expression: %s"
+msgstr "Espressione: %s"
+
+msgid "Expressions are passed through; many Lottie players ignore them"
+msgstr "Le espressioni restano come sono; molti lettori Lottie le ignorano"
+
+#, c-format
+msgid "FFmpeg failed: %s"
+msgstr "FFmpeg non riuscito: %s"
+
+msgid "FLAC Audio"
+msgstr "Audio FLAC"
+
+msgid "Faded Sphere"
+msgstr "Sfera sfumata"
+
+#, c-format
+msgid "Failed: %s"
+msgstr "Non riuscito: %s"
+
+msgid "Falloff"
+msgstr "Attenuazione"
+
+msgid "Falloff Distance"
+msgstr "Distanza di attenuazione"
+
+msgid "Feather"
+msgstr "Sfumatura"
+
+msgid "Feather Inner Edge"
+msgstr "Sfuma bordo interno"
+
+msgid "Feather Outer Edge"
+msgstr "Sfuma bordo esterno"
+
+msgid "Field Of View (FOV)"
+msgstr "Campo visivo (FOV)"
+
+msgid "File"
+msgstr "File"
+
+msgid "Fill"
+msgstr "Riempimento"
+
+msgid "Fill Color"
+msgstr "Colore riempimento"
+
+msgid "Fill Rule"
+msgstr "Regola di riempimento"
+
+msgid "Fill the Page"
+msgstr "Riempi la pagina"
+
+msgid "Final Result"
+msgstr "Risultato finale"
+
+msgid "Find Edges"
+msgstr "Trova bordi"
+
+msgid "First Frame (Home)"
+msgstr "Primo fotogramma (Inizio)"
+
+msgid "First Line Indent"
+msgstr "Rientro prima riga"
+
+msgid "First Margin"
+msgstr "Primo margine"
+
+msgid "Fit"
+msgstr "Adatta"
+
+msgid "Fit Curve"
+msgstr "Adatta curva"
+
+msgid "Flat"
+msgstr "Piatto"
+
+msgid "Floor Collision"
+msgstr "Collisione con il pavimento"
+
+msgid "Floor Position"
+msgstr "Posizione del pavimento"
+
+msgid "Focus Distance"
+msgstr "Distanza di messa a fuoco"
+
+msgid "Folder"
+msgstr "Cartella"
+
+msgid "Font"
+msgstr "Font"
+
+msgid "Footage"
+msgstr "Filmati"
+
+msgid "Force Alignment"
+msgstr "Forza allineamento"
+
+msgid "Format"
+msgstr "Formato"
+
+msgid "Fractal Noise"
+msgstr "Disturbo frattale"
+
+msgid "Fractal Type"
+msgstr "Tipo di frattale"
+
+msgid "Frame"
+msgstr "Fotogramma"
+
+#, c-format
+msgid "Frame %d"
+msgstr "Fotogramma %d"
+
+msgid "Frame Blending"
+msgstr "Fusione dei fotogrammi"
+
+msgid "Frame Rate"
+msgstr "Frequenza fotogrammi"
+
+msgid "Frame saved"
+msgstr "Fotogramma salvato"
+
+msgid "Frames"
+msgstr "Fotogrammi"
+
+msgid "Frames per second"
+msgstr "Fotogrammi al secondo"
+
+msgid "Framing"
+msgstr "Inquadratura"
+
+msgid "Friction"
+msgstr "Attrito"
+
+msgid "From"
+msgstr "Da"
+
+msgid "Full"
+msgstr "Completo"
+
+msgid "Full Resolution"
+msgstr "Risoluzione piena"
+
+msgid "GNU General Public License, version 3 only"
+msgstr "GNU General Public License, solo versione 3"
+
+msgid "Gamma"
+msgstr "Gamma"
+
+msgid "Gamma Correction"
+msgstr "Correzione gamma"
+
+msgid "Gap"
+msgstr "Spazio"
+
+msgid "Gaussian Blur"
+msgstr "Sfocatura gaussiana"
+
+msgid "Generate"
+msgstr "Genera"
+
+msgid "Glow"
+msgstr "Bagliore"
+
+msgid "Glow Color"
+msgstr "Colore del bagliore"
+
+msgid "Glow Colors"
+msgstr "Colori del bagliore"
+
+msgid "Glow Intensity"
+msgstr "Intensità del bagliore"
+
+msgid "Glow Operation"
+msgstr "Operazione del bagliore"
+
+msgid "Glow Radius"
+msgstr "Raggio del bagliore"
+
+msgid "Glow Threshold"
+msgstr "Soglia del bagliore"
+
+msgid "Gradient Fill"
+msgstr "Riempimento sfumato"
+
+msgid "Gradient Ramp"
+msgstr "Rampa sfumata"
+
+msgid "Gradient Stroke"
+msgstr "Traccia sfumata"
+
+msgid "Graph Editor"
+msgstr "Editor dei grafici"
+
+msgid "Gravity"
+msgstr "Gravità"
+
+msgid "Green"
+msgstr "Verde"
+
+msgid "Green-Blue"
+msgstr "Verde-Blu"
+
+msgid "Green-Green"
+msgstr "Verde-Verde"
+
+msgid "Green-Red"
+msgstr "Verde-Rosso"
+
+msgid "Grid"
+msgstr "Griglia"
+
+msgid "Ground Plane"
+msgstr "Piano del terreno"
+
+msgid "Group"
+msgstr "Gruppo"
+
+msgid "Grouping Alignment"
+msgstr "Allineamento raggruppamento"
+
+msgid "Guide Layer"
+msgstr "Livello guida"
+
+msgid "Guides"
+msgstr "Guide"
+
+msgid "H.264 in MP4"
+msgstr "H.264 in MP4"
+
+msgid "HEVC in MP4"
+msgstr "HEVC in MP4"
+
+msgid "Half"
+msgstr "Metà"
+
+msgid "Half Resolution"
+msgstr "Mezza risoluzione"
+
+msgid "Hand (H)"
+msgstr "Mano (H)"
+
+msgid "Height"
+msgstr "Altezza"
+
+msgid "Highlight Angle"
+msgstr "Angolo dell'alta luce"
+
+msgid "Highlight Blue Balance"
+msgstr "Bilanciamento blu alte luci"
+
+msgid "Highlight Green Balance"
+msgstr "Bilanciamento verde alte luci"
+
+msgid "Highlight Length"
+msgstr "Lunghezza dell'alta luce"
+
+msgid "Highlight Red Balance"
+msgstr "Bilanciamento rosso alte luci"
+
+msgid "Highlights"
+msgstr "Evidenziazioni"
+
+msgid "Hold"
+msgstr "Mantieni"
+
+msgid "Horizontal"
+msgstr "Orizzontale"
+
+msgid "Horizontal Blocks"
+msgstr "Blocchi orizzontali"
+
+msgid "Horizontal Feather"
+msgstr "Sfumatura orizzontale"
+
+msgid "Horizontal Radius"
+msgstr "Raggio orizzontale"
+
+msgid "Horizontal and Vertical"
+msgstr "Orizzontale e verticale"
+
+msgid "How the frame is placed on the paper"
+msgstr "Come il fotogramma si dispone sulla carta"
+
+msgid "Hue/Saturation"
+msgstr "Tonalità/Saturazione"
+
+msgid "Icon 512"
+msgstr "Icona 512"
+
+#, c-format
+msgid "Image “%s” could not be embedded"
+msgstr "Impossibile incorporare l'immagine “%s”"
+
+msgid "Import"
+msgstr "Importa"
+
+msgid "Import Footage"
+msgstr "Importa filmato"
+
+msgid "Import Footage (Ctrl+I)"
+msgstr "Importa filmato (Ctrl+I)"
+
+msgid "Import Lottie"
+msgstr "Importa Lottie"
+
+msgid "Import OpenTimelineIO"
+msgstr "Importa OpenTimelineIO"
+
+msgid "Import Vector Artwork"
+msgstr "Importa grafica vettoriale"
+
+msgid "Import…"
+msgstr "Importa…"
+
+msgid "In percent"
+msgstr "In percentuale"
+
+msgid "Include Audio"
+msgstr "Includi audio"
+
+msgid "Incoming"
+msgstr "In arrivo"
+
+msgid "Index"
+msgstr "Indice"
+
+msgid "Individually"
+msgstr "Una alla volta"
+
+msgid "Influence"
+msgstr "Influenza"
+
+msgid "Inherit Velocity %"
+msgstr "Velocità ereditata %"
+
+msgid "Inner Radius"
+msgstr "Raggio interno"
+
+msgid "Inner Roundness"
+msgstr "Rotondità interna"
+
+msgid "Input Black"
+msgstr "Nero in ingresso"
+
+msgid "Input Color Space"
+msgstr "Spazio colore di ingresso"
+
+msgid "Input White"
+msgstr "Bianco in ingresso"
+
+msgid "Inside Color"
+msgstr "Colore interno"
+
+msgid "Intensity"
+msgstr "Intensità"
+
+msgid "Interpolation"
+msgstr "Interpolazione"
+
+msgid "Interpret Footage"
+msgstr "Interpreta filmato"
+
+msgid "Intersect"
+msgstr "Interseca"
+
+msgid "Inverse Square Clamped"
+msgstr "Quadrato inverso limitato"
+
+msgid "Invert"
+msgstr "Inverti"
+
+msgid "Invert Circle"
+msgstr "Inverti cerchio"
+
+msgid "Invert Grid"
+msgstr "Inverti griglia"
+
+msgid "Invert Mask"
+msgstr "Inverti maschera"
+
+msgid "Invert Matte"
+msgstr "Inverti mascherino"
+
+msgid "Inverted"
+msgstr "Invertito"
+
+msgid "Italic"
+msgstr "Corsivo"
+
+msgid "Item 1"
+msgstr "Elemento 1"
+
+msgid "Item 2"
+msgstr "Elemento 2"
+
+msgid "Item 3"
+msgstr "Elemento 3"
+
+msgid "JPEG Sequence"
+msgstr "Sequenza JPEG"
+
+msgid "JPEG saving is not available on this system"
+msgstr "Il salvataggio in JPEG non è disponibile su questo sistema"
+
+msgid "Jitter"
+msgstr "Variazione casuale"
+
+msgid "Justify"
+msgstr "Giustifica"
+
+msgid "Keep Colors"
+msgstr "Mantieni colori"
+
+msgid "Key Color"
+msgstr "Colore chiave"
+
+msgid "Key Colors"
+msgstr "Rendi trasparenti i colori"
+
+msgid "Key Operation"
+msgstr "Operazione chiave"
+
+msgid "Key Out Brighter"
+msgstr "Elimina i più chiari"
+
+msgid "Key Out Darker"
+msgstr "Elimina i più scuri"
+
+msgid "Key Out Dissimilar"
+msgstr "Elimina i diversi"
+
+msgid "Key Out Similar"
+msgstr "Elimina i simili"
+
+msgid "Key Type"
+msgstr "Tipo di chiave"
+
+msgid "Keyframe"
+msgstr "Fotogramma chiave"
+
+msgid "Keyframe Interpolation"
+msgstr "Interpolazione dei fotogrammi chiave"
+
+msgid "Keyframe Projects and Animations"
+msgstr "Progetti di Keyframe e animazioni"
+
+msgid "Keyframe Velocity"
+msgstr "Velocità del fotogramma chiave"
+
+msgid "Keying"
+msgstr "Chiave"
+
+msgid "Keylight"
+msgstr "Keylight"
+
+msgid "LUT File"
+msgstr "File LUT"
+
+msgid "Label"
+msgstr "Etichetta"
+
+msgid "Last Frame (End)"
+msgstr "Ultimo fotogramma (Fine)"
+
+msgid "Last Margin"
+msgstr "Ultimo margine"
+
+msgid "Layer"
+msgstr "Livello"
+
+msgid "Layer Above"
+msgstr "Livello sopra"
+
+msgid "Layer Control"
+msgstr "Controllo livello"
+
+#, c-format
+msgid "Layer “%s” has no Lottie equivalent and was skipped"
+msgstr "Il livello “%s” non ha un equivalente in Lottie ed è stato saltato"
+
+#, c-format
+msgid "Layer “%s” has no media and is not part of the OpenTimelineIO export"
+msgstr "Il livello “%s” non ha contenuti multimediali e non fa parte dell'esportazione OpenTimelineIO"
+
+msgid "Layers"
+msgstr "Livelli"
+
+msgid "Leading"
+msgstr "Interlinea"
+
+msgid "Left"
+msgstr "Sinistra"
+
+msgid "Left Edge"
+msgstr "Bordo sinistro"
+
+msgid "Level"
+msgstr "Livello"
+
+msgid "Levels"
+msgstr "Livelli"
+
+msgid "Library"
+msgstr "Libreria"
+
+msgid "Light"
+msgstr "Chiaro"
+
+msgid "Light Options"
+msgstr "Opzioni luce"
+
+msgid "Light Rays"
+msgstr "Raggi di luce"
+
+msgid "Light Type"
+msgstr "Tipo di luce"
+
+msgid "Lighten"
+msgstr "Schiarisci"
+
+msgid "Line"
+msgstr "Riga"
+
+msgid "Line Cap"
+msgstr "Estremità della linea"
+
+msgid "Line Join"
+msgstr "Giunzione delle linee"
+
+msgid "Line Spacing"
+msgstr "Interlinea"
+
+msgid "Linear"
+msgstr "Lineare"
+
+msgid "Linear (no conversion)"
+msgstr "Lineare (nessuna conversione)"
+
+msgid "Linear Color Key"
+msgstr "Chiave colore lineare"
+
+msgid "Linear Ramp"
+msgstr "Rampa lineare"
+
+msgid "Linear Rec.2020"
+msgstr "Rec.2020 lineare"
+
+msgid "Linear sRGB / Rec.709"
+msgstr "sRGB lineare / Rec.709"
+
+msgid "Lines"
+msgstr "Righe"
+
+msgid "Link to Property"
+msgstr "Collega alla proprietà"
+
+msgid "Lit"
+msgstr "Illuminato"
+
+msgid "Load Script File"
+msgstr "Carica file di script"
+
+msgid "Lock Dimensions"
+msgstr "Blocca dimensioni"
+
+msgid "Longevity (sec)"
+msgstr "Durata di vita (s)"
+
+msgid "Loop"
+msgstr "Ripeti"
+
+msgid "Lottie Animation"
+msgstr "Animazione Lottie"
+
+msgid "Lottie animation exported"
+msgstr "Animazione Lottie esportata"
+
+msgid "Lottie animation imported"
+msgstr "Animazione Lottie importata"
+
+msgid "Lottie effects were not imported"
+msgstr "Gli effetti Lottie non sono stati importati"
+
+#, c-format
+msgid "Lottie layer type %d is not supported"
+msgstr "Il tipo di livello Lottie %d non è supportato"
+
+#, c-format
+msgid "Lottie shape item “%s” is not supported"
+msgstr "L'elemento forma Lottie “%s” non è supportato"
+
+msgid "Lower Left"
+msgstr "In basso a sinistra"
+
+msgid "Lower Right"
+msgstr "In basso a destra"
+
+msgid "Luma"
+msgstr "Luma"
+
+msgid "Luma Inv"
+msgstr "Luma inv."
+
+msgid "Luma Inverted Matte"
+msgstr "Mascherino luma invertito"
+
+msgid "Luma Key"
+msgstr "Chiave di luminanza"
+
+msgid "Luma Matte"
+msgstr "Mascherino luma"
+
+msgid "Luminance"
+msgstr "Luminanza"
+
+msgid "Map Black To"
+msgstr "Mappa il nero su"
+
+msgid "Map White To"
+msgstr "Mappa il bianco su"
+
+msgid "Mask"
+msgstr "Maschera"
+
+#, c-format
+msgid "Mask %d"
+msgstr "Maschera %d"
+
+msgid "Mask Expansion"
+msgstr "Espansione maschera"
+
+msgid "Mask Feather"
+msgstr "Sfumatura maschera"
+
+msgid "Mask Mode"
+msgstr "Modalità maschera"
+
+msgid "Mask Opacity"
+msgstr "Opacità della maschera"
+
+msgid "Mask Path"
+msgstr "Tracciato maschera"
+
+msgid "Mask feather is only supported by some Lottie players"
+msgstr "La sfumatura della maschera è supportata solo da alcuni lettori Lottie"
+
+msgid "Masks"
+msgstr "Maschere"
+
+msgid "Master Hue"
+msgstr "Tonalità principale"
+
+msgid "Master Lightness"
+msgstr "Luminosità principale"
+
+msgid "Master Saturation"
+msgstr "Saturazione principale"
+
+msgid "Match colors"
+msgstr "Confronta colori"
+
+msgid "Matching Softness"
+msgstr "Morbidezza di confronto"
+
+msgid "Matching Tolerance"
+msgstr "Tolleranza di confronto"
+
+msgid "Material Options"
+msgstr "Opzioni materiale"
+
+msgid "Matte"
+msgstr "Opaco"
+
+msgid "Matte Layer"
+msgstr "Livello mascherino"
+
+msgid "Max"
+msgstr "Max"
+
+msgid "Max Amount"
+msgstr "Quantità massima"
+
+msgid "Max Displacement Time [sec]"
+msgstr "Spostamento massimo nel tempo [s]"
+
+msgid "Max Horizontal Displacement"
+msgstr "Spostamento orizzontale massimo"
+
+msgid "Max Opacity"
+msgstr "Opacità massima"
+
+msgid "Max Particles"
+msgstr "Particelle massime"
+
+msgid "Max Vertical Displacement"
+msgstr "Spostamento verticale massimo"
+
+msgid "Maximum"
+msgstr "Massimo"
+
+msgid "Maximum Scale"
+msgstr "Scala massima"
+
+#, c-format
+msgid "Media “%s” could not be read"
+msgstr "Impossibile leggere il file multimediale “%s”"
+
+msgid "Medium"
+msgstr "Medio"
+
+msgid "Menu"
+msgstr "Menu"
+
+msgid "Merge"
+msgstr "Unisci"
+
+msgid "Merge Paths"
+msgstr "Unisci tracciati"
+
+msgid "Mesh Warp"
+msgstr "Alterazione con trama"
+
+msgid "Metal"
+msgstr "Metallo"
+
+msgid "Method"
+msgstr "Metodo"
+
+msgid "Midtone Blue Balance"
+msgstr "Bilanciamento blu mezzitoni"
+
+msgid "Midtone Green Balance"
+msgstr "Bilanciamento verde mezzitoni"
+
+msgid "Midtone Red Balance"
+msgstr "Bilanciamento rosso mezzitoni"
+
+msgid "Midtones"
+msgstr "Mezzitoni"
+
+msgid "Min"
+msgstr "Min"
+
+msgid "Min Amount"
+msgstr "Quantità minima"
+
+msgid "Minimum"
+msgstr "Minimo"
+
+msgid "Mirror"
+msgstr "Specchio"
+
+msgid "Missing composition"
+msgstr "Composizione mancante"
+
+msgid "Missing file"
+msgstr "File mancante"
+
+msgid "Miter Join"
+msgstr "Giunzione viva"
+
+msgid "Miter Limit"
+msgstr "Limite spigolo vivo"
+
+msgid "Mixed Crystals"
+msgstr "Cristalli misti"
+
+msgid "Mode"
+msgstr "Modalità"
+
+msgid "Model"
+msgstr "Modello"
+
+msgid "Model Scale"
+msgstr "Scala del modello"
+
+msgid "Monochrome"
+msgstr "Monocromatico"
+
+msgid "More Options"
+msgstr "Altre opzioni"
+
+msgid "Mosaic"
+msgstr "Mosaico"
+
+msgid "Motion Blur"
+msgstr "Sfocatura di movimento"
+
+msgid "Motion Tracking"
+msgstr "Tracciamento del movimento"
+
+msgid "Motion template saved"
+msgstr "Modello di animazione salvato"
+
+msgid "Move"
+msgstr "Sposta"
+
+msgid "Move Anchor Point"
+msgstr "Sposta punto di ancoraggio"
+
+msgid "Move Keyframe"
+msgstr "Sposta fotogramma chiave"
+
+msgid "Move Keyframes"
+msgstr "Sposta fotogrammi chiave"
+
+msgid "Move Up"
+msgstr "Sposta in alto"
+
+msgid "Move to Folder"
+msgstr "Sposta nella cartella"
+
+msgid "Multiply"
+msgstr "Moltiplica"
+
+msgid "Name"
+msgstr "Nome"
+
+msgid "New Adjustment Layer"
+msgstr "Nuovo livello di regolazione"
+
+msgid "New Camera"
+msgstr "Nuova videocamera"
+
+msgid "New Composition"
+msgstr "Nuova composizione"
+
+msgid "New Composition (Ctrl+N)"
+msgstr "Nuova composizione (Ctrl+N)"
+
+msgid "New Composition from Footage"
+msgstr "Nuova composizione dal filmato"
+
+msgid "New Composition…"
+msgstr "Nuova composizione…"
+
+msgid "New Folder"
+msgstr "Nuova cartella"
+
+msgid "New Layer"
+msgstr "Nuovo livello"
+
+msgid "New Light"
+msgstr "Nuova luce"
+
+msgid "New Null Object"
+msgstr "Nuovo oggetto nullo"
+
+msgid "New Project"
+msgstr "Nuovo progetto"
+
+msgid "New Shape"
+msgstr "Nuova forma"
+
+msgid "New Shape Layer"
+msgstr "Nuovo livello forma"
+
+msgid "New Solid"
+msgstr "Nuova tinta unita"
+
+msgid "New Solid…"
+msgstr "Nuova tinta unita…"
+
+msgid "New Text"
+msgstr "Nuovo testo"
+
+msgid "New Text Layer"
+msgstr "Nuovo livello di testo"
+
+msgid "Next Frame (Page Down)"
+msgstr "Fotogramma successivo (Pag Giù)"
+
+msgid "No"
+msgstr "No"
+
+msgid "No Curve Selected"
+msgstr "Nessuna curva selezionata"
+
+msgid "No Exposed Properties"
+msgstr "Nessuna proprietà esposta"
+
+msgid "No Footage Yet"
+msgstr "Ancora nessun filmato"
+
+msgid "No Layers"
+msgstr "Nessun livello"
+
+msgid "No Motion"
+msgstr "Nessun movimento"
+
+msgid "No Results"
+msgstr "Nessun risultato"
+
+msgid "No Saved Colors"
+msgstr "Nessun colore salvato"
+
+msgid "No Saved Footage"
+msgstr "Nessun filmato salvato"
+
+msgid "No Saved Shapes"
+msgstr "Nessuna forma salvata"
+
+msgid "No Saved Texts"
+msgstr "Nessun testo salvato"
+
+msgid "No Track Matte"
+msgstr "Nessun mascherino traccia"
+
+msgid "No composition open"
+msgstr "Nessuna composizione aperta"
+
+msgid "No composition or footage matches the search."
+msgstr "Nessuna composizione o filmato corrisponde alla ricerca."
+
+msgid "Noise"
+msgstr "Rumore"
+
+msgid "Noise & Grain"
+msgstr "Disturbo e grana"
+
+msgid "Non-Zero Winding"
+msgstr "Avvolgimento diverso da zero"
+
+msgid "None"
+msgstr "Nessuno"
+
+msgid "Normal"
+msgstr "Normale"
+
+msgid "Not a motion tokens file"
+msgstr "Non è un file di token di animazione"
+
+msgid "Not available on this system: install the GStreamer libav plugins or FFmpeg"
+msgstr "Non disponibile su questo sistema: installa i plugin libav di GStreamer o FFmpeg"
+
+msgid "Not chosen"
+msgstr "Non scelto"
+
+msgid "Not enough detail to solve the camera"
+msgstr "Dettagli insufficienti per calcolare la videocamera"
+
+msgid "Not queued"
+msgstr "Non in coda"
+
+msgid "Nothing to Render"
+msgstr "Niente da renderizzare"
+
+msgid "Null"
+msgstr "Nullo"
+
+msgid "Number Of Echoes"
+msgstr "Numero di echi"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Off"
+msgstr "Disattivato"
+
+msgid "Off blends in gamma space like most design tools"
+msgstr "Disattivato, fonde nello spazio gamma come quasi tutti gli strumenti di grafica"
+
+msgid "Offset"
+msgstr "Scostamento"
+
+msgid "Offset (Turbulence)"
+msgstr "Scostamento (turbolenza)"
+
+msgid "Offset Paths"
+msgstr "Sposta tracciati"
+
+msgid "Offset Turbulence"
+msgstr "Scosta turbolenza"
+
+msgid "On"
+msgstr "Attivato"
+
+msgid "Only"
+msgstr "Solo"
+
+msgid "Only the first range selector of each text animator is exported to Lottie"
+msgstr "In Lottie si esporta solo il primo selettore intervallo di ogni animatore di testo"
+
+msgid "Opacity"
+msgstr "Opacità"
+
+msgid "Open"
+msgstr "Apri"
+
+msgid "Open Composition"
+msgstr "Apri composizione"
+
+msgid "Open a Keyframe project or a Lottie animation"
+msgstr "Apri un progetto di Keyframe o un'animazione Lottie"
+
+msgid "OpenColorIO Configuration"
+msgstr "Configurazione OpenColorIO"
+
+msgid "OpenEXR Sequence"
+msgstr "Sequenza OpenEXR"
+
+#, c-format
+msgid "OpenTimelineIO item “%s” is not supported"
+msgstr "L'elemento OpenTimelineIO “%s” non è supportato"
+
+msgid "OpenType Features"
+msgstr "Funzioni OpenType"
+
+msgid "Open…"
+msgstr "Apri…"
+
+msgid "Optics Compensation"
+msgstr "Compensazione ottica"
+
+msgid "Options"
+msgstr "Opzioni"
+
+msgid "Orient Along Path"
+msgstr "Orienta lungo il tracciato"
+
+msgid "Orient Towards Camera"
+msgstr "Orienta verso la videocamera"
+
+msgid "Orientation"
+msgstr "Orientamento"
+
+msgid "Origin"
+msgstr "Origine"
+
+msgid "Original Colors"
+msgstr "Colori originali"
+
+msgid "Outer Radius"
+msgstr "Raggio esterno"
+
+msgid "Outer Roundness"
+msgstr "Rotondità esterna"
+
+msgid "Outgoing"
+msgstr "In uscita"
+
+msgid "Output Black"
+msgstr "Nero in uscita"
+
+msgid "Output To"
+msgstr "Uscita su"
+
+msgid "Output White"
+msgstr "Bianco in uscita"
+
+msgid "Outside Color"
+msgstr "Colore esterno"
+
+msgid "Overflow"
+msgstr "Eccedenza"
+
+msgid "Overlay"
+msgstr "Sovrapponi"
+
+msgid "Overshoot"
+msgstr "Oltrepassa"
+
+msgid "PNG Sequence"
+msgstr "Sequenza PNG"
+
+msgid "Paragraph"
+msgstr "Paragrafo"
+
+msgid "Parallel"
+msgstr "Parallela"
+
+msgid "Parallel Light"
+msgstr "Luce parallela"
+
+msgid "Parent"
+msgstr "Genitore"
+
+msgid "Particle Type"
+msgstr "Tipo di particella"
+
+msgid "Particle World"
+msgstr "Mondo di particelle"
+
+msgid "Path"
+msgstr "Percorso"
+
+msgid "Path Options"
+msgstr "Opzioni tracciato"
+
+msgid "Pen"
+msgstr "Penna"
+
+msgid "Pen (G)"
+msgstr "Penna (G)"
+
+msgid "Percent"
+msgstr "Percentuale"
+
+msgid "Percentage"
+msgstr "Percentuale"
+
+msgid "Perpendicular To Path"
+msgstr "Perpendicolare al tracciato"
+
+msgid "Perspective"
+msgstr "Prospettiva"
+
+msgid "Phase"
+msgstr "Fase"
+
+msgid "Pin All Edges"
+msgstr "Fissa tutti i bordi"
+
+msgid "Pinning"
+msgstr "Ancoraggio bordi"
+
+msgid "Pins"
+msgstr "Puntine"
+
+msgid "Pixels"
+msgstr "Pixel"
+
+msgid "Plane tracked, corner pin applied"
+msgstr "Piano tracciato, angoli fissati"
+
+msgid "Plates"
+msgstr "Placche"
+
+msgid "Point"
+msgstr "Punto"
+
+msgid "Point 1"
+msgstr "Punto 1"
+
+msgid "Point 2"
+msgstr "Punto 2"
+
+msgid "Point 3"
+msgstr "Punto 3"
+
+msgid "Point 4"
+msgstr "Punto 4"
+
+msgid "Point Control"
+msgstr "Controllo punto"
+
+msgid "Point Light"
+msgstr "Luce puntiforme"
+
+msgid "Point of Interest"
+msgstr "Punto di interesse"
+
+msgid "Points"
+msgstr "Punti"
+
+msgid "Polar Coordinates"
+msgstr "Coordinate polari"
+
+msgid "Polar to Rect"
+msgstr "Da polari a rettangolari"
+
+msgid "Polygon"
+msgstr "Poligono"
+
+msgid "Polygon Path"
+msgstr "Tracciato poligono"
+
+msgid "Polystar"
+msgstr "Stella"
+
+msgid "Polystar Path"
+msgstr "Tracciato stella"
+
+msgid "Position"
+msgstr "Posizione"
+
+msgid "Position, Scale, Rotation"
+msgstr "Posizione, scala, rotazione"
+
+msgid "Position, applied to a new null"
+msgstr "Posizione, applicata a un nuovo nullo"
+
+msgid "Position, scale and rotation"
+msgstr "Posizione, scala e rotazione"
+
+msgid "Posterize"
+msgstr "Posterizza"
+
+msgid "Posterize Time"
+msgstr "Posterizza tempo"
+
+#, c-format
+msgid "Pre-comp %d"
+msgstr "Precomposizione %d"
+
+msgid "Pre-compose"
+msgstr "Precomponi"
+
+msgid "Pre-compose…"
+msgstr "Precomponi…"
+
+#, c-format
+msgid "Precomposition “%s” has a different frame rate; Lottie uses the main rate"
+msgstr "La precomposizione “%s” ha una frequenza diversa; Lottie usa quella principale"
+
+msgid "Premultiplied Alpha"
+msgstr "Alfa premoltiplicato"
+
+msgid "Premultiply Matte Layer"
+msgstr "Premoltiplica il livello mascherino"
+
+msgid "Preset"
+msgstr "Preimpostazione"
+
+msgid "Presets"
+msgstr "Preimpostazioni"
+
+msgid "Preview"
+msgstr "Anteprima"
+
+msgid "Preview (Space)"
+msgstr "Anteprima (Spazio)"
+
+msgid "Preview Resolution"
+msgstr "Risoluzione dell'anteprima"
+
+msgid "Previous Frame (Page Up)"
+msgstr "Fotogramma precedente (Pag Su)"
+
+msgid "Print Frame…"
+msgstr "Stampa fotogramma…"
+
+msgid "Producer Position"
+msgstr "Posizione dell'emettitore"
+
+msgid "Producer Radius"
+msgstr "Raggio dell'emettitore"
+
+msgid "Project"
+msgstr "Progetto"
+
+msgid "Project (F9)"
+msgstr "Progetto (F9)"
+
+msgid "Project Settings"
+msgstr "Impostazioni progetto"
+
+msgid "Projecting Cap"
+msgstr "Estremità sporgente"
+
+msgid "Propagate Mask"
+msgstr "Propaga maschera"
+
+msgid "Properties"
+msgstr "Proprietà"
+
+msgid "Properties that Montage and templates can change without opening the composition"
+msgstr "Proprietà che Montage e i modelli possono cambiare senza aprire la composizione"
+
+msgid "Proxy"
+msgstr "Proxy"
+
+msgid "Pucker & Bloat"
+msgstr "Contrai e gonfia"
+
+msgid "Puppet"
+msgstr "Marionetta"
+
+msgid "Puppet Pin"
+msgstr "Puntina marionetta"
+
+#, c-format
+msgid "Puppet Pin %d"
+msgstr "Puntina marionetta %d"
+
+msgid "Puppet Pin (Ctrl+P)"
+msgstr "Puntina marionetta (Ctrl+P)"
+
+msgid "Quarter"
+msgstr "Un quarto"
+
+msgid "Quarter Resolution"
+msgstr "Un quarto della risoluzione"
+
+msgid "Queue a composition to export it as video, an image sequence or animation."
+msgstr "Metti in coda una composizione per esportarla come video, sequenza di immagini o animazione."
+
+msgid "Queued"
+msgstr "In coda"
+
+msgid "QuickTime PNG (with alpha)"
+msgstr "QuickTime PNG (con alfa)"
+
+msgid "Quit"
+msgstr "Esci"
+
+msgid "RGB"
+msgstr "RGB"
+
+msgid "Radial"
+msgstr "Radiale"
+
+msgid "Radial Blur"
+msgstr "Sfocatura radiale"
+
+msgid "Radial Ramp"
+msgstr "Rampa radiale"
+
+msgid "Radius"
+msgstr "Raggio"
+
+msgid "Ramp Down"
+msgstr "Rampa in discesa"
+
+msgid "Ramp Scatter"
+msgstr "Dispersione della rampa"
+
+msgid "Ramp Shape"
+msgstr "Forma della rampa"
+
+msgid "Ramp Up"
+msgstr "Rampa in salita"
+
+msgid "Random Seed"
+msgstr "Seme casuale"
+
+msgid "Randomize Order"
+msgstr "Ordine casuale"
+
+msgid "Range Selector"
+msgstr "Selettore intervallo"
+
+msgid "Rebranching"
+msgstr "Ramificazione secondaria"
+
+msgid "Rec.2020"
+msgstr "Rec.2020"
+
+msgid "Rec.709 (BT.1886)"
+msgstr "Rec.709 (BT.1886)"
+
+msgid "Rect to Polar"
+msgstr "Da rettangolari a polari"
+
+msgid "Rectangle"
+msgstr "Rettangolo"
+
+msgid "Rectangle (Q)"
+msgstr "Rettangolo (Q)"
+
+msgid "Rectangle Path"
+msgstr "Tracciato rettangolo"
+
+msgid "Red"
+msgstr "Rosso"
+
+msgid "Red-Blue"
+msgstr "Rosso-Blu"
+
+msgid "Red-Green"
+msgstr "Rosso-Verde"
+
+msgid "Red-Red"
+msgstr "Rosso-Rosso"
+
+msgid "Redo"
+msgstr "Ripeti"
+
+msgid "Redo (Ctrl+Shift+Z)"
+msgstr "Ripeti (Ctrl+Maiusc+Z)"
+
+msgid "Refine Matte"
+msgstr "Rifinisci mascherino"
+
+msgid "Reflection Angle"
+msgstr "Angolo di riflessione"
+
+msgid "Reflection Center"
+msgstr "Centro di riflessione"
+
+msgid "Region of Interest"
+msgstr "Area di interesse"
+
+msgid "Regular"
+msgstr "Normale"
+
+msgid "Remove"
+msgstr "Rimuovi"
+
+msgid "Remove Exposed Property"
+msgstr "Rimuovi proprietà esposta"
+
+msgid "Remove From Queue"
+msgstr "Rimuovi dalla coda"
+
+msgid "Remove From Render Queue"
+msgstr "Rimuovi dalla coda di rendering"
+
+msgid "Rename"
+msgstr "Rinomina"
+
+msgid "Rename Layer"
+msgstr "Rinomina livello"
+
+msgid "Render"
+msgstr "Applica definitivamente"
+
+msgid "Render Only the Region of Interest"
+msgstr "Renderizza solo l'area di interesse"
+
+msgid "Render Queue"
+msgstr "Coda di rendering"
+
+msgid "Render Queue (Ctrl+Alt+M)"
+msgstr "Coda di rendering (Ctrl+Alt+M)"
+
+msgid "Render To"
+msgstr "Renderizza in"
+
+msgid "Render item not found"
+msgstr "Elemento da renderizzare non trovato"
+
+msgid "Rendering"
+msgstr "Rendering"
+
+msgid "Rendering was stopped"
+msgstr "Il rendering è stato interrotto"
+
+msgid "Reorder"
+msgstr "Riordina"
+
+msgid "Reorder Layers"
+msgstr "Riordina livelli"
+
+msgid "Repeat Edge Pixels"
+msgstr "Ripeti i pixel del bordo"
+
+msgid "Repeater"
+msgstr "Ripetitore"
+
+msgid "Resistance"
+msgstr "Resistenza"
+
+msgid "Resolution"
+msgstr "Risoluzione"
+
+msgid "Result"
+msgstr "Risultato"
+
+msgid "Reveal"
+msgstr "Rivela"
+
+msgid "Reveal Animated Properties"
+msgstr "Mostra proprietà animate"
+
+msgid "Reverse Lens Distortion"
+msgstr "Inverti distorsione della lente"
+
+msgid "Reverse Path"
+msgstr "Inverti tracciato"
+
+msgid "Ridges per segment"
+msgstr "Creste per segmento"
+
+msgid "Right"
+msgstr "Destra"
+
+msgid "Right Edge"
+msgstr "Bordo destro"
+
+msgid "Rotate"
+msgstr "Ruota"
+
+msgid "Rotation"
+msgstr "Rotazione"
+
+msgid "Round"
+msgstr "Tondo"
+
+msgid "Round Cap"
+msgstr "Estremità tonda"
+
+msgid "Round Corners"
+msgstr "Arrotonda angoli"
+
+msgid "Round Join"
+msgstr "Giunzione tonda"
+
+msgid "Roundness"
+msgstr "Rotondità"
+
+msgid "Rove Across Time"
+msgstr "Distribuisci nel tempo"
+
+msgid "Run"
+msgstr "Esegui"
+
+msgid "Run Script"
+msgstr "Esegui script"
+
+msgid "Run Script…"
+msgstr "Esegui script…"
+
+msgid "Samples per Frame"
+msgstr "Campioni per fotogramma"
+
+msgid "Save"
+msgstr "Salva"
+
+msgid "Save (Ctrl+S)"
+msgstr "Salva (Ctrl+S)"
+
+msgid "Save As…"
+msgstr "Salva come…"
+
+msgid "Save Changes?"
+msgstr "Salvare le modifiche?"
+
+msgid "Save Frame As"
+msgstr "Salva fotogramma con nome"
+
+msgid "Save Frame As…"
+msgstr "Salva fotogramma con nome…"
+
+msgid "Save Project"
+msgstr "Salva progetto"
+
+msgid "Save as Motion Template"
+msgstr "Salva come modello di animazione"
+
+msgid "Save as Motion Template…"
+msgstr "Salva come modello di animazione…"
+
+#, c-format
+msgid "Save the project first so “%s” can be referenced"
+msgstr "Salva prima il progetto, così “%s” può essere collegato"
+
+msgid "Sawtooth"
+msgstr "Dente di sega"
+
+msgid "Scale"
+msgstr "Scala"
+
+msgid "Screen"
+msgstr "Schermo"
+
+msgid "Screen Balance"
+msgstr "Bilanciamento dello schermo"
+
+msgid "Screen Colour"
+msgstr "Colore dello schermo"
+
+msgid "Screen Gain"
+msgstr "Guadagno dello schermo"
+
+msgid "Screen Matte"
+msgstr "Mascherino dello schermo"
+
+msgid "Screen Replacement"
+msgstr "Sostituzione schermo"
+
+msgid "Screen Shrink/Grow"
+msgstr "Riduci/espandi schermo"
+
+msgid "Screen Softness"
+msgstr "Morbidezza dello schermo"
+
+msgid "Script finished"
+msgstr "Script completato"
+
+msgid "Scripts create and change compositions, layers, keyframes and render queue items."
+msgstr "Gli script creano e modificano composizioni, livelli, fotogrammi chiave ed elementi della coda di rendering."
+
+msgid "Search Project"
+msgstr "Cerca nel progetto"
+
+msgid "Second track point placed"
+msgstr "Secondo punto di tracciamento posizionato"
+
+msgid "Seconds"
+msgstr "Secondi"
+
+msgid "Segments"
+msgstr "Segmenti"
+
+msgid "Select All"
+msgstr "Seleziona tutto"
+
+msgid "Select a color property or a solid first"
+msgstr "Seleziona prima una proprietà colore o una tinta unita"
+
+msgid "Select a color property or a solid, then press Add."
+msgstr "Seleziona una proprietà colore o una tinta unita, poi premi Aggiungi."
+
+msgid "Select a footage or precomposition layer to track"
+msgstr "Seleziona un filmato o una precomposizione da tracciare"
+
+msgid "Select a layer to add puppet pins"
+msgstr "Seleziona un livello per aggiungere puntine marionetta"
+
+msgid "Select a property in the timeline, then press Add Property."
+msgstr "Seleziona una proprietà nella timeline, poi premi Aggiungi proprietà."
+
+msgid "Select a shape layer first"
+msgstr "Seleziona prima un livello forma"
+
+msgid "Select a shape layer, then press Add."
+msgstr "Seleziona un livello forma, poi premi Aggiungi."
+
+msgid "Select a text layer first"
+msgstr "Seleziona prima un livello di testo"
+
+msgid "Select a text layer in the timeline to edit its characters, paragraph and animators."
+msgstr "Seleziona un livello di testo nella timeline per modificarne caratteri, paragrafo e animatori."
+
+msgid "Select a text layer, then press Add."
+msgstr "Seleziona un livello di testo, poi premi Aggiungi."
+
+msgid "Select an animated property in the timeline"
+msgstr "Seleziona una proprietà animata nella timeline"
+
+msgid "Select an animated property in the timeline to edit its curve."
+msgstr "Seleziona una proprietà animata nella timeline per modificarne la curva."
+
+msgid "Select footage in the project first"
+msgstr "Seleziona prima un filmato nel progetto"
+
+msgid "Select footage in the project, then press Add."
+msgstr "Seleziona un filmato nel progetto, poi premi Aggiungi."
+
+msgid "Selection (V)"
+msgstr "Selezione (V)"
+
+msgid "Selectors"
+msgstr "Selettori"
+
+msgid "Semibold"
+msgstr "Semi grassetto"
+
+msgid "Semicircle"
+msgstr "Semicerchio"
+
+msgid "Separated position dimensions were merged"
+msgstr "Le dimensioni separate della posizione sono state unite"
+
+msgid "Set In Point"
+msgstr "Imposta punto di attacco"
+
+msgid "Set Matte"
+msgstr "Imposta mascherino"
+
+msgid "Set Out Point"
+msgstr "Imposta punto di stacco"
+
+msgid "Shading"
+msgstr "Sfondo"
+
+msgid "Shadow Blue Balance"
+msgstr "Bilanciamento blu ombre"
+
+msgid "Shadow Color"
+msgstr "Colore dell'ombra"
+
+msgid "Shadow Darkness"
+msgstr "Intensità dell'ombra"
+
+msgid "Shadow Diffusion"
+msgstr "Diffusione dell'ombra"
+
+msgid "Shadow Green Balance"
+msgstr "Bilanciamento verde ombre"
+
+msgid "Shadow Only"
+msgstr "Solo ombra"
+
+msgid "Shadow Red Balance"
+msgstr "Bilanciamento rosso ombre"
+
+msgid "Shadows"
+msgstr "Ombre"
+
+msgid "Shape"
+msgstr "Forma"
+
+msgid "Shape Layer"
+msgstr "Livello forma"
+
+#, c-format
+msgid "Shape operator “%s” is not supported by Lottie and was skipped"
+msgstr "L'operatore forma “%s” non è supportato da Lottie ed è stato saltato"
+
+msgid "Shapes"
+msgstr "Forme"
+
+msgid "Sharpen"
+msgstr "Nitidezza"
+
+msgid "Sharpen Amount"
+msgstr "Quantità di nitidezza"
+
+msgid "Shift Center To"
+msgstr "Sposta il centro su"
+
+msgid "Show only properties with keyframes or expressions (U)"
+msgstr "Mostra solo le proprietà con fotogrammi chiave o espressioni (U)"
+
+msgid "Show the speed graph instead of the value graph"
+msgstr "Mostra il grafico della velocità al posto di quello dei valori"
+
+msgid "Shutter Angle"
+msgstr "Angolo dell'otturatore"
+
+msgid "Shutter Phase"
+msgstr "Fase dell'otturatore"
+
+msgid "Shy"
+msgstr "Timido"
+
+msgid "Simple Choker"
+msgstr "Contrazione semplice"
+
+msgid "Simulation"
+msgstr "Simulazione"
+
+msgid "Simultaneously"
+msgstr "Insieme"
+
+msgid "Sine"
+msgstr "Seno"
+
+msgid "Size"
+msgstr "Dimensione"
+
+msgid "Skew"
+msgstr "Inclinazione"
+
+msgid "Skew Axis"
+msgstr "Asse di inclinazione"
+
+msgid "Slider"
+msgstr "Cursore"
+
+msgid "Slider Control"
+msgstr "Controllo cursore"
+
+msgid "Small Caps"
+msgstr "Maiuscoletto"
+
+msgid "Smooth"
+msgstr "Uniforma"
+
+msgid "Smooth Motion"
+msgstr "Movimento uniforme"
+
+msgid "Smooth Noise"
+msgstr "Disturbo uniforme"
+
+msgid "Smooth or lock camera motion"
+msgstr "Ammorbidisci o blocca il movimento della videocamera"
+
+msgid "Smoothness"
+msgstr "Uniformità"
+
+msgid "Soft Clamp"
+msgstr "Limite morbido"
+
+msgid "Soft Light"
+msgstr "Luce soffusa"
+
+msgid "Soften"
+msgstr "Ammorbidisci"
+
+msgid "Softness"
+msgstr "Morbidezza"
+
+msgid "Solid"
+msgstr "Tinta unita"
+
+msgid "Solid Color"
+msgstr "Tinta unita"
+
+msgid "Solid Settings"
+msgstr "Impostazioni tinta unita"
+
+msgid "Solve a 3D camera and ground nulls"
+msgstr "Calcola una videocamera 3D e i nulli del terreno"
+
+msgid "Solved Camera"
+msgstr "Videocamera calcolata"
+
+msgid "Source Text"
+msgstr "Testo sorgente"
+
+msgid "Spatial Phase"
+msgstr "Fase spaziale"
+
+msgid "Specular Intensity"
+msgstr "Intensità speculare"
+
+msgid "Specular Shininess"
+msgstr "Lucentezza speculare"
+
+msgid "Speed"
+msgstr "Velocità"
+
+msgid "Speed Graph"
+msgstr "Grafico della velocità"
+
+msgid "Spherize"
+msgstr "Sfera"
+
+msgid "Spill Suppressor"
+msgstr "Rimozione riflesso colore"
+
+msgid "Spin"
+msgstr "Rotazione"
+
+msgid "Split Layer"
+msgstr "Dividi livello"
+
+msgid "Spot"
+msgstr "Faretto"
+
+msgid "Spot Light"
+msgstr "Faretto"
+
+msgid "Spread"
+msgstr "Estensione"
+
+msgid "Square"
+msgstr "Quadrato"
+
+msgid "Square 1080"
+msgstr "Quadrato 1080"
+
+msgid "Stabilization analysed"
+msgstr "Stabilizzazione analizzata"
+
+msgid "Stabilize"
+msgstr "Stabilizza"
+
+msgid "Stabilize Only"
+msgstr "Solo stabilizza"
+
+msgid "Stabilize, Crop"
+msgstr "Stabilizza, ritaglia"
+
+msgid "Stabilize, Crop, Auto-scale"
+msgstr "Stabilizza, ritaglia, scala automatica"
+
+msgid "Star"
+msgstr "Stella"
+
+#, c-format
+msgid "Starch %d"
+msgstr "Rigidità %d"
+
+msgid "Start"
+msgstr "Avvia"
+
+msgid "Start Color"
+msgstr "Colore iniziale"
+
+msgid "Start Length"
+msgstr "Lunghezza iniziale"
+
+msgid "Start Opacity"
+msgstr "Opacità iniziale"
+
+msgid "Start Point"
+msgstr "Punto iniziale"
+
+msgid "Start Width"
+msgstr "Larghezza iniziale"
+
+msgid "Start of Ramp"
+msgstr "Inizio della rampa"
+
+msgid "Start with an empty composition"
+msgstr "Inizia con una composizione vuota"
+
+msgid "Starting Intensity"
+msgstr "Intensità iniziale"
+
+msgid "Static"
+msgstr "Statico"
+
+msgid "Status"
+msgstr "Stato"
+
+msgid "Stencil Alpha"
+msgstr "Stencil alfa"
+
+msgid "Stopped"
+msgstr "Fermata"
+
+msgid "Stretch Map to Fit"
+msgstr "Estendi la mappa per adattarla"
+
+msgid "Stroke"
+msgstr "Traccia"
+
+msgid "Stroke Color"
+msgstr "Colore traccia"
+
+msgid "Stroke Over Fill"
+msgstr "Traccia sopra il riempimento"
+
+msgid "Stroke Width"
+msgstr "Spessore del tratto"
+
+msgid "Stylize"
+msgstr "Stilizza"
+
+msgid "Sub Influence (%)"
+msgstr "Influenza secondaria (%)"
+
+msgid "Sub Offset"
+msgstr "Scostamento secondario"
+
+msgid "Sub Rotation"
+msgstr "Rotazione secondaria"
+
+msgid "Sub Scaling"
+msgstr "Scala secondaria"
+
+msgid "Subtract"
+msgstr "Sottrai"
+
+msgid "Suppression"
+msgstr "Rimozione"
+
+msgid "TIFF Sequence"
+msgstr "Sequenza TIFF"
+
+msgid "Take Matte From Layer"
+msgstr "Prendi mascherino dal livello"
+
+msgid "Tapered strokes are exported with constant width"
+msgstr "Le tracce affusolate si esportano con larghezza costante"
+
+msgid "Template"
+msgstr "Modello"
+
+msgid "Template values must be a JSON object"
+msgstr "I valori del modello devono essere un oggetto JSON"
+
+msgid "Temporal Phase"
+msgstr "Fase temporale"
+
+msgid "Text"
+msgstr "Testo"
+
+msgid "Text (Ctrl+T)"
+msgstr "Testo (Ctrl+T)"
+
+#, c-format
+msgid "Text animator property “%s” is not supported by Lottie"
+msgstr "La proprietà “%s” dell'animatore di testo non è supportata da Lottie"
+
+msgid "Texts"
+msgstr "Testi"
+
+msgid "Texture Layer"
+msgstr "Livello della texture"
+
+msgid "Textured Layer"
+msgstr "Livello con texture"
+
+#, c-format
+msgid "The GStreamer element “%s” is not available on this system"
+msgstr "L'elemento GStreamer “%s” non è disponibile su questo sistema"
+
+msgid "The VP9 encoder produced no frames"
+msgstr "Il codificatore VP9 non ha prodotto fotogrammi"
+
+msgid "The encoder could not start"
+msgstr "Impossibile avviare il codificatore"
+
+msgid "The encoder did not finish in time"
+msgstr "Il codificatore non ha finito in tempo"
+
+msgid "The encoder stopped accepting frames"
+msgstr "Il codificatore non accetta più fotogrammi"
+
+msgid "The encoder stopped responding"
+msgstr "Il codificatore non risponde più"
+
+msgid "The expression result is not a finite number"
+msgstr "Il risultato dell'espressione non è un numero finito"
+
+msgid "The expression result is not a number or an array"
+msgstr "Il risultato dell'espressione non è un numero o un array"
+
+msgid "The expression result is not a path"
+msgstr "Il risultato dell'espressione non è un tracciato"
+
+msgid "The project has no composition to play"
+msgstr "Il progetto non ha una composizione da riprodurre"
+
+msgid "The project has unsaved changes."
+msgstr "Il progetto ha modifiche non salvate."
+
+msgid "The render item has no output module"
+msgstr "L'elemento da renderizzare non ha un modulo di uscita"
+
+msgid "The render item's composition was deleted"
+msgstr "La composizione dell'elemento da renderizzare è stata eliminata"
+
+msgid "The renderer stopped unexpectedly"
+msgstr "Il renderizzatore si è chiuso in modo imprevisto"
+
+msgid "Thickness"
+msgstr "Spessore"
+
+msgid "Thin"
+msgstr "Sottile"
+
+msgid "Third"
+msgstr "Un terzo"
+
+msgid "Third Resolution"
+msgstr "Un terzo della risoluzione"
+
+msgid "This is not a Lottie animation"
+msgstr "Questa non è un'animazione Lottie"
+
+msgid "This is not an OpenTimelineIO timeline"
+msgstr "Questa non è una timeline OpenTimelineIO"
+
+msgid "Threshold"
+msgstr "Soglia"
+
+msgid "Time"
+msgstr "Ora"
+
+msgid "Time Displacement"
+msgstr "Spostamento temporale"
+
+msgid "Time Displacement Layer"
+msgstr "Livello dello spostamento temporale"
+
+msgid "Time Remap"
+msgstr "Rimappatura tempo"
+
+msgid "Time Remapping"
+msgstr "Rimappatura del tempo"
+
+msgid "Time Resolution [fps]"
+msgstr "Risoluzione temporale [fps]"
+
+msgid "Time Stretch"
+msgstr "Dilatazione del tempo"
+
+#, c-format
+msgid "Time stretch and remapping of “%s” are not exported"
+msgstr "La dilatazione e la rimappatura del tempo di “%s” non vengono esportate"
+
+msgid "Time stretch may play differently in some Lottie players"
+msgstr "La dilatazione del tempo può apparire diversa in alcuni lettori Lottie"
+
+msgid "Timeline"
+msgstr "Cronologia"
+
+msgid "Timeline exported"
+msgstr "Timeline esportata"
+
+msgid "Timeline imported"
+msgstr "Timeline importata"
+
+msgid "Times"
+msgstr "Volte"
+
+msgid "Tint"
+msgstr "Tinta"
+
+msgid "Tint Color"
+msgstr "Colore della tinta"
+
+msgid "To"
+msgstr "A"
+
+msgid "Toggle"
+msgstr "Attiva o disattiva"
+
+msgid "Toggle 3D Layer"
+msgstr "Attiva o disattiva livello 3D"
+
+msgid "Toggle Adjustment Layer"
+msgstr "Attiva o disattiva livello di regolazione"
+
+msgid "Toggle Animation"
+msgstr "Attiva o disattiva animazione"
+
+msgid "Toggle Effects"
+msgstr "Attiva o disattiva effetti"
+
+msgid "Toggle Lock"
+msgstr "Attiva o disattiva blocco"
+
+msgid "Toggle Motion Blur"
+msgstr "Attiva o disattiva sfocatura di movimento"
+
+msgid "Toggle Shy"
+msgstr "Attiva o disattiva timido"
+
+msgid "Toggle Solo"
+msgstr "Attiva o disattiva solo"
+
+msgid "Toggle Video"
+msgstr "Attiva o disattiva video"
+
+msgid "Tolerance"
+msgstr "Tolleranza"
+
+msgid "Top Edge"
+msgstr "Bordo superiore"
+
+msgid "Track Camera"
+msgstr "Traccia videocamera"
+
+msgid "Track Matte"
+msgstr "Mascherino traccia"
+
+msgid "Track Motion"
+msgstr "Traccia movimento"
+
+msgid "Track Null"
+msgstr "Nullo del tracciamento"
+
+msgid "Track One Point"
+msgstr "Traccia un punto"
+
+msgid "Track Plane"
+msgstr "Traccia un piano"
+
+msgid "Track Point"
+msgstr "Punto di tracciamento"
+
+#, c-format
+msgid "Track Point %d"
+msgstr "Punto tracciato %d"
+
+msgid "Track Two Points"
+msgstr "Traccia due punti"
+
+msgid "Track matte from a layer that is not directly above needs a recent Lottie player"
+msgstr "Una maschera presa da un livello non immediatamente sopra richiede un lettore Lottie recente"
+
+msgid "Track point placed"
+msgstr "Punto di tracciamento posizionato"
+
+msgid "Track the selected footage or precomposition layer"
+msgstr "Traccia il filmato o la precomposizione selezionata"
+
+msgid "Tracked onto a new null"
+msgstr "Tracciato su un nuovo nullo"
+
+msgid "Tracker"
+msgstr "Tracciamento"
+
+msgid "Tracking"
+msgstr "Spaziatura"
+
+msgid "Tracking Amount"
+msgstr "Quantità di spaziatura"
+
+msgid "Transfer Mode"
+msgstr "Modalità di trasferimento"
+
+msgid "Transform"
+msgstr "Trasforma"
+
+msgid "Transparency"
+msgstr "Trasparenza"
+
+msgid "Triangle"
+msgstr "Triangolo"
+
+msgid "Triangles"
+msgstr "Triangoli"
+
+msgid "Trim Multiple Shapes"
+msgstr "Taglia più forme"
+
+msgid "Trim Paths"
+msgstr "Taglia tracciati"
+
+msgid "Tritone"
+msgstr "Tritono"
+
+msgid "Tubular"
+msgstr "Tubolare"
+
+msgid "Turbulence"
+msgstr "Turbolenza"
+
+msgid "Turbulence Scale"
+msgstr "Scala della turbolenza"
+
+msgid "Turbulent Displace"
+msgstr "Spostamento turbolento"
+
+msgid "Turbulent Sharp"
+msgstr "Turbolento nitido"
+
+msgid "Turbulent Smooth"
+msgstr "Turbolento morbido"
+
+msgid "Twirl"
+msgstr "Ruota a spirale"
+
+msgid "Twirl Center"
+msgstr "Centro del vortice"
+
+msgid "Twirl Radius"
+msgstr "Raggio del vortice"
+
+msgid "Twist"
+msgstr "Torsione"
+
+msgid "Type"
+msgstr "Tipo"
+
+msgid "Type a title in the middle of the composition"
+msgstr "Scrivi un titolo al centro della composizione"
+
+msgid "Type of Conversion"
+msgstr "Tipo di conversione"
+
+msgid "Uncircle"
+msgstr "Semicerchio inverso"
+
+msgid "Undo"
+msgstr "Annulla"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "Annulla (Ctrl+Z)"
+
+msgid "Units"
+msgstr "Unità"
+
+msgid "Units per second"
+msgstr "Unità al secondo"
+
+msgid "Unknown image sequence format"
+msgstr "Formato di sequenza di immagini sconosciuto"
+
+#, c-format
+msgid "Unknown output format “%s”"
+msgstr "Formato di uscita “%s” sconosciuto"
+
+msgid "Untitled"
+msgstr "Senza titolo"
+
+msgid "Untitled Project"
+msgstr "Progetto senza titolo"
+
+msgid "Upper Left"
+msgstr "In alto a sinistra"
+
+msgid "Upper Right"
+msgstr "In alto a destra"
+
+msgid "Usage: singularity-keyframe-render --project FILE (--item ID | --comp NAME --output PATH --format ID) [--start S] [--end S] [--resolution N] [--alpha] [--quality Q] [--bit-depth N] [--no-motion-blur] | --list-formats"
+msgstr "Uso: singularity-keyframe-render --project FILE (--item ID | --comp NOME --output PERCORSO --format ID) [--start S] [--end S] [--resolution N] [--alpha] [--quality Q] [--bit-depth N] [--no-motion-blur] | --list-formats"
+
+msgid "Use"
+msgstr "Usa"
+
+msgid "Use Color Noise"
+msgstr "Usa disturbo a colori"
+
+msgid "Use For Horizontal Displacement"
+msgstr "Usa per lo spostamento orizzontale"
+
+msgid "Use For Matte"
+msgstr "Usa per il mascherino"
+
+msgid "Use For Vertical Displacement"
+msgstr "Usa per lo spostamento verticale"
+
+msgid "Use time, value, wiggle(freq, amp), loopOut(), ease(), linear(), valueAtTime(t), thisComp.layer(\"Name\") and effect(\"Slider Control\")(\"Slider\")."
+msgstr "Usa time, value, wiggle(freq, amp), loopOut(), ease(), linear(), valueAtTime(t), thisComp.layer(\"Name\") ed effect(\"Slider Control\")(\"Slider\")."
+
+msgid "Using Chroma"
+msgstr "Con la crominanza"
+
+msgid "Using Hue"
+msgstr "Con la tonalità"
+
+msgid "Using RGB"
+msgstr "Con RGB"
+
+msgid "VP9 in WebM"
+msgstr "VP9 in WebM"
+
+msgid "Value Graph"
+msgstr "Grafico dei valori"
+
+msgid "Variable Feather"
+msgstr "Sfumatura variabile"
+
+msgid "Variable Font Axes"
+msgstr "Assi del font variabile"
+
+msgid "Velocity"
+msgstr "Velocità"
+
+#, c-format
+msgid "Vertex %d, %d"
+msgstr "Vertice %d, %d"
+
+msgid "Vertical"
+msgstr "Verticale"
+
+msgid "Vertical 1080 x 1920"
+msgstr "Verticale 1080 x 1920"
+
+msgid "Vertical Blocks"
+msgstr "Blocchi verticali"
+
+msgid "Vertical Radius"
+msgstr "Raggio verticale"
+
+#, c-format
+msgid "Video and sequence footage cannot be exported to Lottie: “%s” was skipped"
+msgstr "I video e le sequenze non si possono esportare in Lottie: “%s” è stato saltato"
+
+msgid "Video, audio, pictures and SVG files"
+msgstr "Video, audio, immagini e file SVG"
+
+msgid "View"
+msgstr "Visualizza"
+
+msgid "View Center"
+msgstr "Centro della vista"
+
+msgid "WAV Audio"
+msgstr "Audio WAV"
+
+msgid "Warmth"
+msgstr "Calore"
+
+msgid "Warp Stabilizer"
+msgstr "Stabilizzatore"
+
+msgid "Wave Height"
+msgstr "Altezza dell'onda"
+
+msgid "Wave Speed"
+msgstr "Velocità dell'onda"
+
+msgid "Wave Type"
+msgstr "Tipo di onda"
+
+msgid "Wave Warp"
+msgstr "Onda"
+
+msgid "Wave Width"
+msgstr "Larghezza dell'onda"
+
+msgid "WebP Sequence"
+msgstr "Sequenza WebP"
+
+msgid "WebP saving is not available on this system"
+msgstr "Il salvataggio in WebP non è disponibile su questo sistema"
+
+msgid "Weight"
+msgstr "Spessore"
+
+msgid "Whole Composition"
+msgstr "Tutta la composizione"
+
+msgid "Width"
+msgstr "Larghezza"
+
+msgid "Wiggle Paths"
+msgstr "Oscilla tracciati"
+
+msgid "Wiggles/Second"
+msgstr "Oscillazioni/secondo"
+
+msgid "Wiggly Selector"
+msgstr "Selettore oscillante"
+
+msgid "Wind"
+msgstr "Vento"
+
+msgid "Word"
+msgstr "Parola"
+
+msgid "Words"
+msgstr "Parole"
+
+msgid "Work Area"
+msgstr "Area di lavoro"
+
+msgid "Working Space"
+msgstr "Spazio di lavoro"
+
+msgid "Wrap Back"
+msgstr "Riporta indietro"
+
+msgid "Wrap Pixels Around"
+msgstr "Riporta i pixel dal lato opposto"
+
+msgid "X Rotation"
+msgstr "Rotazione X"
+
+msgid "Y Rotation"
+msgstr "Rotazione Y"
+
+msgid "Yes"
+msgstr "Sì"
+
+msgid "Z Rotation"
+msgstr "Rotazione Z"
+
+msgid "Zig Zag"
+msgstr "Zig zag"
+
+msgid "Zoom"
+msgstr "Zoom"
+
+msgid "Zoom In Time"
+msgstr "Aumenta zoom del tempo"
+
+msgid "Zoom Out Time"
+msgstr "Riduci zoom del tempo"
+
+msgid "sRGB"
+msgstr "sRGB"
