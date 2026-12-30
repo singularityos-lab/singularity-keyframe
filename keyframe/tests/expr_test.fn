@@ -219,6 +219,7 @@ fn TestExpressions() void {
     Check(Near(Ev(op, 0.0, 0), 42.0, 1e-3), "expression control slider")
     op.SetExpression("effect(1)(1).value + 1")
     Check(Near(Ev(op, 0.0, 0), 43.0, 1e-3), "effect by index")
+    Check(LocalName("Slider Control 2") == "Slider Control 2" && LocalName("") == "" && LocalName("My Glow") == "My Glow", "names stay as written without a translation")
     const sc = b.Transform().Prop("scale")
     sc.SetExpression("wiggle(2, 50)")
     const w1 = Ev(sc, 0.37, 0)

@@ -1000,7 +1000,26 @@ fn ResolveChild(g PropGroup, name String) PropNode {
     for c3 in g.Children().Items() {
         if values.Down(c3.Name()) == lower return c3.Clone()
     }
+    const local = LocalName(name)
+    if local != name {
+        for c3 in g.Children().Items() {
+            if c3.Name() == local return c3.Clone()
+        }
+    }
     return NoPropNode()
+}
+
+/// Returns the name that an English effect or property name has in the current language, with its number kept.
+fn LocalName(name String) String {
+    if name == "" return ""
+    const whole = Tr(name)
+    if whole != name return whole
+    const cut = cells.LastIndexOf(name, " ")
+    if cut <= 0 return strings.Copy(name)
+    const number = cells.Substring(name, cut + 1, -1)
+    var parsed i32 = 0
+    if !values.TryInt(number, &parsed) return strings.Copy(name)
+    return Tr(cells.Substring(name, 0, cut)) + " " + number
 }
 
 fn ChildByArg(it Interpreter, g PropGroup, arg JsValue) Result<PropNode, values.Fault> {
