@@ -228,7 +228,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
     fn BuildWelcome(self) sit.WidgetRef {
         const welcome = sinty.NewWelcomePage("", "", "")
         welcome.SetIconName("dev.sinty.keyframe")
-        welcome.SetTitle(Tr("Keyframe"))
+        welcome.SetTitle("Keyframe")
         welcome.SetSubtitle(Tr("Animate titles, graphics and effects, and composite video"))
         const owner = self.Clone()
         welcome.AddAction("document-new", Tr("New Project"), Tr("Start with an empty composition"), fn() void capture($owner) { discard owner.NewProject() })
@@ -296,7 +296,7 @@ struct KeyframeWindow implements cells.Handle<KeyframeWindow> {
             w.SetVisible(false)
         }
         self.Base().SetSidebarVisible(false)
-        self.Base().SetTitle(Tr("Keyframe"))
+        self.Base().SetTitle("Keyframe")
     }
 
     fn NewProject(self) void {
@@ -2135,7 +2135,7 @@ fn keepWindow(window KeyframeWindow) void {
 }
 
 fn NewKeyframeWindow(app KeyframeApp) KeyframeWindow {
-    const base = app.Host().NewWindow(Tr("Keyframe"), 1440, 900)
+    const base = app.Host().NewWindow("Keyframe", 1440, 900)
     const made = KeyframeWindow { native = .Some(base) cell = cells.NewCell(keyframeWindowFields()) }
     keepWindow(made)
     made.SetApp(app)
